@@ -1,0 +1,90 @@
+// Runs Dice Forge crit/fumble effects inside Dice So Nice's scene (also inside Dice Forge's own compatibility layer).
+// Dice So Nice works in meters; our effects work in "units" (d6 edge 1.443), so they live in a group scaled to meters.
+import * as THREE from '../vendor/three.module.js';
+import { ParticleSystem } from './particles.js';
+import { SetPieces, loadFistGeometry } from './fx3d.js';
+
+export const S = 0.016 / ((2 * 1.25) / Math.sqrt(3)); // meters per unit
+const DEFAULTS = { crit: 'firework', fumble: 'fizzle' };
+
+export async function preload() {
+  await loadFistGeometry();
+}
+
+/**
+ * Our effects bring their own three.js copy (Dice So Nice doesn't share its own). If Dice So Nice's renderer is a
+ * newer version, it may call methods our objects lack; borrow any missing ones from the host's own prototypes.
+ */
+let adopted = false;
+function adoptHostPrototypes(box, dicemesh) {
+  if (adopted) return;
+  adopted = true;
+  const pairs = [];
+  const chain = (obj) => { const out = []; for (let p = Object.getPrototypeOf(obj); p && p !== Object.prototype; p = Object.getPrototypeOf(p)) out.push(p); return out; };
+  const hostObj = chain(box.scene).find((p) => p.constructor?.name === 'Object3D');
+  if (hostObj) pairs.push([THREE.Object3D.prototype, hostObj]);
+  const mat = Array.isArray(dicemesh?.material) ? dicemesh.material[0] : dicemesh?.material;
+  const hostMat = mat && chain(mat).find((p) => p.constructor?.name === 'Material');
+  if (hostMat) pairs.push([THREE.Material.prototype, hostMat]);
+  const hostGeo = dicemesh?.geometry && chain(dicemesh.geometry).find((p) => p.constructor?.name === 'BufferGeometry');
+  if (hostGeo) pairs.push([THREE.BufferGeometry.prototype, hostGeo]);
+  for (const [ours, host] of pairs) {
+    for (const key of Object.getOwnPropertyNames(host)) {
+      if (key === 'constructor' || key in ours) continue;
+      const d = Object.getOwnPropertyDescriptor(host, key);
+      if (typeof d.value === 'function') Object.defineProperty(ours, key, d);
+    }
+  }
+}
+
+/** One effect playing on one die. Call update() every frame until it returns true, then dispose(). */
+export class ForgeStage {
+  constructor(box, dicemesh, cfg, kind = 'crit') {
+    adoptHostPrototypes(box, dicemesh);
+    this.box = box;
+    this.units = new THREE.Group();
+    this.units.scale.setScalar(S);
+    box.scene.add(this.units);
+    this.particles = new ParticleSystem(this.units);
+    const canvas = box.renderer?.domElement;
+    const h = canvas?.height || window.innerHeight * (window.devicePixelRatio || 1);
+    const fov = box.camera?.fov ?? 45;
+    this.particles.setScale((S * h) / (2 * Math.tan((fov * Math.PI) / 360)));
+    this.fx = new SetPieces(this.units, box.camera, this.particles, box.renderer || { toneMappingExposure: 1 }, S);
+    // where the die is, in units
+    const root = dicemesh.parent || dicemesh;
+    root.updateMatrixWorld?.(true);
+    const pos = new THREE.Vector3().setFromMatrixPosition(root.matrixWorld).divideScalar(S);
+    for (const layer of Array.isArray(cfg) ? cfg : [cfg]) {
+      const preset = layer.preset || DEFAULTS[kind];
+      if (!this.fx.play(preset, pos, layer)) this.particles.play(preset, pos, layer, { strength: 1.2 });
+    }
+    this.shake = new THREE.Vector3();
+    this.last = performance.now();
+    this.start = this.last;
+  }
+
+  /** Advance one frame. Returns true when the effect has finished. */
+  update() {
+    const now = performance.now();
+    const dt = Math.min((now - this.last) / 1000, 1 / 15);
+    this.last = now;
+    this.particles.update(dt);
+    this.fx.update(dt);
+    // screen shake: undo last frame's offset, apply this frame's
+    const cam = this.box.camera;
+    if (cam) {
+      cam.position.sub(this.shake);
+      this.shake.copy(this.fx.shakeOffset()).multiplyScalar(S);
+      cam.position.add(this.shake);
+    }
+    return now - this.start > 200 && !this.fx.active && !this.particles.active;
+  }
+
+  dispose() {
+    this.box.camera?.position.sub(this.shake);
+    this.shake.set(0, 0, 0);
+    this.box.scene.remove(this.units);
+    this.units.traverse((o) => { o.geometry?.dispose?.(); o.material?.dispose?.(); });
+  }
+}

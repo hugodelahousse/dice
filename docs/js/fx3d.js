@@ -105,8 +105,9 @@ const GHOST_FRAG = `uniform vec3 uColor; uniform float uOpacity;
   varying vec3 vN; varying vec3 vV;
   void main(){
     float rim = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.0);
-    float a = (0.42 + 0.85 * rim) * uOpacity;
-    gl_FragColor = vec4(uColor * (0.7 + 1.3 * rim) * a, a);
+    float a = (0.55 + 0.9 * rim) * uOpacity;
+    // one glowing skin (the depth pre-pass hides inner layers), so it has to carry the brightness itself
+    gl_FragColor = vec4(uColor * (1.25 + 1.8 * rim) * a, a);
   }`;
 function ghostMaterial(color) {
   return new THREE.ShaderMaterial({
@@ -128,7 +129,8 @@ function setGroupOpacity(group, v) {
  * Ghost meshes are additive and see-through, so overlapping parts glow through each other.
  * A depth-only pre-pass of the same shapes makes only the outer skin visible.
  */
-const PREPASS = new THREE.MeshBasicMaterial({ colorWrite: false });
+// pushed slightly back so the glowing skin always passes the depth test against it
+const PREPASS = new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 });
 PREPASS.userData.prepass = true;
 function addDepthPrepass(group) {
   const meshes = [];
@@ -400,7 +402,9 @@ export class SetPieces {
     // after-images left behind during the strike
     const echo = () => {
       const e = group.clone();
-      e.traverse((o) => { if (o.material) o.material = o.material.clone(); });
+      const pre = [];
+      e.traverse((o) => { if (o.material?.userData?.prepass) pre.push(o); else if (o.material) o.material = o.material.clone(); });
+      pre.forEach((o) => o.parent.remove(o)); // faint after-images don't need the depth pre-pass
       this.scene.add(e);
       this.task(0, 0.28, (p) => setGroupOpacity(e, 0.45 * (1 - p)), () => { this.scene.remove(e); e.traverse((o) => o.material?.dispose?.()); });
     };
@@ -541,7 +545,9 @@ export class SetPieces {
         if (!echoed && p > 0.45) {
           echoed = true;
           const e = f.clone();
-          e.traverse((o) => { if (o.material) o.material = o.material.clone(); });
+          const pre = [];
+          e.traverse((o) => { if (o.material?.userData?.prepass) pre.push(o); else if (o.material) o.material = o.material.clone(); });
+          pre.forEach((o) => o.parent.remove(o));
           this.scene.add(e);
           this.task(0, 0.2, (pp) => setGroupOpacity(e, 0.4 * (1 - pp)), () => dispose(e));
         }

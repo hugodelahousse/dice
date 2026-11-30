@@ -5,21 +5,9 @@ import * as CANNON from '../vendor/cannon-es.js';
 import { getDieGeometry, getRenderGeometry, readTopValue, quaternionShowing } from './geometry.js';
 import { ParticleSystem } from './particles.js';
 import { SetPieces } from './fx3d.js';
+import { MATERIAL_PRESETS } from './materials.js';
 import { renderAtlas, bodyOpacity, isTranslucent, shapeOf, normalizeTheme, loadThemeAssets } from './faces.js';
 
-const MATERIAL_PRESETS = {
-  plastic: { roughness: 0.5, metalness: 0, clearcoat: 0.15, clearcoatRoughness: 0.4 },
-  metal: { roughness: 0.42, metalness: 0.7 },
-  glass: { roughness: 0.04, metalness: 0, clearcoat: 1 },
-  wood: { roughness: 0.85, metalness: 0 },
-  chrome: { roughness: 0.06, metalness: 1 },
-  stone: { roughness: 0.95, metalness: 0 },
-  velvet: { roughness: 1, metalness: 0, sheen: 1, sheenRoughness: 0.5 },
-  resin: { roughness: 0.12, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.05 },
-  frosted: { roughness: 0.65, metalness: 0 },
-  pristine: { roughness: 0.14, metalness: 0, clearcoat: 0.8, clearcoatRoughness: 0.08 },
-  iridescent: { roughness: 0.22, metalness: 0.15, iridescence: 1, iridescenceIOR: 1.6, iridescenceThicknessRange: [200, 800], clearcoat: 0.6 },
-};
 
 // Dim studio with a few small softboxes, placed so flat faces looking at the camera
 // don't mirror a big bright panel (which washes labels out).
