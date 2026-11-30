@@ -1,12 +1,11 @@
 {
   "id": "marxim-oath",
   "name": "Marxim — Oath of Ilmater",
-  "description": "Crimson of his tabard with a gold sunburst engraving. Gold numerals; his emblem on the 20.",
-  "foreground": "#f0c96a",
-  "background": "#6e1414",
-  "outline": "#2a0606",
-  "outlineWidth": 0.06,
-  "material": "resin",
+  "description": "Ivory of his tabard with a whisper of sunburst. Crimson numerals and his emblem on the 20, in Ilmater's red.",
+  "foreground": "#8e1b1b",
+  "background": "#efe6d2",
+  "outline": "none",
+  "material": "pristine",
   "font": {
     "family": "Cinzel",
     "weight": 700,
@@ -14,7 +13,7 @@
   },
   "texture": {
     "src": "assets/tex-sunrays.svg",
-    "opacity": 0.35
+    "opacity": 0.14
   },
   "effects": {
     "trail": {

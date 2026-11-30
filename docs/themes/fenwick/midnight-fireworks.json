@@ -20,7 +20,7 @@
   "texture": {
     "src": "assets/tex-fireworks.svg",
     "composite": "source-over",
-    "opacity": 0.6
+    "opacity": 0.2
   },
   "labels": {
     "d20": {
