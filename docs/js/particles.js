@@ -47,6 +47,7 @@ class Pool {
     this.size = f(1); this.size0 = f(1); this.alpha = f(1);
     this.life = f(1); this.maxLife = f(1);
     this.gravity = f(1); this.drag = f(1); this.twinkle = f(1); this.grow = f(1);
+    this.cx = f(1); this.cz = f(1); this.spin = f(1);
     this.onDeath = new Array(max);
     const g = (this.geometry = new THREE.BufferGeometry());
     g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
@@ -81,6 +82,9 @@ class Pool {
     this.drag[i] = p.drag ?? 1.5;
     this.twinkle[i] = p.twinkle || 0;
     this.grow[i] = p.grow || 0;
+    this.spin[i] = p.spin || 0; // rad/s around the vertical axis through (cx, cz)
+    this.cx[i] = p.cx ?? p.x;
+    this.cz[i] = p.cz ?? p.z;
     this.alpha[i] = 1;
     this.onDeath[i] = p.onDeath || null;
   }
@@ -106,6 +110,12 @@ class Pool {
       this.pos[i3] += this.vel[i3] * dt;
       this.pos[i3 + 1] += this.vel[i3 + 1] * dt;
       this.pos[i3 + 2] += this.vel[i3 + 2] * dt;
+      if (this.spin[i]) {
+        const a = this.spin[i] * dt, ca = Math.cos(a), sa = Math.sin(a);
+        const dx = this.pos[i3] - this.cx[i], dz = this.pos[i3 + 2] - this.cz[i];
+        this.pos[i3] = this.cx[i] + dx * ca - dz * sa;
+        this.pos[i3 + 2] = this.cz[i] + dx * sa + dz * ca;
+      }
       if (this.pos[i3 + 1] < 0.02) { this.pos[i3 + 1] = 0.02; this.vel[i3 + 1] *= -0.3; }
       const lf = this.life[i] / this.maxLife[i]; // 1 -> 0
       let a = Math.min(1, lf * 2.2) * Math.min(1, (1 - lf) * 12 + 0.2);
@@ -134,6 +144,11 @@ export const PRESETS = {
   fizzle: { colors: ['#8d84a3', '#5f5873'], sparkColors: ['#ffcf5c'], size: 0.55, life: 1.8, count: 22 },
   ripple: { colors: ['#cdb8ff', '#ffffff'], size: 0.2, life: 0.9, speed: 7, count: 70 },
   motes: { colors: ['#cdb8ff', '#ffffff'], size: 0.15, life: 2.2, speed: 1.2, count: 60 },
+  swirl: { colors: ['#d9822b', '#b5541c', '#e8c070', '#ffffff'], size: 0.22, life: 1.8, speed: 2.2, count: 120, spin: 5, radius: 1.4 },
+  halo: { colors: ['#ffd98a', '#ffffff'], size: 0.17, life: 1.5, speed: 2.2, count: 60, rings: 3 },
+  smite: { colors: ['#fff1c1', '#ffd36b', '#ffffff'], size: 0.24, life: 1.1, speed: 9, count: 140 },
+  nova: { colors: ['#e8e4ff', '#b9a6ff', '#ffffff'], size: 0.2, life: 1.8, speed: 3.2, count: 140 },
+  dust: { colors: ['#8a7a5c', '#6b5e47'], size: 0.5, life: 0.9, speed: 1.6, count: 8 },
 };
 
 export class ParticleSystem {
@@ -166,6 +181,10 @@ export class ParticleSystem {
 
   /** Run a preset at a position. cfg = preset defaults merged with the theme's settings. */
   play(preset, pos, cfg = {}, extra = {}) {
+    if (Array.isArray(cfg)) { // layered effects: [{preset, ...}, {preset, ...}]
+      for (const c of cfg) this.play(c.preset || preset, pos, c, extra);
+      return;
+    }
     const c = { ...PRESETS[preset], ...cfg };
     const fn = this['_' + preset];
     if (fn) fn.call(this, pos, c, extra);
@@ -302,6 +321,80 @@ export class ParticleSystem {
     }
   }
 }
+
+// Wind: a whirlwind of leaves/streaks spiralling up around the die.
+ParticleSystem.prototype._swirl = function (pos, c) {
+  for (let i = 0; i < c.count; i++) {
+    setTimeout(() => {
+      const a = Math.random() * Math.PI * 2, r = c.radius * rand(0.5, 1.2);
+      this.glow.spawn({
+        x: pos.x + Math.cos(a) * r, y: rand(0.1, 0.6), z: pos.z + Math.sin(a) * r, cx: pos.x, cz: pos.z,
+        vx: 0, vy: c.speed * rand(0.6, 1.3), vz: 0, spin: c.spin * rand(0.7, 1.2),
+        color: this.color(c.colors), size: c.size * rand(0.6, 1.2), life: c.life * rand(0.7, 1.1), gravity: 0.4, drag: 0.6, twinkle: 0.2,
+      });
+    }, (i / c.count) * 500);
+  }
+};
+
+// Divine: rings of light rising from the die, one after another.
+ParticleSystem.prototype._halo = function (pos, c) {
+  for (let r = 0; r < c.rings; r++) {
+    setTimeout(() => {
+      for (let i = 0; i < c.count; i++) {
+        const a = (i / c.count) * Math.PI * 2;
+        this.glow.spawn({
+          x: pos.x + Math.cos(a) * 1.3, y: pos.y + 0.2, z: pos.z + Math.sin(a) * 1.3, cx: pos.x, cz: pos.z,
+          vx: Math.cos(a) * 0.4, vy: c.speed, vz: Math.sin(a) * 0.4, spin: 1.2,
+          color: this.color(c.colors), size: c.size, life: c.life, gravity: 0, drag: 0.8, twinkle: 0.3,
+        });
+      }
+    }, r * 260);
+  }
+};
+
+// Radiant smite: a column of light slamming up from the die plus a shockwave on the floor.
+ParticleSystem.prototype._smite = function (pos, c) {
+  for (let i = 0; i < c.count; i++) {
+    const a = Math.random() * Math.PI * 2, r = rand(0, 0.5);
+    this.glow.spawn({
+      x: pos.x + Math.cos(a) * r, y: rand(0.1, 1), z: pos.z + Math.sin(a) * r,
+      vx: Math.cos(a) * 0.3, vy: c.speed * rand(0.5, 1.2), vz: Math.sin(a) * 0.3,
+      color: this.color(c.colors), size: c.size * rand(0.6, 1.3), life: c.life * rand(0.6, 1.1), gravity: -2, drag: 1.2, twinkle: 0.3,
+    });
+  }
+  for (let i = 0; i < 70; i++) {
+    const a = (i / 70) * Math.PI * 2;
+    this.glow.spawn({
+      x: pos.x, y: 0.15, z: pos.z, vx: Math.cos(a) * 8, vy: 0, vz: Math.sin(a) * 8,
+      color: this.color(c.colors), size: c.size * 0.8, life: 0.6, gravity: 0, drag: 2.5,
+    });
+  }
+  this.glow.spawn({ x: pos.x, y: pos.y + 0.5, z: pos.z, color: this._c.set(c.colors[0]).clone(), size: c.size * 9, life: 0.2, gravity: 0, drag: 0 });
+};
+
+// Starlight: a slow, twinkling sphere of stars blooming out from the die.
+ParticleSystem.prototype._nova = function (pos, c) {
+  for (let i = 0; i < c.count; i++) {
+    const [dx, dy, dz] = randomDir();
+    const sp = c.speed * rand(0.4, 1);
+    this.glow.spawn({
+      x: pos.x, y: pos.y + 0.3, z: pos.z, vx: dx * sp, vy: Math.abs(dy) * sp + 0.6, vz: dz * sp,
+      color: this.color(c.colors), size: c.size * rand(0.5, 1.4), life: c.life * rand(0.6, 1.2), gravity: -0.3, drag: 1.4, twinkle: 1,
+    });
+  }
+};
+
+// Dust kicked up on impact (smoke layer).
+ParticleSystem.prototype._dust = function (pos, c, { strength = 1 }) {
+  const n = Math.round(c.count * Math.min(2, strength));
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2;
+    this.smoke.spawn({
+      x: pos.x, y: 0.2, z: pos.z, vx: Math.cos(a) * c.speed, vy: rand(0.3, 0.9), vz: Math.sin(a) * c.speed,
+      color: this.color(c.colors), size: c.size * rand(0.6, 1.1), life: c.life * rand(0.7, 1.1), gravity: 0, drag: 2, grow: 1.5,
+    });
+  }
+};
 
 function shuffle(a) {
   const b = [...a];
