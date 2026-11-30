@@ -57,6 +57,7 @@ export async function buildDsnModule(theme, assets, options = {}) {
     if (useImages) {
       preset.labels = [];
       if (theme.emissive) preset.emissiveMaps = [];
+      if (theme.engrave) preset.bumpMaps = [];
       for (const v of valuesInOrder(type)) {
         const faceIndex = geo.faces.findIndex((f) => f.value === v);
         // centred label (Dice So Nice positions labels on the face itself)
@@ -65,6 +66,12 @@ export async function buildDsnModule(theme, assets, options = {}) {
         const path = `labels/${type}/${v}.png`;
         root.file(path, png(lbl), B64);
         preset.labels.push(`${base}/${path}`);
+        if (theme.engrave) {
+          const bm = renderLabelImage(theme, assets, centred, type, faceIndex, 256, 'bump');
+          const bpath = `labels/${type}/${v}-bump.png`;
+          root.file(bpath, png(bm), B64);
+          preset.bumpMaps.push(`${base}/${bpath}`);
+        }
         if (theme.emissive) {
           const em = renderLabelImage(theme, assets, centred, type, faceIndex, 256, 'mask');
           const epath = `labels/${type}/${v}-emissive.png`;

@@ -58,5 +58,11 @@
     "name": "Elandar — Wind of Sacador",
     "file": "party/elandar.json",
     "group": "Puck offs"
+  },
+  {
+    "id": "baptiste-gryphons-gold",
+    "name": "DM — Gryphon's Gold",
+    "file": "party/baptiste.json",
+    "group": "Puck offs"
   }
 ]

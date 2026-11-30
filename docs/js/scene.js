@@ -141,7 +141,7 @@ export class DiceScene {
     this.theme = t;
     this.assets = assets;
     for (const m of this.matCache.values()) {
-      [...m, ...(m.back || [])].forEach((x) => { x.map?.dispose(); x.emissiveMap?.dispose(); x.dispose(); });
+      [...m, ...(m.back || [])].forEach((x) => { x.map?.dispose(); x.emissiveMap?.dispose(); x.bumpMap?.dispose(); x.dispose(); });
     }
     this.matCache.clear();
     for (const d of this.dice) this._applyLook(d);
@@ -175,13 +175,21 @@ export class DiceScene {
     if (this.matCache.has(type)) return this.matCache.get(type);
     const shape = shapeOf(type);
     const geo = getDieGeometry(shape);
-    const preset = MATERIAL_PRESETS[this.theme.material] || MATERIAL_PRESETS.plastic;
+    // theme.surface fine-tunes the material (roughness, metalness, clearcoat, sheen, iridescence…)
+    const preset = { ...(MATERIAL_PRESETS[this.theme.material] || MATERIAL_PRESETS.plastic), ...(this.theme.surface || {}) };
     // one atlas texture per die type -> 2 draw calls per die (faces + edges)
-    const { map, emissive } = renderAtlas(this.theme, this.assets, geo, type, this.textureSize);
+    const { map, emissive, bump } = renderAtlas(this.theme, this.assets, geo, type, this.textureSize);
     const tex = new THREE.CanvasTexture(map);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 4;
     const m = new THREE.MeshPhysicalMaterial({ ...preset, map: tex });
+    if (bump) {
+      // engraved numerals / recessed medallions (theme.engrave)
+      const bt = new THREE.CanvasTexture(bump);
+      bt.anisotropy = 4;
+      m.bumpMap = bt;
+      m.bumpScale = (typeof this.theme.engrave === 'object' && this.theme.engrave.depth) || 2.5;
+    }
     if (emissive) {
       const et = new THREE.CanvasTexture(emissive);
       et.colorSpace = THREE.SRGBColorSpace;

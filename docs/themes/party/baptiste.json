@@ -1,0 +1,74 @@
+{
+  "id": "baptiste-gryphons-gold",
+  "name": "DM — Gryphon's Gold",
+  "description": "Solid polished gold for the DM. Engraved numerals inked in antique gold; the gryphon stands in relief inside a recessed medallion on the 20.",
+  "foreground": "#5a3b08",
+  "background": "#e3b448",
+  "outline": "none",
+  "material": "metal",
+  "surface": {
+    "roughness": 0.24,
+    "metalness": 0.92,
+    "clearcoat": 0.4,
+    "clearcoatRoughness": 0.15
+  },
+  "font": {
+    "family": "Cinzel",
+    "weight": 700,
+    "url": "https://fonts.googleapis.com/css2?family=Cinzel:wght@700&display=swap"
+  },
+  "engrave": {
+    "depth": 2.5
+  },
+  "effects": {
+    "impact": {
+      "preset": "burst",
+      "colors": [
+        "#ffe39a",
+        "#fff6d6"
+      ],
+      "count": 8,
+      "threshold": 8
+    },
+    "crit": [
+      {
+        "preset": "burst",
+        "colors": [
+          "#ffd76a",
+          "#fff1c1",
+          "#e8b23c"
+        ],
+        "count": 60,
+        "speed": 7,
+        "life": 0.9
+      },
+      {
+        "preset": "motes",
+        "colors": [
+          "#ffe39a",
+          "#ffffff"
+        ],
+        "count": 50
+      }
+    ],
+    "fumble": {
+      "preset": "dust",
+      "colors": [
+        "#8a7a5c",
+        "#6b5e47"
+      ],
+      "count": 14
+    }
+  },
+  "category": "DM",
+  "edge": "none",
+  "labels": {
+    "d20": {
+      "20": {
+        "src": "assets/baptiste-nat20.svg",
+        "pocket": true
+      }
+    }
+  },
+  "stageBackground": "#17151d"
+}

@@ -18,6 +18,9 @@ Dice So Nice! colorset + dice presets when exported.
   "edge": "none",                        // "none" (default): thin rounded edge in the body colour.
                                          // a colour: wide bevel band in that colour (e.g. gold bezel)
   "material": "iridescent",              // plastic|metal|glass|wood|chrome|stone|velvet|resin|frosted|pristine|iridescent
+  "surface": { "roughness": 0.24, "metalness": 0.92 }, // optional fine-tuning of the material
+                                         // (roughness, metalness, clearcoat, clearcoatRoughness, sheen, iridescence)
+  "engrave": { "depth": 2.5 },           // optional: numerals and images are carved into the body (bump map)
   "opacity": 0.6,                        // optional body opacity 0.15–1 (numerals stay solid; far faces show
                                          // through). Default 1, or glass 0.55 / frosted 0.8 / resin 0.85.
                                          // A #rrggbbaa background also works (per-face alpha with arrays).
@@ -37,7 +40,8 @@ Dice So Nice! colorset + dice presets when exported.
   },
 
   "labels": {                            // optional custom images that replace numerals
-    "d20": { "20": { "src": "assets/weasel.svg", "scale": 1.1 } },
+    "d20": { "20": { "src": "assets/logo.svg", "pocket": true } },  // pocket: recessed medallion, art in relief
+                                         // (with "engrave"); "behindNumeral": true keeps the numeral on top
     "*":   { "1":  { "src": "assets/fizzle.svg" } }  // "*" = every die type, keyed by label text
   },
 

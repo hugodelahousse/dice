@@ -44,19 +44,31 @@ THEMES = [
                   'crit': {'preset': 'swirl', 'colors': ['#d9822b', '#b5541c', '#e8c070', '#eadfc4']},
                   'fumble': {'preset': 'dust', 'colors': ['#8a7a5c', '#6b5e47'], 'count': 16}},
          stage='#1a1c16'),
+    dict(id='baptiste-gryphons-gold', char='baptiste', name="DM — Gryphon's Gold",
+         description="Solid polished gold for the DM. Engraved numerals inked in antique gold; the gryphon stands in relief inside a recessed medallion on the 20.",
+         foreground='#5a3b08', background='#e3b448', outline='none', material='metal',
+         surface={'roughness': 0.24, 'metalness': 0.92, 'clearcoat': 0.4, 'clearcoatRoughness': 0.15},
+         font=font('Cinzel'), engrave={'depth': 2.5},
+         emblemColor='#f3cf6e', pocket=True,
+         effects={'impact': {'preset': 'burst', 'colors': ['#ffe39a', '#fff6d6'], 'count': 8, 'threshold': 8},
+                  'crit': [{'preset': 'burst', 'colors': ['#ffd76a', '#fff1c1', '#e8b23c'], 'count': 60, 'speed': 7, 'life': 0.9},
+                           {'preset': 'motes', 'colors': ['#ffe39a', '#ffffff'], 'count': 50}],
+                  'fumble': {'preset': 'dust', 'colors': ['#8a7a5c', '#6b5e47'], 'count': 14}},
+         stage='#17151d'),
 ]
 
 index_path = os.path.join(ROOT, 'index.json')
 index = [t for t in json.load(open(index_path)) if not t['file'].startswith('party/')]
 for t in THEMES:
     logo = open(os.path.join(PARTY, 'logos', f"{t['char']}-main.svg")).read()
-    tinted = re.sub(r'fill="#000000"', f'fill="{t["foreground"]}"', logo)
+    tinted = re.sub(r'fill="#000000"', f'fill="{t.get("emblemColor", t["foreground"])}"', logo)
     open(os.path.join(PARTY, 'assets', f"{t['char']}-nat20.svg"), 'w').write(tinted)
-    theme = {k: v for k, v in t.items() if k not in ('char', 'stage')}
+    theme = {k: v for k, v in t.items() if k not in ('char', 'stage', 'emblemColor', 'pocket')}
     theme.update({'category': 'Puck offs', 'edge': 'none',
-                  'labels': {'d20': {'20': {'src': f"assets/{t['char']}-nat20.svg"}}},
+                  'labels': {'d20': {'20': {'src': f"assets/{t['char']}-nat20.svg", **({'pocket': True} if t.get('pocket') else {})}}},
                   'stageBackground': t['stage']})
     json.dump(theme, open(os.path.join(PARTY, f"{t['char']}.json"), 'w'), indent=2, ensure_ascii=False)
     index.append({'id': t['id'], 'name': t['name'], 'file': f"party/{t['char']}.json", 'group': 'Puck offs'})
+    theme['category'] = 'Puck offs' if t['char'] != 'baptiste' else 'DM'
 json.dump(index, open(index_path, 'w'), indent=2, ensure_ascii=False)
 print('built', [t['id'] for t in THEMES])
