@@ -7,6 +7,7 @@
 //   --show <n>       face value turned toward the camera in preview mode (default: highest)
 //   --closeup <k>    multiply camera distance by k (<1 = closer)
 //   --effect <kind>  play a theme effect (crit|fumble|impact|trail), screenshot after --effectWait ms
+//   --frames a,b,c   with --effect: one screenshot per time (ms) → <out>-<ms>.png (filmstrip)
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -68,6 +69,20 @@ if (args.topdown) {
 if (args.closeup) {
   // zoom the camera toward the dice
   await page.evaluate((k) => { const s = window.diceScene; s.camera.position.multiplyScalar(+k); s.controls.update(); }, args.closeup);
+}
+if (args.effect && args.frames) {
+  // --frames 150,400,900: screenshots at those ms after the effect starts -> out-150.png, out-400.png, …
+  const t0 = Date.now();
+  await page.evaluate((k) => window.diceScene.previewEffect(k), args.effect);
+  for (const ms of args.frames.split(',').map(Number)) {
+    await page.waitForTimeout(Math.max(0, ms - (Date.now() - t0)));
+    const f = (args.out || 'preview.png').replace(/\.png$/, `-${ms}.png`);
+    await page.screenshot({ path: f });
+    console.log('wrote', f);
+  }
+  await browser.close();
+  server.close();
+  process.exit(0);
 }
 if (args.effect) {
   // --effect crit|fumble|impact|trail  [--effectWait ms]

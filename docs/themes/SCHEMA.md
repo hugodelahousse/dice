@@ -54,6 +54,7 @@ Dice So Nice! colorset + dice presets when exported.
     "fumble": { "preset": "fizzle", "dice": ["d20"], "value": "min", "colors": ["#b3abc9", "#857c9e"] }
   },
 
+  "title": "Vengeance of the Weak",       // optional: shown as a glowing banner when the crit plays
   "stageBackground": "#1d1a24"           // optional: preview backdrop only (not exported)
 }
 ```
@@ -76,7 +77,12 @@ Dice So Nice! colorset + dice presets when exported.
 | `crit` | when a die in `dice` (default `["d20"]`) lands on `value` (`"max"`, `"min"` or a list) | `firework` |
 | `fumble` | the same, default value `"min"` | `fizzle` |
 
-Presets: `sparks`, `burst`, `firework` (rockets + shells; `shells`, `height`), `fizzle` (smoke puff + dying sparks;
+**Crit set pieces** (scripted scenes with sprites, lights, camera shake and particles, best for `crit`):
+`hammer` (a warhammer slams the die; `hammerColor`), `aura` (pillar and dome of holy light with a floor sigil; `auraColor`,
+`sigilColor`), `flurry` (a dozen fists strike from all sides, then a final blow; `fistColor`, `count`), `eclipse` (the scene
+dims, a crescent moon rises, stars fall; `moonColor`, `glowColor`), `coins` (a fountain of spinning gold coins; `coinColor`).
+
+Particle presets: `sparks`, `burst`, `firework` (rockets + shells; `shells`, `height`), `fizzle` (smoke puff + dying sparks;
 `sparkColors`), `ripple` (expanding ring on the floor), `motes` (slowly rising glitter).
 Shared knobs: `colors`, `size` (world units, a die is ~2.4 across), `life` (s), `speed`, `count`, `rate`, `gravity`.
 Any slot can use any preset. For example, a `ripple` crit suits a time mage, and `motes` suit a cleric.

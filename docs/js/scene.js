@@ -4,6 +4,7 @@ import { OrbitControls } from '../vendor/OrbitControls.js';
 import * as CANNON from '../vendor/cannon-es.js';
 import { getDieGeometry, getRenderGeometry, readTopValue, quaternionShowing } from './geometry.js';
 import { ParticleSystem } from './particles.js';
+import { SetPieces } from './fx3d.js';
 import { renderAtlas, bodyOpacity, isTranslucent, shapeOf, normalizeTheme, loadThemeAssets } from './faces.js';
 
 const MATERIAL_PRESETS = {
@@ -48,7 +49,8 @@ function studioEnvironment() {
 }
 
 export class DiceScene {
-  constructor(container, { onResults, onTotalChange } = {}) {
+  constructor(container, { onResults, onCrit } = {}) {
+    this.onCrit = onCrit || (() => {});
     this.container = container;
     this.onResults = onResults || (() => {});
     this.dice = [];
@@ -96,6 +98,7 @@ export class DiceScene {
     scene.add(floor);
 
     this.particles = new ParticleSystem(scene);
+    this.fx = new SetPieces(scene, camera, this.particles, renderer);
 
     const controls = (this.controls = new OrbitControls(camera, renderer.domElement));
     controls.enableDamping = true;
@@ -524,11 +527,23 @@ export class DiceScene {
     return Array.isArray(want) && want.includes(d.value);
   }
 
+  /** Play one effect slot (a config or a list of layered configs) — set pieces or particle presets. */
+  _playEffect(kind, cfg, pos, extra = {}) {
+    const defaults = { crit: 'firework', fumble: 'fizzle', impact: 'burst', trail: 'sparks' };
+    for (const layer of Array.isArray(cfg) ? cfg : [cfg]) {
+      const preset = layer.preset || defaults[kind];
+      if (!this.fx.play(preset, pos, layer)) this.particles.play(preset, pos, layer, extra);
+    }
+    if (kind === 'crit') this.onCrit(this.theme);
+    this.dirty = true;
+  }
+
   _resultEffects() {
-    for (const [kind, fallback, preset] of [['crit', 'max', 'firework'], ['fumble', 'min', 'fizzle']]) {
+    for (const [kind, fallback] of [['crit', 'max'], ['fumble', 'min']]) {
       const cfg = this._fx(kind);
       if (!cfg) continue;
-      for (const d of this.dice) if (this._matches(cfg, d, fallback)) this.particles.play(cfg.preset || preset, d.mesh.position, cfg);
+      const rule = Array.isArray(cfg) ? cfg[0] : cfg;
+      for (const d of this.dice) if (this._matches(rule, d, fallback)) this._playEffect(kind, cfg, d.mesh.position);
     }
   }
 
@@ -536,17 +551,16 @@ export class DiceScene {
   previewEffect(kind) {
     const cfg = this._fx(kind);
     if (!cfg) return false;
-    const want = cfg.dice || ['d20'];
+    const want = (Array.isArray(cfg) ? cfg[0] : cfg).dice || ['d20'];
     const d = this.dice.find((x) => want.includes(x.type)) || this.dice[0];
     if (!d) return false;
-    const defaults = { crit: 'firework', fumble: 'fizzle', impact: 'burst', trail: 'sparks' };
     const p = d.mesh.position;
     if (kind === 'trail') {
       for (let i = 0; i < 40; i++) this.particles.play(cfg.preset || 'sparks', p, cfg, { dt: 1 / 30, speed: 20, radius: d.geo.radius });
+      this.dirty = true;
     } else {
-      this.particles.play(cfg.preset || defaults[kind], kind === 'impact' ? { x: p.x, y: 0.1, z: p.z } : p, cfg, { strength: 1.2 });
+      this._playEffect(kind, cfg, kind === 'impact' ? { x: p.x, y: 0.1, z: p.z } : p, { strength: 1.2 });
     }
-    this.dirty = true;
     return true;
   }
 
@@ -557,7 +571,7 @@ export class DiceScene {
 
   _tick() {
     const dt = Math.min(this.clock.getDelta(), 1 / 15);
-    const animating = this.particles.active || (this.dice.length && ((this.mode === 'roll' && (this.rolling || this.dragging)) || (this.mode === 'preview' && this.spin)));
+    const animating = this.particles.active || this.fx.active || (this.dice.length && ((this.mode === 'roll' && (this.rolling || this.dragging)) || (this.mode === 'preview' && this.spin)));
     const camMoved = this.controls.update();
     if (!animating && !camMoved && !this.dirty) return; // idle: nothing to draw
     this.dirty = false;
@@ -577,7 +591,12 @@ export class DiceScene {
       }
     }
     this.particles.update(dt);
+    this.fx.update(dt);
+    // screen shake: nudge the camera only for this frame's render
+    const shake = this.fx.shakeOffset();
+    this.camera.position.add(shake);
     this.renderer.render(this.scene, this.camera);
+    this.camera.position.sub(shake);
   }
 
   _checkSettled(dt) {

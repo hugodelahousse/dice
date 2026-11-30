@@ -1,6 +1,7 @@
 {
   "id": "elandar-wind",
   "name": "Elandar — Wind of Sacador",
+  "title": "Wind of Sacador",
   "description": "Matte olive with autumn leaves caught in the wind. Bone numerals; his emblem on the 20.",
   "foreground": "#eadfc4",
   "background": "#3e4630",
@@ -37,7 +38,8 @@
       "threshold": 7
     },
     "crit": {
-      "preset": "swirl",
+      "preset": "flurry",
+      "fistColor": "#eadfc4",
       "colors": [
         "#d9822b",
         "#b5541c",

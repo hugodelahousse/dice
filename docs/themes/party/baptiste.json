@@ -30,27 +30,10 @@
       "count": 8,
       "threshold": 8
     },
-    "crit": [
-      {
-        "preset": "burst",
-        "colors": [
-          "#ffd76a",
-          "#fff1c1",
-          "#e8b23c"
-        ],
-        "count": 60,
-        "speed": 7,
-        "life": 0.9
-      },
-      {
-        "preset": "motes",
-        "colors": [
-          "#ffe39a",
-          "#ffffff"
-        ],
-        "count": 50
-      }
-    ],
+    "crit": {
+      "preset": "coins",
+      "coinColor": "#f3c95a"
+    },
     "fumble": {
       "preset": "dust",
       "colors": [

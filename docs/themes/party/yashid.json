@@ -1,6 +1,7 @@
 {
   "id": "yashid-illumination",
-  "name": "Yashid — Illumination",
+  "name": "Yashid — Father of Foundlings",
+  "title": "Father of Foundlings",
   "description": "Ivory vellum with fine gold filigree, like his robes and book. Gilded numerals; his emblem on the 20.",
   "foreground": "#8a5a12",
   "background": "#f3ecdb",
@@ -26,7 +27,9 @@
       "life": 1.2
     },
     "crit": {
-      "preset": "halo",
+      "preset": "aura",
+      "auraColor": "#ffd98a",
+      "sigilColor": "#ffe7a6",
       "colors": [
         "#ffd98a",
         "#fff6dc",

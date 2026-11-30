@@ -71,6 +71,10 @@ docs/themes/<character>/assets/*.svg
 - Give each theme `effects` that match the character (see `SCHEMA.md`). Fireworks suit an evocation mage, a
   `ripple` crit suits time magic, and `motes` suit holy or fey characters. Keep trails subtle (rate 30–70, size 0.12–0.2).
   The fumble should be funny or sad, never more impressive than the crit.
+- **Crits must feel like an event**, clearly bigger than the trail. Prefer a set piece (`hammer`, `aura`, `flurry`,
+  `eclipse`, `coins`) that matches the character's fighting style or magic, and set `"title"` to their in-world title
+  (look it up in the campaign, for example with Daria's `get_campaign` / `search_canon`) so it appears as a banner.
+  Check the sequence with `--effect crit --frames 250,500,900,1500` before showing the user.
 
 ## 3. Register and preview
 

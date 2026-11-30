@@ -1,6 +1,7 @@
 {
   "id": "marxim-oath",
-  "name": "Marxim — Oath of Ilmater",
+  "name": "Marxim — Vengeance of the Weak",
+  "title": "Vengeance of the Weak",
   "description": "Ivory of his tabard with a whisper of sunburst. Crimson numerals and his emblem on the 20, in Ilmater's red.",
   "foreground": "#8e1b1b",
   "background": "#efe6d2",
@@ -36,7 +37,8 @@
       "threshold": 8
     },
     "crit": {
-      "preset": "smite",
+      "preset": "hammer",
+      "hammerColor": "#f0c96a",
       "colors": [
         "#fff1c1",
         "#ffd36b",

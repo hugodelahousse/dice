@@ -1,0 +1,398 @@
+// Crit "set pieces": short scripted scenes built from sprites, meshes, lights, camera shake and particles.
+// Each one is chosen per theme in effects.crit with { "preset": "hammer" | "aura" | "flurry" | "eclipse" | "coins" }.
+import * as THREE from '../vendor/three.module.js';
+
+// ---------- emblem-style art (single colour, recoloured per theme) ----------
+const ART = {
+  // warhammer, head at the bottom (it strikes downward)
+  hammer: (c) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+    <rect x="118" y="8" width="20" height="150" rx="8" fill="${c}"/>
+    ${[30, 54, 78, 102, 126].map((y) => `<rect x="114" y="${y}" width="28" height="7" rx="3" fill="${c}" opacity=".75"/>`).join('')}
+    <rect x="58" y="150" width="140" height="78" rx="10" fill="${c}"/>
+    <rect x="70" y="162" width="116" height="54" rx="5" fill="none" stroke="#000" stroke-opacity=".35" stroke-width="5"/>
+    <polygon points="128,170 136,189 156,189 140,200 146,218 128,207 110,218 116,200 100,189 120,189" fill="#000" fill-opacity=".35"/>
+    <rect x="114" y="226" width="28" height="22" rx="6" fill="${c}"/></svg>`,
+  // clenched fist in profile, knuckles pointing right, bandaged forearm (Elandar's wraps)
+  fist: (c) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+    <g fill="${c}">
+      <rect x="18" y="104" width="84" height="56" rx="10"/>
+      <path d="M92 86 C92 72 102 64 116 64 H196 C212 64 224 74 224 88 V176 C224 190 212 198 198 198 H118 C102 198 92 188 92 174 Z"/>
+    </g>
+    <g stroke="#000" stroke-opacity=".55" stroke-width="5" fill="none" stroke-linecap="round">
+      <path d="M224 98 H178 M224 130 H180 M224 162 H182"/>
+      <path d="M118 160 C134 150 158 150 182 156 C196 160 200 172 192 180 C176 186 140 184 116 176"/>
+      <path d="M34 108 L46 156 M54 106 L66 158 M74 106 L86 158"/>
+    </g>
+    <g fill="${c}" opacity=".7"><rect x="0" y="116" width="12" height="6" rx="3"/><rect x="2" y="132" width="10" height="6" rx="3"/><rect x="4" y="148" width="8" height="6" rx="3"/></g></svg>`,
+  crescent: (c) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+    <defs><mask id="m"><circle cx="128" cy="128" r="110" fill="#fff"/><circle cx="176" cy="104" r="96" fill="#000"/></mask></defs>
+    <circle cx="128" cy="128" r="110" fill="${c}" mask="url(#m)"/></svg>`,
+  coin: (c) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+    <circle cx="128" cy="128" r="118" fill="${c}"/><circle cx="128" cy="128" r="96" fill="none" stroke="#000" stroke-opacity=".3" stroke-width="8"/>
+    <polygon points="128,64 143,108 190,108 152,136 166,182 128,154 90,182 104,136 66,108 113,108" fill="#000" fill-opacity=".28"/></svg>`,
+  // holy sigil for the floor: rings, rays and three eyes (Ioun)
+  sigil: (c) => {
+    let rays = '';
+    for (let i = 0; i < 48; i++) {
+      const a = (i / 48) * Math.PI * 2, r0 = 84, r1 = i % 2 ? 100 : 112;
+      rays += `<line x1="${128 + r0 * Math.cos(a)}" y1="${128 + r0 * Math.sin(a)}" x2="${128 + r1 * Math.cos(a)}" y2="${128 + r1 * Math.sin(a)}" stroke="${c}" stroke-width="${i % 2 ? 2 : 4}"/>`;
+    }
+    const eye = (x, y) => `<path d="M${x - 22} ${y} C${x - 10} ${y - 14} ${x + 10} ${y - 14} ${x + 22} ${y} C${x + 10} ${y + 14} ${x - 10} ${y + 14} ${x - 22} ${y} Z" fill="none" stroke="${c}" stroke-width="4"/><circle cx="${x}" cy="${y}" r="6" fill="${c}"/>`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+      <circle cx="128" cy="128" r="122" fill="none" stroke="${c}" stroke-width="5"/>
+      <circle cx="128" cy="128" r="80" fill="none" stroke="${c}" stroke-width="3"/>
+      <circle cx="128" cy="128" r="72" fill="none" stroke="${c}" stroke-width="1.5" stroke-dasharray="3 7"/>${rays}
+      ${eye(128, 96)}${eye(100, 144)}${eye(156, 144)}</svg>`;
+  },
+  glow: () => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><defs><radialGradient id="g">
+    <stop offset="0" stop-color="#fff" stop-opacity="1"/><stop offset=".35" stop-color="#fff" stop-opacity=".45"/>
+    <stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs><circle cx="128" cy="128" r="128" fill="url(#g)"/></svg>`,
+};
+
+const texCache = new Map();
+function artTexture(kind, color = '#ffffff') {
+  const key = kind + color;
+  if (texCache.has(key)) return texCache.get(key);
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 256;
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const img = new Image();
+  img.onload = () => { canvas.getContext('2d').drawImage(img, 0, 0, 256, 256); tex.needsUpdate = true; };
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(ART[kind](color));
+  texCache.set(key, tex);
+  return tex;
+}
+
+const ease = {
+  in: (t) => t * t * t,
+  out: (t) => 1 - Math.pow(1 - t, 3),
+  inOut: (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2),
+};
+const clamp01 = (t) => Math.max(0, Math.min(1, t));
+const rand = (a, b) => a + Math.random() * (b - a);
+
+// vertical light column / dome glow
+const BEAM_VERT = `varying vec2 vUv; varying vec3 vN; varying vec3 vV;
+  void main(){ vUv = uv; vN = normalize(normalMatrix * normal); vec4 mv = modelViewMatrix * vec4(position,1.0); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`;
+const BEAM_FRAG = `uniform vec3 uColor; uniform float uAlpha; uniform float uTime; uniform float uStreaks;
+  varying vec2 vUv; varying vec3 vN; varying vec3 vV;
+  void main(){
+    float rim = pow(1.0 - abs(dot(vN, vV)), 1.6);
+    float fade = pow(1.0 - vUv.y, 1.4);
+    float streak = mix(1.0, 0.55 + 0.45 * sin(vUv.x * 60.0 + uTime * 3.0) * sin(vUv.y * 9.0 - uTime * 7.0), uStreaks);
+    float a = (0.25 + rim) * fade * streak * uAlpha;
+    gl_FragColor = vec4(uColor * a, a);
+  }`;
+
+export class SetPieces {
+  constructor(scene, camera, particles, renderer) {
+    this.scene = scene;
+    this.camera = camera;
+    this.particles = particles;
+    this.renderer = renderer;
+    this.tasks = [];
+    this.time = 0;
+    this.shakeAmp = 0;
+    this.shakeLeft = 0;
+    this._offset = new THREE.Vector3();
+  }
+
+  has(name) {
+    return typeof this['_' + name] === 'function';
+  }
+
+  get active() {
+    return this.tasks.length > 0 || this.shakeLeft > 0;
+  }
+
+  play(name, pos, cfg = {}) {
+    if (!this.has(name)) return false;
+    this['_' + name](new THREE.Vector3(pos.x, pos.y, pos.z), cfg);
+    return true;
+  }
+
+  /** run fn(progress 0..1, dt) from `delay` for `dur` seconds, then end() */
+  task(delay, dur, fn, end) {
+    this.tasks.push({ start: this.time + delay, dur, fn, end, started: false });
+  }
+
+  at(delay, fn) {
+    this.task(delay, 0, () => {}, fn);
+  }
+
+  shake(amp, dur) {
+    this.shakeAmp = Math.max(this.shakeAmp * (this.shakeLeft > 0 ? 1 : 0), amp);
+    this.shakeLeft = Math.max(this.shakeLeft, dur);
+    this.shakeDur = Math.max(this.shakeDur || 0, dur);
+  }
+
+  /** brief point light that lights up the dice and table */
+  flash(pos, color, intensity = 60, dur = 0.5, distance = 18) {
+    const light = new THREE.PointLight(color, 0, distance, 1.6);
+    light.position.set(pos.x, pos.y + 2.5, pos.z);
+    this.scene.add(light);
+    this.task(0, dur, (p) => (light.intensity = intensity * (p < 0.12 ? p / 0.12 : Math.pow(1 - (p - 0.12) / 0.88, 2))),
+      () => { this.scene.remove(light); light.dispose(); });
+  }
+
+  sprite(kind, color, { additive = false, size = 2, order = 6, depthTest = true } = {}) {
+    const mat = new THREE.SpriteMaterial({ map: artTexture(kind, color), transparent: true, depthWrite: false, depthTest,
+      blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending });
+    const s = new THREE.Sprite(mat);
+    s.scale.set(size, size, 1);
+    s.renderOrder = order;
+    this.scene.add(s);
+    return s;
+  }
+
+  remove(obj) {
+    this.scene.remove(obj);
+    obj.material?.dispose?.();
+    obj.geometry?.dispose?.();
+  }
+
+  /** expanding ring on the floor */
+  shockwave(pos, color, { from = 0.6, to = 7, dur = 0.6, width = 0.18 } = {}) {
+    const ring = new THREE.Mesh(new THREE.RingGeometry(1 - width, 1, 96),
+      new THREE.MeshBasicMaterial({ color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(pos.x, 0.06, pos.z);
+    ring.renderOrder = 4;
+    this.scene.add(ring);
+    this.task(0, dur, (p) => {
+      const s = from + (to - from) * ease.out(p);
+      ring.scale.set(s, s, s);
+      ring.material.opacity = 1 - p;
+    }, () => this.remove(ring));
+  }
+
+  update(dt) {
+    this.time += dt;
+    const keep = [];
+    for (const t of this.tasks) {
+      if (this.time < t.start) { keep.push(t); continue; }
+      const p = t.dur > 0 ? clamp01((this.time - t.start) / t.dur) : 1;
+      if (t.dur > 0) t.fn(p, dt);
+      if (p >= 1) t.end?.();
+      else keep.push(t);
+    }
+    this.tasks = keep;
+    if (this.shakeLeft > 0) {
+      this.shakeLeft = Math.max(0, this.shakeLeft - dt);
+      const k = this.shakeAmp * (this.shakeLeft / (this.shakeDur || 1));
+      this._offset.set(rand(-1, 1) * k, rand(-1, 1) * k * 0.6, rand(-1, 1) * k);
+      if (this.shakeLeft === 0) { this.shakeAmp = 0; this.shakeDur = 0; }
+    } else this._offset.set(0, 0, 0);
+  }
+
+  /** camera offset for screen shake (applied around render) */
+  shakeOffset() {
+    return this._offset;
+  }
+
+  // ===================== set pieces =====================
+
+  // Marxim: a warhammer swings down and slams the die.
+  _hammer(pos, c) {
+    const color = c.hammerColor || '#f0c96a';
+    const glow = c.colors?.[0] || '#fff1c1';
+    const h = this.sprite('hammer', color, { size: 3.6, order: 8, depthTest: false });
+    const impact = 0.42;
+    const top = new THREE.Vector3(pos.x + 2.2, pos.y + 8, pos.z + 0.6);
+    const hit = new THREE.Vector3(pos.x + 0.15, pos.y + 2.1, pos.z + 0.3);
+    h.material.opacity = 0;
+    // wind-up then strike: rotate from raised (+110°) to straight down while falling
+    this.task(0, impact, (p) => {
+      const e = ease.in(p);
+      h.position.lerpVectors(top, hit, e);
+      h.material.rotation = (1 - e) * 1.9;
+      h.material.opacity = Math.min(1, p * 5);
+    });
+    this.at(impact, () => {
+      this.shake(0.55, 0.5);
+      this.flash(pos, glow, 120, 0.6);
+      this.shockwave(pos, glow, { to: 8, dur: 0.7 });
+      this.shockwave(pos, color, { to: 4.5, dur: 0.45, width: 0.3 });
+      this.particles.play('smite', pos, { colors: c.colors || ['#fff1c1', '#ffd36b', '#ffffff'], count: 160, speed: 11 });
+      this.particles.play('burst', { x: pos.x, y: 0.2, z: pos.z }, { colors: [color, '#ffffff'], count: 40, speed: 9, life: 0.6 }, { strength: 1.6 });
+      this.particles.play('dust', pos, { colors: ['#9c8f7a', '#6f6555'], count: 14, size: 0.7 }, { strength: 1.5 });
+    });
+    // recoil and fade
+    this.task(impact, 0.6, (p) => {
+      h.position.set(hit.x, hit.y + Math.sin(p * Math.PI) * 0.5 + p * 0.3, hit.z);
+      h.material.rotation = -0.15 * Math.sin(p * Math.PI);
+      h.material.opacity = 1 - ease.in(p);
+    }, () => this.remove(h));
+  }
+
+  // Yashid: a towering aura of holy light.
+  _aura(pos, c) {
+    const color = new THREE.Color(c.auraColor || '#ffd98a');
+    const mk = (geo, streaks) => {
+      const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({
+        uniforms: { uColor: { value: color }, uAlpha: { value: 0 }, uTime: { value: 0 }, uStreaks: { value: streaks } },
+        vertexShader: BEAM_VERT, fragmentShader: BEAM_FRAG, transparent: true, depthWrite: false,
+        blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+      }));
+      m.renderOrder = 5;
+      this.scene.add(m);
+      return m;
+    };
+    // pillar of light
+    const pillarGeo = new THREE.CylinderGeometry(1.7, 2.1, 18, 64, 1, true);
+    pillarGeo.translate(0, 9, 0);
+    const pillar = mk(pillarGeo, 1);
+    pillar.position.set(pos.x, 0, pos.z);
+    // dome
+    const dome = mk(new THREE.SphereGeometry(1, 64, 24, 0, Math.PI * 2, 0, Math.PI / 2), 0);
+    dome.position.set(pos.x, 0, pos.z);
+    // floor sigil
+    const sigilMat = new THREE.MeshBasicMaterial({ map: artTexture('sigil', c.sigilColor || '#ffe7a6'), transparent: true,
+      depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 });
+    const sigil = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), sigilMat);
+    sigil.rotation.x = -Math.PI / 2;
+    sigil.position.set(pos.x, 0.05, pos.z);
+    sigil.renderOrder = 4;
+    this.scene.add(sigil);
+    // big soft glow behind the die
+    const halo = this.sprite('glow', c.auraColor || '#ffd98a', { additive: true, size: 1, order: 3 });
+    halo.position.set(pos.x, pos.y + 1, pos.z - 0.5);
+
+    const total = 2.8;
+    this.flash(pos, color, 90, 2.4, 26);
+    this.shake(0.12, 0.4);
+    this.task(0, total, (p, dt) => {
+      const rise = ease.out(clamp01(p / 0.18));
+      const fade = 1 - ease.in(clamp01((p - 0.62) / 0.38));
+      pillar.scale.set(rise, rise, rise);
+      pillar.material.uniforms.uAlpha.value = 0.9 * fade;
+      pillar.material.uniforms.uTime.value += dt;
+      const d = 0.5 + 4.5 * ease.out(clamp01(p / 0.35));
+      dome.scale.set(d, d * 0.9, d);
+      dome.material.uniforms.uAlpha.value = 0.75 * fade;
+      const s = 7.5 * ease.out(clamp01(p / 0.3));
+      sigil.scale.set(s, s, s);
+      sigil.rotation.z += dt * 0.5;
+      sigilMat.opacity = 0.95 * fade;
+      const hs = 9 * ease.out(clamp01(p / 0.25));
+      halo.scale.set(hs, hs, 1);
+      halo.material.opacity = 0.55 * fade;
+    }, () => [pillar, dome, sigil, halo].forEach((o) => this.remove(o)));
+    this.particles.play('halo', pos, { colors: c.colors || ['#ffd98a', '#fff6dc', '#ffffff'], rings: 6, count: 80, speed: 3.2, life: 2 });
+    for (let k = 0; k < 4; k++) this.at(0.15 + k * 0.35, () => this.particles.play('motes', pos, { colors: ['#ffe7a6', '#ffffff'], count: 60, speed: 2.4, life: 2.2 }));
+  }
+
+  // Elandar: a flurry of fists from every direction, then a final blow.
+  _flurry(pos, c) {
+    const color = c.fistColor || '#eadfc4';
+    const hits = c.count || 14;
+    const cam = this.camera;
+    const toScreen = (v) => v.clone().project(cam);
+    for (let i = 0; i < hits; i++) {
+      const last = i === hits - 1;
+      const delay = i * 0.075 + (last ? 0.18 : 0);
+      const a = last ? Math.PI * 0.85 : rand(0, Math.PI * 2);
+      const dir = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
+      const start = pos.clone().add(dir.clone().multiplyScalar(last ? 6 : 4.5)).add(new THREE.Vector3(0, rand(0.8, 2.2), 0));
+      const end = pos.clone().add(dir.clone().multiplyScalar(0.9)).add(new THREE.Vector3(0, 1.1, 0));
+      const size = last ? 3.2 : rand(1.4, 1.9);
+      let f = null;
+      this.task(delay, last ? 0.12 : 0.07, (p) => {
+        if (!f) {
+          f = this.sprite('fist', color, { size, order: 7, depthTest: false });
+          const s0 = toScreen(start), s1 = toScreen(end);
+          f.material.rotation = Math.atan2(s1.y - s0.y, (s1.x - s0.x) * cam.aspect);
+        }
+        f.position.lerpVectors(start, end, ease.in(p));
+        f.material.opacity = Math.min(1, p * 4);
+        // speed lines
+        this.particles.play('sparks', f.position, { colors: [color], rate: 400, size: 0.1, life: 0.18, speed: 0.4, gravity: 0 }, { dt: 1 / 60, speed: 12, radius: 0.2 });
+      }, () => {
+        const hitPos = end.clone();
+        this.particles.play('burst', hitPos, { colors: c.colors || ['#d9822b', '#e8c070', '#eadfc4'], count: last ? 50 : 10, speed: last ? 9 : 5, life: 0.4 }, { strength: last ? 1.6 : 0.8 });
+        this.shake(last ? 0.45 : 0.1, last ? 0.45 : 0.1);
+        if (last) {
+          this.flash(pos, '#fff3d6', 70, 0.5);
+          this.shockwave(pos, '#eadfc4', { to: 7, dur: 0.6 });
+          this.particles.play('swirl', pos, { colors: c.colors || ['#d9822b', '#b5541c', '#e8c070', '#eadfc4'], count: 160 });
+        }
+        this.task(0, last ? 0.35 : 0.15, (p) => {
+          const s = size * (1 + 0.4 * p);
+          f.scale.set(s, s, 1);
+          f.material.opacity = 1 - p;
+        }, () => this.remove(f));
+      });
+    }
+  }
+
+  // Legoless: night falls, a crescent moon rises behind the die and stars rain down.
+  _eclipse(pos, c) {
+    const moonColor = c.moonColor || '#e2ddff';
+    const glow = this.sprite('glow', c.glowColor || '#9b8cff', { additive: true, size: 1, order: 2 });
+    const moon = this.sprite('crescent', moonColor, { size: 1, order: 3 });
+    const base = this.renderer.toneMappingExposure;
+    const total = 2.8;
+    this.task(0, total, (p) => {
+      const rise = ease.out(clamp01(p / 0.4));
+      const fade = 1 - ease.in(clamp01((p - 0.7) / 0.3));
+      moon.position.set(pos.x + 0.8, pos.y + 1.2 + 2.2 * rise, pos.z - 2.2);
+      const ms = 3.6 * rise;
+      moon.scale.set(ms, ms, 1);
+      moon.material.opacity = fade;
+      moon.material.rotation = 0.4 - 0.3 * rise;
+      glow.position.copy(moon.position);
+      const gs = 8 * rise;
+      glow.scale.set(gs, gs, 1);
+      glow.material.opacity = 0.5 * fade;
+      // dim the world, then restore
+      const dim = p < 0.15 ? p / 0.15 : p > 0.75 ? 1 - (p - 0.75) / 0.25 : 1;
+      this.renderer.toneMappingExposure = base * (1 - 0.45 * dim);
+    }, () => { this.renderer.toneMappingExposure = base; this.remove(moon); this.remove(glow); });
+    this.particles.play('nova', pos, { colors: c.colors || ['#e8e4ff', '#b9a6ff', '#ffffff'], count: 220, speed: 4.5, size: 0.24 });
+    // starfall
+    for (let k = 0; k < 6; k++) {
+      this.at(0.2 + k * 0.25, () => {
+        for (let i = 0; i < 14; i++) {
+          this.particles.glow.spawn({
+            x: pos.x + rand(-7, 7), y: rand(7, 11), z: pos.z + rand(-5, 3),
+            vx: rand(-0.6, 0.6), vy: rand(-5, -3), vz: rand(-0.3, 0.3),
+            color: new THREE.Color(Math.random() < 0.5 ? '#ffffff' : moonColor), size: rand(0.18, 0.32),
+            life: rand(1.2, 1.8), gravity: -1, drag: 0.2, twinkle: 0.8,
+          });
+        }
+      });
+    }
+    this.flash(pos, '#b9a6ff', 50, 1.6);
+  }
+
+  // DM: a fountain of spinning gold coins.
+  _coins(pos, c) {
+    const color = c.coinColor || '#f3c95a';
+    const n = c.count || 28;
+    this.flash(pos, '#ffe39a', 70, 0.7);
+    this.shake(0.15, 0.3);
+    this.particles.play('burst', pos, { colors: ['#ffe39a', '#fff6d6'], count: 50, speed: 8, life: 0.7 }, { strength: 1.4 });
+    for (let i = 0; i < n; i++) {
+      const coin = this.sprite('coin', color, { size: rand(0.5, 0.8), order: 6 });
+      const v = new THREE.Vector3(rand(-3.5, 3.5), rand(8, 13), rand(-3, 2));
+      const p0 = new THREE.Vector3(pos.x, pos.y + 0.8, pos.z);
+      const phase = rand(0, 6), spin = rand(10, 18), s0 = coin.scale.x;
+      let bounced = false;
+      coin.position.copy(p0);
+      this.task(i * 0.02, 2.2, (p, dt) => {
+        v.y -= 22 * dt;
+        coin.position.addScaledVector(v, dt);
+        if (coin.position.y < 0.3 && v.y < 0) {
+          coin.position.y = 0.3;
+          v.y *= bounced ? 0 : -0.35;
+          v.x *= 0.5; v.z *= 0.5;
+          bounced = true;
+        }
+        const flip = Math.abs(Math.cos(phase + p * spin)) * (bounced && v.y === 0 ? 0.2 : 1);
+        coin.scale.set(s0 * Math.max(0.12, flip), s0, 1);
+        coin.material.opacity = 1 - ease.in(clamp01((p - 0.75) / 0.25));
+      }, () => this.remove(coin));
+    }
+  }
+}

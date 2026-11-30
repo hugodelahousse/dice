@@ -1,6 +1,7 @@
 {
   "id": "legoless-night-veil",
-  "name": "Legoless — Night Veil",
+  "name": "Legoless — Kindred to the Crown",
+  "title": "Kindred to the Crown",
   "description": "Translucent midnight shot through with stars, like her cape. Silver-lavender numerals; her own emblem on the 20.",
   "foreground": "#e2ddff",
   "background": "#1a1636",
@@ -32,23 +33,16 @@
       "rate": 40,
       "size": 0.14
     },
-    "crit": [
-      {
-        "preset": "nova",
-        "colors": [
-          "#e8e4ff",
-          "#b9a6ff",
-          "#ffffff"
-        ]
-      },
-      {
-        "preset": "motes",
-        "colors": [
-          "#b9a6ff",
-          "#ffffff"
-        ]
-      }
-    ],
+    "crit": {
+      "preset": "eclipse",
+      "moonColor": "#e2ddff",
+      "glowColor": "#9b8cff",
+      "colors": [
+        "#e8e4ff",
+        "#b9a6ff",
+        "#ffffff"
+      ]
+    },
     "fumble": {
       "preset": "fizzle",
       "colors": [
