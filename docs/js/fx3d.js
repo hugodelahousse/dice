@@ -97,18 +97,45 @@ function sunTexture() {
   return new THREE.CanvasTexture(c);
 }
 
+// translucent spectral material: glowing rim, faint body (additive)
+const GHOST_VERT = `varying vec3 vN; varying vec3 vV;
+  void main(){ vN = normalize(normalMatrix * normal); vec4 mv = modelViewMatrix * vec4(position,1.0); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`;
+const GHOST_FRAG = `uniform vec3 uColor; uniform float uOpacity;
+  varying vec3 vN; varying vec3 vV;
+  void main(){
+    float rim = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.0);
+    float a = (0.16 + 0.95 * rim) * uOpacity;
+    gl_FragColor = vec4(uColor * (0.7 + 1.3 * rim) * a, a);
+  }`;
+function ghostMaterial(color) {
+  return new THREE.ShaderMaterial({
+    uniforms: { uColor: { value: new THREE.Color(color) }, uOpacity: { value: 1 } },
+    vertexShader: GHOST_VERT, fragmentShader: GHOST_FRAG,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+  });
+}
+function setGroupOpacity(group, v) {
+  group.traverse((o) => {
+    const m = o.material;
+    if (!m) return;
+    if (m.uniforms?.uOpacity) m.uniforms.uOpacity.value = v;
+    else { m.transparent = true; m.opacity = v * (m.userData.baseOpacity ?? 1); }
+  });
+}
+
 /** Warhammer, grip at the origin, haft along +Y, head's striking axis along Z. Returns { group, length }. */
-function buildWarhammer({ gold = '#d9a942', leather = '#7a1616' } = {}) {
+function buildWarhammer({ gold = '#d9a942', leather = '#7a1616', spectral = false } = {}) {
   const g = new THREE.Group();
-  const goldMat = new THREE.MeshPhysicalMaterial({ color: gold, metalness: 1, roughness: 0.28, clearcoat: 0.3, clearcoatRoughness: 0.2 });
-  const darkGold = new THREE.MeshPhysicalMaterial({ color: new THREE.Color(gold).multiplyScalar(0.7), metalness: 1, roughness: 0.4 });
-  const wrapMat = new THREE.MeshStandardMaterial({ map: stripeTexture(leather, '#3a0808'), roughness: 0.75, metalness: 0 });
+  const ghost = spectral ? ghostMaterial(gold) : null;
+  const goldMat = ghost || new THREE.MeshPhysicalMaterial({ color: gold, metalness: 1, roughness: 0.28, clearcoat: 0.3, clearcoatRoughness: 0.2 });
+  const darkGold = ghost || new THREE.MeshPhysicalMaterial({ color: new THREE.Color(gold).multiplyScalar(0.7), metalness: 1, roughness: 0.4 });
+  const wrapMat = ghost || new THREE.MeshStandardMaterial({ map: stripeTexture(leather, '#3a0808'), roughness: 0.75, metalness: 0 });
   const L = 4.4; // haft length to the head centre
   const add = (geo, mat, y = 0, rotX = 0) => {
     const m = new THREE.Mesh(geo, mat);
     m.position.y = y;
     m.rotation.x = rotX;
-    m.castShadow = true;
+    m.castShadow = !spectral;
     g.add(m);
     return m;
   };
@@ -136,8 +163,9 @@ function buildWarhammer({ gold = '#d9a942', leather = '#7a1616' } = {}) {
   // engraved sunburst on both broad sides (bump-mapped gold plates)
   const sun = sunTexture();
   for (const side of [-1, 1]) {
-    const plate = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 1.15),
-      new THREE.MeshPhysicalMaterial({ color: gold, metalness: 1, roughness: 0.22, bumpMap: sun, bumpScale: 3, emissive: new THREE.Color('#5a3a00'), emissiveMap: sun, emissiveIntensity: 0.5 }));
+    const plate = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 1.15), spectral
+      ? new THREE.MeshBasicMaterial({ color: gold, map: sun, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })
+      : new THREE.MeshPhysicalMaterial({ color: gold, metalness: 1, roughness: 0.22, bumpMap: sun, bumpScale: 3, emissive: new THREE.Color('#5a3a00'), emissiveMap: sun, emissiveIntensity: 0.5 }));
     plate.position.set(side * 0.69, L, 0);
     plate.rotation.y = side * Math.PI / 2;
     g.add(plate);
@@ -280,13 +308,19 @@ export class SetPieces {
   _hammer(pos, c) {
     const color = c.hammerColor || '#d9a942';
     const glow = c.colors?.[0] || '#fff1c1';
-    const built = buildWarhammer({ gold: color, leather: c.leatherColor || '#7a1616' });
+    const spectral = c.spectral !== false;
+    const built = buildWarhammer({ gold: color, leather: c.leatherColor || '#7a1616', spectral });
     const group = built.group, k = c.hammerScale || 0.8, L = built.length * k;
     group.scale.setScalar(k);
     this.scene.add(group);
-    const mats = [];
-    group.traverse((o) => { if (o.material) { o.material.transparent = true; mats.push(o.material); } });
-    const setOpacity = (v) => mats.forEach((m) => (m.opacity = v));
+    const setOpacity = (v) => setGroupOpacity(group, v);
+    // after-images left behind during the strike
+    const echo = () => {
+      const e = group.clone();
+      e.traverse((o) => { if (o.material) o.material = o.material.clone(); });
+      this.scene.add(e);
+      this.task(0, 0.28, (p) => setGroupOpacity(e, 0.45 * (1 - p)), () => { this.scene.remove(e); e.traverse((o) => o.material?.dispose?.()); });
+    };
     // final pose: haft horizontal, head resting on the die, grip floating to the camera's right
     const target = new THREE.Vector3(pos.x, pos.y + 1.15, pos.z);
     const h = new THREE.Vector3(1, 0, 0.35).normalize();
@@ -310,8 +344,10 @@ export class SetPieces {
     this.task(0, windup, (p) => { pose(raised * (0.7 + 0.3 * ease.out(p))); setOpacity(Math.min(1, p * 3)); });
     // strike: accelerate down, leave a trail of radiant sparks from the head
     const headPos = new THREE.Vector3();
+    let lastEcho = -1;
     this.task(windup, swing, (p) => {
       pose(raised * (1 - ease.in(p)));
+      if (spectral && p - lastEcho > 0.18) { lastEcho = p; echo(); }
       headPos.set(0, L, 0).applyQuaternion(group.quaternion).add(group.position);
       this.particles.play('sparks', headPos, { colors: [glow, '#ffffff'], rate: 900, size: 0.16, life: 0.25, speed: 0.6, gravity: 0 }, { dt: 1 / 60, speed: 20, radius: 0.5 });
     });
