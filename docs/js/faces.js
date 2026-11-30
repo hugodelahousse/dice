@@ -1,0 +1,234 @@
+// Face texture rendering shared by the live preview and the Dice So Nice exporter.
+import { SHAPES } from './geometry.js';
+
+export const DEFAULT_THEME = {
+  id: 'classic-ivory',
+  name: 'Classic Ivory',
+  description: 'Plain ivory dice with black numbers.',
+  category: 'Basic',
+  foreground: '#1b1b1b',
+  background: '#f2ead8',
+  outline: 'none',
+  outlineWidth: 0.06,
+  edge: '#e6dcc4',
+  material: 'plastic',
+  font: { family: 'Georgia', weight: 'bold' },
+  fontScale: {},
+  texture: null,
+  labels: {},
+  emissive: null,
+  underline69: true,
+};
+
+export const MATERIALS = ['plastic', 'metal', 'glass', 'wood', 'chrome', 'stone', 'velvet', 'resin', 'frosted', 'pristine', 'iridescent'];
+export const DIE_TYPES = ['d4', 'd6', 'd8', 'd10', 'd12', 'd20', 'd100'];
+
+export function normalizeTheme(t) {
+  const theme = { ...DEFAULT_THEME, ...t };
+  theme.font = { ...DEFAULT_THEME.font, ...(t.font || {}) };
+  theme.fontScale = { ...(t.fontScale || {}) };
+  theme.labels = t.labels || {};
+  return theme;
+}
+
+/** Text shown for a value on a given die type. */
+export function labelText(type, value) {
+  if (type === 'd100') return value === 10 ? '00' : String(value * 10);
+  if (type === 'd10') return value === 10 ? '0' : String(value);
+  return String(value);
+}
+
+export function shapeOf(type) {
+  return type === 'd100' ? 'd10' : type;
+}
+
+/** Background colour for a face (arrays cycle per face value). */
+export function faceBackground(theme, value) {
+  const bg = theme.background;
+  if (Array.isArray(bg)) return bg[(value - 1) % bg.length];
+  return bg;
+}
+
+// ---------- image loading (svg strings, data urls, paths) ----------
+const imgCache = new Map();
+export function loadImage(spec, baseUrl) {
+  if (!spec) return Promise.resolve(null);
+  let url;
+  if (typeof spec === 'string') spec = spec.trim().startsWith('<svg') ? { svg: spec } : { src: spec };
+  if (spec.svg) url = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(spec.svg);
+  else url = baseUrl ? new URL(spec.src, baseUrl).href : spec.src;
+  if (imgCache.has(url)) return imgCache.get(url);
+  const p = new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('Could not load image ' + (spec.src || 'svg')));
+    img.src = url;
+  });
+  imgCache.set(url, p);
+  return p;
+}
+
+/** Load every image a theme references; returns {texture, labels:{type:{value:img}}}. */
+export async function loadThemeAssets(theme, baseUrl) {
+  const assets = { texture: null, labels: {} };
+  if (theme.texture) assets.texture = await loadImage(theme.texture, baseUrl);
+  for (const [type, map] of Object.entries(theme.labels || {})) {
+    assets.labels[type] = {};
+    for (const [val, spec] of Object.entries(map)) {
+      assets.labels[type][val] = { img: await loadImage(spec, baseUrl), scale: spec.scale || 1 };
+    }
+  }
+  if (theme.font?.url && typeof document !== 'undefined') {
+    if (!document.querySelector(`link[href="${theme.font.url}"]`)) {
+      const l = document.createElement('link');
+      l.rel = 'stylesheet';
+      l.href = theme.font.url;
+      document.head.appendChild(l);
+      await new Promise((r) => { l.onload = r; l.onerror = r; });
+    }
+  }
+  if (typeof document !== 'undefined' && document.fonts) {
+    try { await document.fonts.load(`${theme.font.weight} 64px "${theme.font.family}"`, '0123456789'); } catch {}
+  }
+  return assets;
+}
+
+function makeCanvas(size) {
+  const c = typeof OffscreenCanvas !== 'undefined' && false ? new OffscreenCanvas(size, size) : document.createElement('canvas');
+  c.width = c.height = size;
+  return c;
+}
+
+function labelImageFor(assets, type, value) {
+  const byType = assets.labels[type] || {};
+  const any = assets.labels['*'] || {};
+  const key = String(value);
+  const t = labelText(type, value);
+  return byType[key] || byType[t] || any[t] || null;
+}
+
+function fontPx(theme, type, size) {
+  const shape = shapeOf(type);
+  const base = SHAPES[shape].labelScale;
+  const scale = theme.fontScale[type] ?? 1;
+  // two-digit d100 labels need to be narrower
+  const extra = type === 'd100' ? 0.72 : 1;
+  return size * base * scale * extra;
+}
+
+/**
+ * Draws one label (text or image) centred at (x,y) with rotation, onto ctx.
+ * mode: 'color' (normal), 'mask' (white glyph for emissive maps)
+ */
+function drawLabel(ctx, theme, assets, type, value, x, y, rot, px, mode) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rot);
+  const img = labelImageFor(assets, type, value);
+  if (img && img.img) {
+    const s = px * 1.9 * img.scale;
+    if (mode === 'mask') {
+      // silhouette of the image
+      const tmp = makeCanvas(Math.ceil(s));
+      const tctx = tmp.getContext('2d');
+      tctx.drawImage(img.img, 0, 0, s, s);
+      tctx.globalCompositeOperation = 'source-in';
+      tctx.fillStyle = '#fff';
+      tctx.fillRect(0, 0, s, s);
+      ctx.drawImage(tmp, -s / 2, -s / 2, s, s);
+    } else {
+      ctx.drawImage(img.img, -s / 2, -s / 2, s, s);
+    }
+    ctx.restore();
+    return;
+  }
+  const text = labelText(type, value);
+  ctx.font = `${theme.font.weight} ${px}px "${theme.font.family}", Georgia, serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const m = ctx.measureText(text);
+  // visually centre using actual glyph bounds
+  const asc = m.actualBoundingBoxAscent || px * 0.7, desc = m.actualBoundingBoxDescent || 0;
+  ctx.textBaseline = 'alphabetic';
+  const baseY = (asc - desc) / 2;
+  const fg = mode === 'mask' ? '#fff' : theme.foreground;
+  const hasOutline = theme.outline && theme.outline !== 'none';
+  if (hasOutline && mode !== 'mask') {
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = px * (theme.outlineWidth ?? 0.06) * 2;
+    ctx.strokeStyle = theme.outline;
+    ctx.strokeText(text, 0, baseY);
+  }
+  ctx.fillStyle = fg;
+  ctx.fillText(text, 0, baseY);
+  const underline = theme.underline69 && (text === '6' || text === '9') && type !== 'd4';
+  if (underline) {
+    const w = m.width * 0.8, h = Math.max(2, px * 0.07);
+    const uy = baseY + desc + px * 0.08;
+    if (hasOutline && mode !== 'mask') {
+      ctx.strokeRect(-w / 2, uy, w, h);
+    }
+    ctx.fillRect(-w / 2, uy, w, h);
+  }
+  ctx.restore();
+}
+
+/** All labels for a face (d4 has three). */
+function faceLabels(dieGeo, type, faceIndex) {
+  const f = dieGeo.faces[faceIndex];
+  if (f.cornerLabels) return f.cornerLabels.map((c) => ({ value: c.value, x: c.x, y: c.y, rot: c.rot }));
+  return [{ value: f.value, x: f.labelCenter.x, y: f.labelCenter.y, rot: 0 }];
+}
+
+/**
+ * Render a full face texture.
+ * Returns { map: canvas, emissive: canvas|null }
+ */
+export function renderFace(theme, assets, dieGeo, type, faceIndex, size = 512) {
+  const f = dieGeo.faces[faceIndex];
+  const map = makeCanvas(size);
+  const ctx = map.getContext('2d');
+  ctx.fillStyle = faceBackground(theme, f.value);
+  ctx.fillRect(0, 0, size, size);
+  if (assets.texture) {
+    ctx.save();
+    ctx.globalAlpha = theme.texture.opacity ?? 1;
+    ctx.globalCompositeOperation = theme.texture.composite || 'source-over';
+    ctx.drawImage(assets.texture, 0, 0, size, size);
+    ctx.restore();
+  }
+  const px = fontPx(theme, type, size);
+  const labels = faceLabels(dieGeo, type, faceIndex);
+  for (const l of labels) drawLabel(ctx, theme, assets, type, l.value, l.x * size, l.y * size, l.rot, px, 'color');
+  let emissive = null;
+  if (theme.emissive) {
+    emissive = makeCanvas(size);
+    const e = emissive.getContext('2d');
+    e.fillStyle = '#000';
+    e.fillRect(0, 0, size, size);
+    for (const l of labels) drawLabel(e, theme, assets, type, l.value, l.x * size, l.y * size, l.rot, px, 'mask');
+  }
+  return { map, emissive };
+}
+
+/**
+ * Render a transparent label-only image (for Dice So Nice image labels).
+ * mode 'color' or 'mask' (emissive / bump).
+ */
+export function renderLabelImage(theme, assets, dieGeo, type, faceIndex, size = 256, mode = 'color') {
+  const c = makeCanvas(size);
+  const ctx = c.getContext('2d');
+  if (mode === 'mask') { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, size, size); }
+  const px = fontPx(theme, type, size);
+  for (const l of faceLabels(dieGeo, type, faceIndex)) drawLabel(ctx, theme, assets, type, l.value, l.x * size, l.y * size, l.rot, px, mode);
+  return c;
+}
+
+/** Texture image alone, for addTexture(). */
+export function renderTextureImage(assets, size = 256) {
+  if (!assets.texture) return null;
+  const c = makeCanvas(size);
+  c.getContext('2d').drawImage(assets.texture, 0, 0, size, size);
+  return c;
+}

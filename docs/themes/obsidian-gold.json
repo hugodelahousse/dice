@@ -1,0 +1,13 @@
+{
+  "id": "obsidian-gold",
+  "name": "Obsidian & Gold",
+  "description": "Glossy black stone with gilded numerals.",
+  "category": "Basic",
+  "foreground": "#e9c46a",
+  "background": "#141217",
+  "outline": "#6b4f14",
+  "outlineWidth": 0.05,
+  "edge": "#1d1a20",
+  "material": "pristine",
+  "font": { "family": "Cinzel", "weight": 700, "url": "https://fonts.googleapis.com/css2?family=Cinzel:wght@700&display=swap" }
+}

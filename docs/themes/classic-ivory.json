@@ -1,0 +1,12 @@
+{
+  "id": "classic-ivory",
+  "name": "Classic Ivory",
+  "description": "Plain ivory dice with ink-black numbers.",
+  "category": "Basic",
+  "foreground": "#1b1b1b",
+  "background": "#f2ead8",
+  "outline": "none",
+  "edge": "#e3d8bf",
+  "material": "plastic",
+  "font": { "family": "Georgia", "weight": "bold" }
+}

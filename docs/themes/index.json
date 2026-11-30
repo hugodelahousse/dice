@@ -1,0 +1,5 @@
+[
+  { "id": "classic-ivory", "name": "Classic Ivory", "file": "classic-ivory.json", "group": "Basics" },
+  { "id": "obsidian-gold", "name": "Obsidian & Gold", "file": "obsidian-gold.json", "group": "Basics" },
+  { "id": "sea-glass", "name": "Sea Glass", "file": "sea-glass.json", "group": "Basics" }
+]

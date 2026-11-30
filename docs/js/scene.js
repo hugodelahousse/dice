@@ -1,0 +1,445 @@
+// Three.js scene + cannon-es physics for previewing and rolling dice.
+import * as THREE from '../vendor/three.module.js';
+import { OrbitControls } from '../vendor/OrbitControls.js';
+import { RoomEnvironment } from '../vendor/RoomEnvironment.js';
+import * as CANNON from '../vendor/cannon-es.js';
+import { getDieGeometry, readTopValue, quaternionShowing } from './geometry.js';
+import { renderFace, shapeOf, normalizeTheme, loadThemeAssets } from './faces.js';
+
+const MATERIAL_PRESETS = {
+  plastic: { roughness: 0.5, metalness: 0, clearcoat: 0.15, clearcoatRoughness: 0.4 },
+  metal: { roughness: 0.32, metalness: 0.85 },
+  glass: { roughness: 0.04, metalness: 0, clearcoat: 1, transparent: true, opacity: 0.78, transmission: 0 },
+  wood: { roughness: 0.85, metalness: 0 },
+  chrome: { roughness: 0.06, metalness: 1 },
+  stone: { roughness: 0.95, metalness: 0 },
+  velvet: { roughness: 1, metalness: 0, sheen: 1, sheenRoughness: 0.5 },
+  resin: { roughness: 0.12, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.05 },
+  frosted: { roughness: 0.65, metalness: 0, transparent: true, opacity: 0.88 },
+  pristine: { roughness: 0.1, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.02 },
+  iridescent: { roughness: 0.22, metalness: 0.15, iridescence: 1, iridescenceIOR: 1.6, iridescenceThicknessRange: [200, 800], clearcoat: 0.6 },
+};
+
+export class DiceScene {
+  constructor(container, { onResults, onTotalChange } = {}) {
+    this.container = container;
+    this.onResults = onResults || (() => {});
+    this.dice = [];
+    this.mode = 'preview';
+    this.spin = true;
+    this.theme = normalizeTheme({});
+    this.assets = { texture: null, labels: {} };
+    this.matCache = new Map();
+    this.textureSize = Math.min(512, (window.devicePixelRatio || 1) > 1.5 && window.innerWidth < 700 ? 256 : 512);
+    this.highlight = null;
+
+    const renderer = (this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true }));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    container.appendChild(renderer.domElement);
+
+    const scene = (this.scene = new THREE.Scene());
+    this.setBackground('#1d1a24');
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environmentIntensity = 0.45;
+
+    const camera = (this.camera = new THREE.PerspectiveCamera(38, 1, 0.1, 200));
+    camera.position.set(0, 17, 11);
+    camera.lookAt(0, 0, 0);
+
+    const key = new THREE.DirectionalLight(0xffffff, 2.2);
+    key.position.set(-6, 16, 8);
+    key.castShadow = true;
+    key.shadow.mapSize.set(2048, 2048);
+    Object.assign(key.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 50 });
+    key.shadow.bias = -0.0005;
+    key.shadow.radius = 4;
+    scene.add(key);
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x302840, 0.6));
+
+    const floorMat = (this.floorMat = new THREE.ShadowMaterial({ opacity: 0.35 }));
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), floorMat);
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    const controls = (this.controls = new OrbitControls(camera, renderer.domElement));
+    controls.enableDamping = true;
+    controls.maxPolarAngle = Math.PI * 0.47;
+    controls.minDistance = 5;
+    controls.maxDistance = 45;
+    controls.target.set(0, 0, 0);
+
+    // physics
+    const world = (this.world = new CANNON.World({ gravity: new CANNON.Vec3(0, -60, 0) }));
+    world.allowSleep = true;
+    world.broadphase = new CANNON.SAPBroadphase(world);
+    this.diceMat = new CANNON.Material('dice');
+    this.wallMat = new CANNON.Material('wall');
+    world.addContactMaterial(new CANNON.ContactMaterial(this.diceMat, this.wallMat, { friction: 0.25, restitution: 0.45 }));
+    world.addContactMaterial(new CANNON.ContactMaterial(this.diceMat, this.diceMat, { friction: 0.1, restitution: 0.4 }));
+    const ground = new CANNON.Body({ mass: 0, material: this.wallMat, shape: new CANNON.Plane() });
+    ground.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
+    world.addBody(ground);
+    this.walls = [];
+
+    this.clock = new THREE.Clock();
+    this.raycaster = new THREE.Raycaster();
+    this._bindPointer();
+    this._resize();
+    new ResizeObserver(() => this._resize()).observe(container);
+    renderer.setAnimationLoop(() => this._tick());
+  }
+
+  setBackground(color) {
+    this.scene.background = new THREE.Color(color);
+  }
+
+  // ---------- theme ----------
+  async setTheme(theme, baseUrl) {
+    const t = normalizeTheme(theme);
+    const assets = await loadThemeAssets(t, baseUrl);
+    this.theme = t;
+    this.assets = assets;
+    for (const m of this.matCache.values()) {
+      (Array.isArray(m) ? m : [m]).forEach((x) => { x.map?.dispose(); x.emissiveMap?.dispose(); x.dispose(); });
+    }
+    this.matCache.clear();
+    for (const d of this.dice) d.mesh.material = this._materialsFor(d.type);
+  }
+
+  _materialsFor(type) {
+    if (this.matCache.has(type)) return this.matCache.get(type);
+    const shape = shapeOf(type);
+    const geo = getDieGeometry(shape);
+    const preset = MATERIAL_PRESETS[this.theme.material] || MATERIAL_PRESETS.plastic;
+    const mats = geo.faces.map((f, i) => {
+      const { map, emissive } = renderFace(this.theme, this.assets, geo, type, i, this.textureSize);
+      const tex = new THREE.CanvasTexture(map);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      const m = new THREE.MeshPhysicalMaterial({ ...preset, map: tex });
+      if (emissive) {
+        const et = new THREE.CanvasTexture(emissive);
+        et.colorSpace = THREE.SRGBColorSpace;
+        m.emissiveMap = et;
+        m.emissive = new THREE.Color(this.theme.emissive.color || '#ffffff');
+        m.emissiveIntensity = this.theme.emissive.intensity ?? 1;
+      }
+      return m;
+    });
+    const edgeColor = this.theme.edge && this.theme.edge !== 'none' ? this.theme.edge : (Array.isArray(this.theme.background) ? this.theme.background[0] : this.theme.background);
+    mats.push(new THREE.MeshPhysicalMaterial({ ...preset, color: new THREE.Color(edgeColor) }));
+    this.matCache.set(type, mats);
+    return mats;
+  }
+
+  // ---------- dice management ----------
+  /** spec: array of die types, e.g. ['d20','d6','d100','d10'] (d100 automatically paired) */
+  setDice(types) {
+    for (const d of this.dice) { this.scene.remove(d.mesh); this.world.removeBody(d.body); }
+    this.dice = [];
+    types.forEach((type) => this._addDie(type));
+    this.layoutPreview();
+  }
+
+  _addDie(type, group) {
+    const shape = shapeOf(type);
+    const geo = getDieGeometry(shape);
+    const mesh = new THREE.Mesh(geo.renderGeometry, this._materialsFor(type));
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    this.scene.add(mesh);
+    const poly = new CANNON.ConvexPolyhedron({
+      vertices: geo.physics.vertices.map((v) => new CANNON.Vec3(v[0], v[1], v[2])),
+      faces: geo.physics.faces,
+    });
+    const body = new CANNON.Body({ mass: 1, material: this.diceMat, shape: poly, sleepSpeedLimit: 0.15, sleepTimeLimit: 0.25 });
+    body.linearDamping = 0.12;
+    body.angularDamping = 0.12;
+    const die = { type, shape, geo, mesh, body, value: null, group };
+    mesh.userData.die = die;
+    this.dice.push(die);
+    return die;
+  }
+
+  layoutPreview() {
+    this.mode = 'preview';
+    for (const d of this.dice) if (d.body.world) this.world.removeBody(d.body);
+    const n = this.dice.length;
+    if (!n) return;
+    const aspect = this.camera.aspect;
+    const cols = Math.max(1, Math.min(n, Math.round(Math.sqrt(n * aspect * 1.3))));
+    const rows = Math.ceil(n / cols);
+    const gap = 3.2;
+    this.dice.forEach((d, i) => {
+      const r = Math.floor(i / cols), c = i % cols;
+      const inRow = Math.min(cols, n - r * cols);
+      d.home = new THREE.Vector3((c - (inRow - 1) / 2) * gap, 1.8, (r - (rows - 1) / 2) * gap);
+      d.mesh.position.copy(d.home);
+      // show the highest face toward the camera
+      const max = d.type === 'd100' ? 10 : d.geo.faces.length === 4 ? 4 : d.geo.faces.length;
+      const toCam = new THREE.Vector3().subVectors(this.camera.position, d.home).normalize();
+      d.mesh.quaternion.copy(quaternionShowing(d.geo, max, toCam));
+      d.value = null;
+    });
+    this._fitCamera(cols, rows, gap);
+  }
+
+  _fitCamera(cols, rows, gap) {
+    const w = Math.max(cols * gap, 6), h = Math.max(rows * gap, 6);
+    const fov = (this.camera.fov * Math.PI) / 180;
+    const distH = (h / 2 + 1.5) / Math.tan(fov / 2);
+    const distW = (w / 2 + 1.5) / Math.tan(fov / 2) / this.camera.aspect;
+    const dist = Math.max(distH, distW, 9);
+    const dir = new THREE.Vector3(0, 0.84, 0.54).normalize();
+    this.camera.position.copy(dir.multiplyScalar(dist)).add(new THREE.Vector3(0, 1.2, 0));
+    this.controls.target.set(0, 1.2, 0);
+    this.controls.update();
+  }
+
+  /** Bounds of the visible floor, used for the rolling tray walls. */
+  _trayBounds() {
+    const pts = [];
+    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    for (const [x, y] of [[-0.88, -0.8], [0.88, -0.8], [-0.88, 0.62], [0.88, 0.62]]) {
+      this.raycaster.setFromCamera(new THREE.Vector2(x, y), this.camera);
+      const p = new THREE.Vector3();
+      if (this.raycaster.ray.intersectPlane(plane, p)) pts.push(p);
+    }
+    if (pts.length < 4) return { minX: -10, maxX: 10, minZ: -8, maxZ: 8 };
+    // use the narrower (far) width so dice stay in view
+    const far = pts.filter((p) => p.z < 0), near = pts.filter((p) => p.z >= 0);
+    const halfW = Math.min(...pts.map((p) => Math.abs(p.x)));
+    return {
+      minX: -halfW, maxX: halfW,
+      minZ: Math.max(...far.map((p) => p.z), -30),
+      maxZ: Math.min(...near.map((p) => p.z), 30),
+    };
+  }
+
+  _buildWalls() {
+    for (const w of this.walls) this.world.removeBody(w);
+    this.walls = [];
+    const b = (this.bounds = this._trayBounds());
+    const add = (pos, euler) => {
+      const body = new CANNON.Body({ mass: 0, material: this.wallMat, shape: new CANNON.Plane() });
+      body.position.set(...pos);
+      body.quaternion.setFromEuler(...euler);
+      this.world.addBody(body);
+      this.walls.push(body);
+    };
+    add([b.minX, 0, 0], [0, Math.PI / 2, 0]);
+    add([b.maxX, 0, 0], [0, -Math.PI / 2, 0]);
+    add([0, 0, b.minZ], [0, 0, 0]);
+    add([0, 0, b.maxZ], [0, Math.PI, 0]);
+    add([0, 30, 0], [Math.PI / 2, 0, 0]);
+  }
+
+  /** Throw every die from the bottom edge of the tray. */
+  roll() {
+    if (!this.dice.length) return;
+    if (this.mode !== 'roll') {
+      this.mode = 'roll';
+      this.spin = this.spin; // keep setting
+    }
+    this._buildWalls();
+    const b = this.bounds;
+    const w = b.maxX - b.minX;
+    this.dice.forEach((d, i) => {
+      const body = d.body;
+      if (!body.world) this.world.addBody(body);
+      body.type = CANNON.Body.DYNAMIC;
+      body.wakeUp();
+      const x = b.minX + 1.5 + Math.random() * (w - 3);
+      body.position.set(x, 3 + (i % 3) * 1.6, b.maxZ - 1.6 - Math.random() * 1.5);
+      body.quaternion.setFromEuler(Math.random() * 6.28, Math.random() * 6.28, Math.random() * 6.28);
+      const depth = b.maxZ - b.minZ;
+      const speed = depth * (0.9 + Math.random() * 0.6);
+      body.velocity.set((Math.random() - 0.5) * 10, 1 + Math.random() * 3, -speed);
+      body.angularVelocity.set((Math.random() - 0.5) * 40, (Math.random() - 0.5) * 40, (Math.random() - 0.5) * 40);
+      d.value = null;
+      d.settleTime = 0;
+    });
+    this.rolling = true;
+    this.rollStart = performance.now();
+  }
+
+  // ---------- pointer interaction ----------
+  _bindPointer() {
+    const el = this.renderer.domElement;
+    el.style.touchAction = 'none';
+    const ndc = new THREE.Vector2();
+    const toNdc = (e) => {
+      const r = el.getBoundingClientRect();
+      ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+      return ndc;
+    };
+    let drag = null;
+    el.addEventListener('pointerdown', (e) => {
+      if (!e.isPrimary) return;
+      this.raycaster.setFromCamera(toNdc(e), this.camera);
+      const hits = this.raycaster.intersectObjects(this.dice.map((d) => d.mesh));
+      if (!hits.length) return;
+      const die = hits[0].object.userData.die;
+      this.controls.enabled = false;
+      el.setPointerCapture(e.pointerId);
+      if (this.mode === 'preview') {
+        drag = { die, kind: 'rotate', x: e.clientX, y: e.clientY };
+      } else {
+        const body = die.body;
+        if (!body.world) this.world.addBody(body);
+        body.type = CANNON.Body.KINEMATIC;
+        body.velocity.setZero();
+        body.angularVelocity.set((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6);
+        drag = { die, kind: 'throw', samples: [], height: 4 };
+        die.value = null;
+        this._moveThrow(drag, ndc);
+      }
+      e.preventDefault();
+    });
+    el.addEventListener('pointermove', (e) => {
+      if (!drag || !e.isPrimary) return;
+      if (drag.kind === 'rotate') {
+        const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+        drag.x = e.clientX; drag.y = e.clientY;
+        const camRight = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0);
+        const camUp = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 1);
+        const axis = camUp.multiplyScalar(dx).add(camRight.multiplyScalar(dy));
+        const ang = axis.length() * 0.012;
+        if (ang > 0) {
+          const q = new THREE.Quaternion().setFromAxisAngle(axis.normalize(), ang);
+          drag.die.mesh.quaternion.premultiply(q);
+        }
+        drag.die.userInteracted = performance.now();
+      } else {
+        this._moveThrow(drag, toNdc(e));
+      }
+    });
+    const end = (e) => {
+      if (!drag) return;
+      this.controls.enabled = true;
+      if (drag.kind === 'throw') {
+        const body = drag.die.body;
+        const s = drag.samples;
+        let vx = 0, vz = 0;
+        if (s.length >= 2) {
+          const a = s[0], b = s[s.length - 1];
+          const dt = Math.max(0.016, (b.t - a.t) / 1000);
+          vx = (b.x - a.x) / dt;
+          vz = (b.z - a.z) / dt;
+        }
+        const max = 45;
+        const sp = Math.hypot(vx, vz);
+        if (sp > max) { vx *= max / sp; vz *= max / sp; }
+        body.type = CANNON.Body.DYNAMIC;
+        body.mass = 1;
+        body.updateMassProperties();
+        body.wakeUp();
+        body.velocity.set(vx, -2, vz);
+        body.angularVelocity.set((Math.random() - 0.5) * 30, (Math.random() - 0.5) * 30, (Math.random() - 0.5) * 30);
+        drag.die.settleTime = 0;
+        this.rolling = true;
+        this.rollStart = performance.now();
+      }
+      drag = null;
+    };
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+  }
+
+  _moveThrow(drag, ndc) {
+    if (!this.walls.length) this._buildWalls();
+    this.raycaster.setFromCamera(ndc, this.camera);
+    const p = new THREE.Vector3();
+    this.raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -drag.height), p);
+    const b = this.bounds;
+    p.x = THREE.MathUtils.clamp(p.x, b.minX + 1.2, b.maxX - 1.2);
+    p.z = THREE.MathUtils.clamp(p.z, b.minZ + 1.2, b.maxZ - 1.2);
+    drag.die.body.position.set(p.x, drag.height, p.z);
+    const t = performance.now();
+    drag.samples.push({ x: p.x, z: p.z, t });
+    while (drag.samples.length > 2 && t - drag.samples[0].t > 90) drag.samples.shift();
+  }
+
+  // ---------- loop ----------
+  _resize() {
+    const w = this.container.clientWidth || 1, h = this.container.clientHeight || 1;
+    this.renderer.setSize(w, h, false);
+    this.renderer.domElement.style.width = '100%';
+    this.renderer.domElement.style.height = '100%';
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    if (this.mode === 'preview' && this.dice.length) this.layoutPreview();
+    else if (this.mode === 'roll') this._buildWalls();
+  }
+
+  _tick() {
+    const dt = Math.min(this.clock.getDelta(), 1 / 20);
+    if (this.mode === 'roll') {
+      this.world.step(1 / 120, dt, 8);
+      for (const d of this.dice) {
+        if (!d.body.world) continue;
+        d.mesh.position.copy(d.body.position);
+        d.mesh.quaternion.copy(d.body.quaternion);
+      }
+      if (this.rolling) this._checkSettled(dt);
+    } else if (this.spin) {
+      const now = performance.now();
+      for (const d of this.dice) {
+        if (d.userInteracted && now - d.userInteracted < 2500) continue;
+        d.mesh.rotateOnWorldAxis(new THREE.Vector3(0, 1, 0), dt * 0.5);
+      }
+    }
+    this.controls.update();
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  _checkSettled(dt) {
+    let all = true;
+    for (const d of this.dice) {
+      const b = d.body;
+      if (!b.world) continue;
+      if (b.type === CANNON.Body.KINEMATIC) { all = false; continue; }
+      const still = b.sleepState === CANNON.Body.SLEEPING || (b.velocity.length() < 0.08 && b.angularVelocity.length() < 0.08);
+      if (still) d.settleTime = (d.settleTime || 0) + dt; else d.settleTime = 0;
+      if (d.settleTime > 0.25) {
+        // cocked die? nudge it
+        if (d.shape !== 'd4' && this._topAlignment(d) < 0.96) {
+          b.wakeUp();
+          b.velocity.set((Math.random() - 0.5) * 3, 6, (Math.random() - 0.5) * 3);
+          b.angularVelocity.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
+          d.settleTime = 0;
+          all = false;
+          continue;
+        }
+        d.value = readTopValue(d.geo, d.mesh.quaternion);
+      } else all = false;
+      if (performance.now() - this.rollStart > 12000) { d.value = readTopValue(d.geo, d.mesh.quaternion); }
+    }
+    if (all || performance.now() - this.rollStart > 12000) {
+      this.rolling = false;
+      this.onResults(this.results());
+    }
+  }
+
+  _topAlignment(d) {
+    let best = -1;
+    for (const f of d.geo.faces) best = Math.max(best, f.normal.clone().applyQuaternion(d.mesh.quaternion).y);
+    return best;
+  }
+
+  results() {
+    return this.dice.map((d) => ({ type: d.type, value: d.value, group: d.group }));
+  }
+
+  /** Render a still image of the current view (data URL). */
+  snapshot() {
+    this.renderer.render(this.scene, this.camera);
+    return this.renderer.domElement.toDataURL('image/png');
+  }
+}

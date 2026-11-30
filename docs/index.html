@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Dice Forge</title>
+  <meta name="description" content="Preview, roll and export custom 3D dice (d4–d20, percentile) for Foundry VTT Dice So Nice!" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" />
+  <link rel="stylesheet" href="css/style.css" />
+  <script src="vendor/jszip.min.js" defer></script>
+</head>
+<body>
+  <div id="app">
+    <main id="stage">
+      <div id="canvas-host"></div>
+      <div id="results" aria-live="polite"></div>
+      <div id="hint">Drag a die to spin it · drag empty space to orbit · pinch / scroll to zoom</div>
+      <div class="stage-actions">
+        <button id="btn-preview" class="ghost" title="Line the dice up for inspection">Preview</button>
+        <button id="btn-roll" class="primary">Roll</button>
+      </div>
+    </main>
+
+    <aside id="panel">
+      <button id="panel-toggle" aria-label="Toggle panel"><span></span></button>
+      <header>
+        <h1>Dice Forge</h1>
+        <p class="sub">Preview · roll · export to Dice So Nice!</p>
+      </header>
+
+      <section>
+        <h2>Theme</h2>
+        <select id="theme-select"></select>
+        <p id="theme-desc" class="muted"></p>
+      </section>
+
+      <section>
+        <h2>Dice</h2>
+        <div id="pool"></div>
+        <div class="row">
+          <button id="btn-set" class="small">Full set</button>
+          <button id="btn-clear" class="small">Clear</button>
+          <label class="toggle"><input type="checkbox" id="spin" checked /> Auto-spin</label>
+        </div>
+      </section>
+
+      <details id="customize">
+        <summary>Customize colours</summary>
+        <div class="grid2">
+          <label>Numbers <input type="color" id="c-fg" /></label>
+          <label>Body <input type="color" id="c-bg" /></label>
+          <label>Outline <input type="color" id="c-ol" /></label>
+          <label>Edges <input type="color" id="c-edge" /></label>
+          <label>Material
+            <select id="c-mat"></select>
+          </label>
+          <label>No outline <input type="checkbox" id="c-noout" /></label>
+        </div>
+      </details>
+
+      <section>
+        <h2>Export</h2>
+        <label class="stack">Label style
+          <select id="label-mode">
+            <option value="image">Images (exact match with preview)</option>
+            <option value="text">Text (uses font in Foundry)</option>
+          </select>
+        </label>
+        <button id="btn-export" class="primary wide">Download Dice So Nice! module</button>
+        <div class="row">
+          <button id="btn-json" class="small">Copy theme JSON</button>
+          <label class="small filebtn">Load theme JSON<input type="file" id="file-theme" accept=".json,application/json" hidden /></label>
+          <button id="btn-shot" class="small">Screenshot</button>
+        </div>
+        <p id="status" class="muted"></p>
+      </section>
+    </aside>
+  </div>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
