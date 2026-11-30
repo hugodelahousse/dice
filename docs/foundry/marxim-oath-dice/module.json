@@ -2,7 +2,7 @@
   "id": "marxim-oath-dice",
   "title": "Marxim (Dice So Nice!)",
   "description": "Ivory of his tabard with a whisper of sunburst. Crimson numerals and his emblem on the 20, in Ilmater's red.",
-  "version": "2026.11.30.2304",
+  "version": "2026.11.30.2307",
   "authors": [
     {
       "name": "Dice Forge"
@@ -13,7 +13,7 @@
     "verified": "14"
   },
   "esmodules": [
-    "scripts/rt-2026-11-30-2304/dice.js"
+    "scripts/rt-2026-11-30-2307/dice.js"
   ],
   "styles": [
     "styles/fonts.css"

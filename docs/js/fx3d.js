@@ -504,12 +504,11 @@ export class SetPieces {
     });
     this.at(impact, () => {
       this.shake(0.6, 0.5);
-      this.flash(pos, glow, 140, 0.6);
+      this.flash(pos, glow, 70, 0.5);
       this.shockwave(pos, color, { to: 6, dur: 0.7, width: 0.05 });
       this.shockwave(pos, color, { to: 3.5, dur: 0.45, width: 0.09 });
-      this.particles.play('smite', pos, { colors: c.colors || ['#fff1c1', '#ffd36b', '#ffffff'], count: 170, speed: 11 });
+      this.particles.play('smite', pos, { colors: c.colors || ['#fff1c1', '#ffd36b', '#ffffff'], count: 90, speed: 11, size: 0.18 });
       this.particles.play('burst', { x: pos.x, y: 0.2, z: pos.z }, { colors: [glow, '#ffffff'], count: 40, speed: 9, life: 0.6 }, { strength: 1.6 });
-      this.particles.play('dust', pos, { colors: ['#9c8f7a', '#6f6555'], count: 14, size: 0.7 }, { strength: 1.5 });
     });
     // rebound a little, hold, then fade away
     this.task(impact, 0.9, (p) => {
