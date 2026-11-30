@@ -911,14 +911,14 @@ export class SetPieces {
     const gold = c.color || '#f3c95a';
     const names = c.names || ['Fenwick', 'Legoless', 'Yashid', 'Marxim', 'Elandar', 'Leo'];
     const victim = Math.floor(Math.random() * names.length);
-    const W = 2.9, H = 3.7; // page size in units (a d20 is ~2.2 across)
+    const W = 1.45, H = 1.85; // page size in units (a d20 is ~2.2 across)
     const cw = 512, ch = Math.round(512 * H / W);
     const canvas = document.createElement('canvas');
     canvas.width = cw; canvas.height = ch;
     const g = canvas.getContext('2d');
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
-    const sums = names.map(() => `${(Math.floor(Math.random() * 90) + 10) * 10} gp`);
+    const sums = names.map(() => `${(Math.floor(Math.random() * 90) + 10) * 10} pp`); // 100–990 platinum
     const draw = (write, strike) => {
       g.clearRect(0, 0, cw, ch);
       g.fillStyle = 'rgba(40, 26, 8, 0.78)';
@@ -975,14 +975,14 @@ export class SetPieces {
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion).setY(0);
     if (up.lengthSq() < 1e-6) up.set(0, 0, -1);
     up.normalize();
-    page.position.set(pos.x, pos.y + 2.2, pos.z);
+    page.position.set(pos.x, pos.y + 1.8, pos.z);
     page.rotation.order = 'YXZ';
     page.rotation.set(-Math.PI / 2, Math.atan2(-up.x, -up.z), 0);
     page.renderOrder = 8;
     this.scene.add(page);
     // gold rollers at the page's top and bottom edges while it unrolls
     const rollers = [1, -1].map((sg) => {
-      const r = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, W * 1.04, 16), lightBlend(new THREE.MeshBasicMaterial({ color: gold, transparent: true, depthWrite: false })));
+      const r = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, W * 1.04, 16), lightBlend(new THREE.MeshBasicMaterial({ color: gold, transparent: true, depthWrite: false })));
       r.rotation.z = Math.PI / 2;
       page.add(r);
       r.userData.sg = sg;
@@ -991,9 +991,9 @@ export class SetPieces {
     // a real wax seal: irregular blob of glossy red wax, raised rim, the gryphon pressed in; drawn above the page
     const sealTex = waxSealTexture(c.emblem);
     const seal = new THREE.Group();
-    const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.5, 40), new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, depthWrite: false, depthTest: false, opacity: 0 }));
-    shadow.position.set(0.05, -0.06, 0.01);
-    const wax = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 1.05), new THREE.MeshBasicMaterial({ map: sealTex, transparent: true, depthWrite: false, depthTest: false, opacity: 0 }));
+    const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.25, 40), new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, depthWrite: false, depthTest: false, opacity: 0 }));
+    shadow.position.set(0.025, -0.03, 0.01);
+    const wax = new THREE.Mesh(new THREE.PlaneGeometry(0.53, 0.53), new THREE.MeshBasicMaterial({ map: sealTex, transparent: true, depthWrite: false, depthTest: false, opacity: 0 }));
     wax.position.z = 0.03;
     shadow.renderOrder = 9;
     wax.renderOrder = 10;
