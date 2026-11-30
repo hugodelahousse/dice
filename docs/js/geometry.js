@@ -186,6 +186,21 @@ export const SHAPES = {
 };
 
 const cache = new Map();
+const renderVariants = new Map();
+
+/**
+ * Render mesh for a shape. bevel: 'band' = wide chamfer shown in the theme's edge colour,
+ * 'soft' = thin rounded edge in the body colour (no visible edge band).
+ */
+export function getRenderGeometry(shape, bevel = 'soft') {
+  getDieGeometry(shape);
+  const v = renderVariants.get(shape);
+  if (!v.geos[bevel]) {
+    const k = bevel === 'band' ? 1 : 0.3;
+    v.geos[bevel] = buildChamfered(v.verts, v.faces, v.cfg.chamfer * v.cfg.radius * k);
+  }
+  return v.geos[bevel];
+}
 
 /** Face cells in the per-die texture atlas. */
 export function atlasLayout(n) {
@@ -252,6 +267,8 @@ export function getDieGeometry(shape) {
   }
 
   const renderGeometry = buildChamfered(verts, faces, cfg.chamfer * cfg.radius);
+  // keep what's needed to build other bevel sizes on demand
+  renderVariants.set(shape, { verts, faces, cfg, geos: { band: renderGeometry } });
   const result = {
     shape,
     faces: faces.map((f) => ({

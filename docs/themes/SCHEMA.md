@@ -15,7 +15,8 @@ Dice So Nice! colorset + dice presets when exported.
   "background": "#cdb8f0",               // die body colour; an array cycles colours per face value
   "outline": "#4b2f7a",                  // numeral outline colour or "none"
   "outlineWidth": 0.06,                  // outline thickness relative to glyph size (0.03–0.1)
-  "edge": "#e9ddff",                     // colour of the rounded edges/corners, or "none" (= background)
+  "edge": "none",                        // "none" (default): thin rounded edge in the body colour.
+                                         // a colour: wide bevel band in that colour (e.g. gold bezel)
   "material": "iridescent",              // plastic|metal|glass|wood|chrome|stone|velvet|resin|frosted|pristine|iridescent
 
   "font": {
@@ -39,6 +40,13 @@ Dice So Nice! colorset + dice presets when exported.
 
   "emissive": { "color": "#ffd27a", "intensity": 0.6 }, // optional: numerals/images glow
 
+  "effects": {                           // optional particle effects (see below)
+    "trail":  { "preset": "sparks", "colors": ["#ffcf5c", "#ff8fb8"], "rate": 70, "size": 0.2 },
+    "impact": { "preset": "burst", "colors": ["#ffcf5c"], "count": 12, "threshold": 7 },
+    "crit":   { "preset": "firework", "dice": ["d20"], "value": "max", "colors": ["#ffcf5c", "#cdb8ff"] },
+    "fumble": { "preset": "fizzle", "dice": ["d20"], "value": "min", "colors": ["#b3abc9", "#857c9e"] }
+  },
+
   "stageBackground": "#1d1a24"           // optional: preview backdrop only (not exported)
 }
 ```
@@ -51,6 +59,22 @@ Dice So Nice! colorset + dice presets when exported.
 - Textures are drawn per face and stretched to the face's bounding square. Use seamless, all-over patterns.
   Avoid one central motif, because it ends up behind every numeral.
 - For glowing (`emissive`) themes, the glow comes from the numeral/label silhouette and is tinted by `emissive.color`.
+
+## Particle effects
+
+| Slot | When it plays | Default preset |
+| --- | --- | --- |
+| `trail` | every frame while a die tumbles faster than `minSpeed` (default 4) | `sparks` |
+| `impact` | when a die hits the floor, a wall or another die harder than `threshold` (default 6) | `burst` |
+| `crit` | when a die in `dice` (default `["d20"]`) lands on `value` (`"max"`, `"min"` or a list) | `firework` |
+| `fumble` | the same, default value `"min"` | `fizzle` |
+
+Presets: `sparks`, `burst`, `firework` (rockets + shells; `shells`, `height`), `fizzle` (smoke puff + dying sparks;
+`sparkColors`), `ripple` (expanding ring on the floor), `motes` (slowly rising glitter).
+Shared knobs: `colors`, `size` (world units, a die is ~2.4 across), `life` (s), `speed`, `count`, `rate`, `gravity`.
+Any slot can use any preset. For example, a `ripple` crit suits a time mage, and `motes` suit a cleric.
+
+Effects are preview-only for now. The Dice So Nice export doesn't include them yet.
 
 ## Dice So Nice! mapping
 

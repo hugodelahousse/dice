@@ -7,13 +7,65 @@
   "background": "#cbb6ef",
   "outline": "#3b2466",
   "outlineWidth": 0.075,
-  "edge": "#e6dbfb",
+  "edge": "none",
   "material": "iridescent",
-  "font": { "family": "Cinzel Decorative", "weight": 700, "url": "https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700&display=swap" },
-  "fontScale": { "d100": 0.95 },
-  "texture": { "src": "assets/tex-clockwork.svg", "composite": "source-over", "opacity": 0.55 },
-  "labels": {
-    "d20": { "20": { "src": "assets/weasel-burst.svg", "scale": 1.15 }, "1": { "src": "assets/fizzle.svg", "scale": 1.0 } }
+  "font": {
+    "family": "Cinzel Decorative",
+    "weight": 700,
+    "url": "https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700&display=swap"
   },
-  "stageBackground": "#1f1a2b"
+  "fontScale": {
+    "d100": 0.95
+  },
+  "texture": {
+    "src": "assets/tex-clockwork.svg",
+    "composite": "source-over",
+    "opacity": 0.55
+  },
+  "labels": {
+    "d20": {
+      "20": {
+        "src": "assets/weasel-burst.svg",
+        "scale": 1.15
+      },
+      "1": {
+        "src": "assets/fizzle.svg",
+        "scale": 1.0
+      }
+    }
+  },
+  "stageBackground": "#1f1a2b",
+  "effects": {
+    "trail": {
+      "preset": "sparks",
+      "colors": [
+        "#ffffff",
+        "#ffcf5c"
+      ],
+      "rate": 25,
+      "size": 0.12
+    },
+    "crit": {
+      "preset": "firework",
+      "dice": [
+        "d20"
+      ],
+      "colors": [
+        "#ffcf5c",
+        "#ffffff",
+        "#e6dbfb"
+      ],
+      "shells": 2
+    },
+    "fumble": {
+      "preset": "fizzle",
+      "dice": [
+        "d20"
+      ],
+      "colors": [
+        "#b9aed0",
+        "#8d84a3"
+      ]
+    }
+  }
 }

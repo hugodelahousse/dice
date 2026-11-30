@@ -56,6 +56,13 @@ docs/themes/<character>/assets/*.svg
 - Hand-write SVG paths. Prefer simple primitives (circle, ellipse, path with a few curves, polygon) over
   complex detail that disappears at dice scale.
 
+### Edges and effects
+- Leave `edge` as `"none"` (a thin rounded edge in the body colour) unless the design really wants a contrasting
+  bevel, for example a gold bezel on a metal die. Most dice shouldn't have edge bands.
+- Give each theme `effects` that match the character (see `SCHEMA.md`). Fireworks suit an evocation mage, a
+  `ripple` crit suits time magic, and `motes` suit holy or fey characters. Keep trails subtle (rate 30–70, size 0.12–0.2).
+  The fumble should be funny or sad, never more impressive than the crit.
+
 ## 3. Register and preview
 
 1. Add each variant to `docs/themes/index.json` with `"group": "<Character>"`.
@@ -66,6 +73,10 @@ docs/themes/<character>/assets/*.svg
    node tools/preview.mjs --theme docs/themes/<c>/<v>.json --out <scratch>/<v>-set.png --scale 2
    # close-up of the nat 20 (and --show 1 for the nat 1)
    node tools/preview.mjs --theme docs/themes/<c>/<v>.json --dice d20 --width 700 --height 600 --closeup 0.75 --out <scratch>/<v>-d20.png --scale 2
+   # effects: --effect crit|fumble|impact|trail, captured --effectWait ms later
+   node tools/preview.mjs --theme docs/themes/<c>/<v>.json --effect crit --effectWait 1100 --wait 0 --out <scratch>/<v>-crit.png
+   # mid-roll capture (trails + impacts)
+   node tools/preview.mjs --theme docs/themes/<c>/<v>.json --mode roll --midroll 500 --wait 0 --out <scratch>/<v>-midroll.png
    # a physics roll (prints results)
    node tools/preview.mjs --theme docs/themes/<c>/<v>.json --mode roll --dice d20,d20,d8,d6 --out <scratch>/<v>-roll.png
    ```

@@ -6,6 +6,7 @@
 //   --themeId <id>   use a theme registered in docs/themes/index.json instead of --theme
 //   --show <n>       face value turned toward the camera in preview mode (default: highest)
 //   --closeup <k>    multiply camera distance by k (<1 = closer)
+//   --effect <kind>  play a theme effect (crit|fumble|impact|trail), screenshot after --effectWait ms
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -49,7 +50,11 @@ page.on('console', (m) => { if (m.type() === 'error') console.error('[page]', m.
 page.on('pageerror', (e) => console.error('[page error]', e.message));
 await page.goto(`http://localhost:${port}/index.html?${q}`);
 await page.waitForSelector('body[data-ready="1"]', { timeout: 30000 });
-if (args.mode === 'roll') {
+if (args.mode === 'roll' && args.midroll) {
+  // --midroll <ms>: screenshot while the dice are still tumbling
+  await page.evaluate(() => window.diceScene.roll());
+  await page.waitForTimeout(+args.midroll);
+} else if (args.mode === 'roll') {
   await page.evaluate(() => window.diceScene.roll());
   const tRoll = Date.now();
   await page.waitForFunction(() => !window.diceScene.rolling, null, { timeout: 20000 });
@@ -63,6 +68,11 @@ if (args.topdown) {
 if (args.closeup) {
   // zoom the camera toward the dice
   await page.evaluate((k) => { const s = window.diceScene; s.camera.position.multiplyScalar(+k); s.controls.update(); }, args.closeup);
+}
+if (args.effect) {
+  // --effect crit|fumble|impact|trail  [--effectWait ms]
+  await page.evaluate((k) => window.diceScene.previewEffect(k), args.effect);
+  await page.waitForTimeout(+(args.effectWait || 900));
 }
 await page.waitForTimeout(+(args.wait || 600));
 const out = args.out || 'preview.png';

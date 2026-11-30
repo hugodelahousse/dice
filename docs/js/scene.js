@@ -2,7 +2,8 @@
 import * as THREE from '../vendor/three.module.js';
 import { OrbitControls } from '../vendor/OrbitControls.js';
 import * as CANNON from '../vendor/cannon-es.js';
-import { getDieGeometry, readTopValue, quaternionShowing } from './geometry.js';
+import { getDieGeometry, getRenderGeometry, readTopValue, quaternionShowing } from './geometry.js';
+import { ParticleSystem } from './particles.js';
 import { renderAtlas, shapeOf, normalizeTheme, loadThemeAssets } from './faces.js';
 
 const MATERIAL_PRESETS = {
@@ -94,6 +95,8 @@ export class DiceScene {
     floor.receiveShadow = true;
     scene.add(floor);
 
+    this.particles = new ParticleSystem(scene);
+
     const controls = (this.controls = new OrbitControls(camera, renderer.domElement));
     controls.enableDamping = true;
     // fixed viewpoint: no orbiting or panning, zoom only
@@ -141,8 +144,17 @@ export class DiceScene {
       (Array.isArray(m) ? m : [m]).forEach((x) => { x.map?.dispose(); x.emissiveMap?.dispose(); x.dispose(); });
     }
     this.matCache.clear();
-    for (const d of this.dice) d.mesh.material = this._materialsFor(d.type);
+    for (const d of this.dice) {
+      d.mesh.material = this._materialsFor(d.type);
+      d.mesh.geometry = getRenderGeometry(d.shape, this._bevel());
+    }
     this.dirty = true;
+  }
+
+  /** Edge band only when the theme gives an explicit edge colour. */
+  _bevel() {
+    const e = this.theme.edge;
+    return e && e !== 'none' ? 'band' : 'soft';
   }
 
   _materialsFor(type) {
@@ -183,7 +195,7 @@ export class DiceScene {
   _addDie(type, group) {
     const shape = shapeOf(type);
     const geo = getDieGeometry(shape);
-    const mesh = new THREE.Mesh(geo.renderGeometry, this._materialsFor(type));
+    const mesh = new THREE.Mesh(getRenderGeometry(shape, this._bevel()), this._materialsFor(type));
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     this.scene.add(mesh);
@@ -195,6 +207,7 @@ export class DiceScene {
     body.linearDamping = 0.12;
     body.angularDamping = 0.12;
     const die = { type, shape, geo, mesh, body, value: null, group };
+    body.addEventListener('collide', (e) => this._onCollide(die, e));
     mesh.userData.die = die;
     this.dice.push(die);
     return die;
@@ -408,6 +421,8 @@ export class DiceScene {
   _resize() {
     const w = this.container.clientWidth || 1, h = this.container.clientHeight || 1;
     this.renderer.setSize(w, h, false);
+    // particle size is in world units: convert to pixels at distance 1
+    this.particles.setScale((h * this.renderer.getPixelRatio()) / (2 * Math.tan((this.camera.fov * Math.PI) / 360)));
     this.renderer.domElement.style.width = '100%';
     this.renderer.domElement.style.height = '100%';
     this.dirty = true;
@@ -431,6 +446,73 @@ export class DiceScene {
     requestAnimationFrame(() => setTimeout(build, 30));
   }
 
+  // ---------- particle effects (theme.effects) ----------
+  _fx(kind) {
+    const fx = this.theme.effects;
+    return fx && fx[kind] ? fx[kind] : null;
+  }
+
+  _emitTrails(dt) {
+    const cfg = this._fx('trail');
+    if (!cfg) return;
+    for (const d of this.dice) {
+      const b = d.body;
+      if (!b.world || b.sleepState === 2) continue;
+      const speed = b.velocity.length() + b.angularVelocity.length() * d.geo.radius * 0.3;
+      if (speed < (cfg.minSpeed ?? 4)) continue;
+      this.particles.play(cfg.preset || 'sparks', b.position, cfg, { dt, speed, radius: d.geo.radius });
+    }
+  }
+
+  _onCollide(die, e) {
+    const cfg = this._fx('impact');
+    if (!cfg || this.mode !== 'roll') return;
+    const v = Math.abs(e.contact.getImpactVelocityAlongNormal());
+    if (v < (cfg.threshold ?? 6)) return;
+    const now = performance.now();
+    if (die.lastImpact && now - die.lastImpact < 120) return;
+    die.lastImpact = now;
+    const p = die.body.position;
+    this.particles.play(cfg.preset || 'burst', { x: p.x, y: Math.max(0.1, p.y - die.geo.radius * 0.6), z: p.z }, cfg, { strength: v / 12 });
+  }
+
+  /** Does this die's result trigger the effect? cfg.dice (default d20), cfg.value: 'max' | 'min' | [numbers]. */
+  _matches(cfg, d, fallback) {
+    const dice = cfg.dice || ['d20'];
+    if (!dice.includes(d.type) || d.value == null) return false;
+    const want = cfg.value ?? fallback;
+    const max = d.type === 'd100' ? 10 : d.geo.faces.length === 4 ? 4 : d.geo.faces.length;
+    if (want === 'max') return d.value === max;
+    if (want === 'min') return d.value === 1;
+    return Array.isArray(want) && want.includes(d.value);
+  }
+
+  _resultEffects() {
+    for (const [kind, fallback, preset] of [['crit', 'max', 'firework'], ['fumble', 'min', 'fizzle']]) {
+      const cfg = this._fx(kind);
+      if (!cfg) continue;
+      for (const d of this.dice) if (this._matches(cfg, d, fallback)) this.particles.play(cfg.preset || preset, d.mesh.position, cfg);
+    }
+  }
+
+  /** Play a theme effect on the first matching (or first) die — for previews. kind: crit|fumble|impact */
+  previewEffect(kind) {
+    const cfg = this._fx(kind);
+    if (!cfg) return false;
+    const want = cfg.dice || ['d20'];
+    const d = this.dice.find((x) => want.includes(x.type)) || this.dice[0];
+    if (!d) return false;
+    const defaults = { crit: 'firework', fumble: 'fizzle', impact: 'burst', trail: 'sparks' };
+    const p = d.mesh.position;
+    if (kind === 'trail') {
+      for (let i = 0; i < 40; i++) this.particles.play(cfg.preset || 'sparks', p, cfg, { dt: 1 / 30, speed: 20, radius: d.geo.radius });
+    } else {
+      this.particles.play(cfg.preset || defaults[kind], kind === 'impact' ? { x: p.x, y: 0.1, z: p.z } : p, cfg, { strength: 1.2 });
+    }
+    this.dirty = true;
+    return true;
+  }
+
   /** Request a redraw (the loop only renders when something moves or changed). */
   invalidate() {
     this.dirty = true;
@@ -438,7 +520,7 @@ export class DiceScene {
 
   _tick() {
     const dt = Math.min(this.clock.getDelta(), 1 / 15);
-    const animating = this.dice.length && ((this.mode === 'roll' && (this.rolling || this.dragging)) || (this.mode === 'preview' && this.spin));
+    const animating = this.particles.active || (this.dice.length && ((this.mode === 'roll' && (this.rolling || this.dragging)) || (this.mode === 'preview' && this.spin)));
     const camMoved = this.controls.update();
     if (!animating && !camMoved && !this.dirty) return; // idle: nothing to draw
     this.dirty = false;
@@ -449,7 +531,7 @@ export class DiceScene {
         d.mesh.position.copy(d.body.position);
         d.mesh.quaternion.copy(d.body.quaternion);
       }
-      if (this.rolling) this._checkSettled(dt);
+      if (this.rolling) { this._emitTrails(dt); this._checkSettled(dt); }
     } else if (this.spin) {
       const now = performance.now();
       for (const d of this.dice) {
@@ -457,6 +539,7 @@ export class DiceScene {
         d.mesh.rotateOnWorldAxis(new THREE.Vector3(0, 1, 0), dt * 0.5);
       }
     }
+    this.particles.update(dt);
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -489,6 +572,7 @@ export class DiceScene {
     }
     if (all || performance.now() - this.rollStart > 7000) {
       this.rolling = false;
+      this._resultEffects();
       this.onResults(this.results());
     }
   }

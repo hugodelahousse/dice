@@ -7,7 +7,7 @@
   "background": "#2a8c8c",
   "outline": "#0c3b3b",
   "outlineWidth": 0.04,
-  "edge": "#3aa3a0",
+  "edge": "none",
   "material": "glass",
   "font": { "family": "Inter", "weight": 600, "url": "https://fonts.googleapis.com/css2?family=Inter:wght@600&display=swap" }
 }

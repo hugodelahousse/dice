@@ -156,7 +156,26 @@ async function useTheme(theme, baseUrl) {
   if (theme.stageBackground) scene.setBackground(theme.stageBackground);
   else scene.setBackground('#1d1a24');
   $('#theme-desc').textContent = state.theme.description || '';
+  renderFxButtons();
   syncCustomize();
+}
+
+// ---------- effects ----------
+const FX_LABELS = { crit: 'Crit', fumble: 'Fumble', impact: 'Impact', trail: 'Trail' };
+function renderFxButtons() {
+  const fx = state.theme.effects || {};
+  const kinds = Object.keys(FX_LABELS).filter((k) => fx[k]);
+  $('#fx-section').hidden = !kinds.length;
+  const host = $('#fx-buttons');
+  host.innerHTML = '';
+  for (const k of kinds) {
+    const b = document.createElement('button');
+    b.className = 'small';
+    b.textContent = FX_LABELS[k];
+    b.title = `Preview the ${FX_LABELS[k].toLowerCase()} effect`;
+    b.onclick = () => scene.previewEffect(k);
+    host.appendChild(b);
+  }
 }
 
 // ---------- customize ----------
@@ -169,6 +188,7 @@ function syncCustomize() {
   $('#c-edge').value = toHex(t.edge);
   $('#c-mat').value = t.material;
   $('#c-noout').checked = !t.outline || t.outline === 'none';
+  $('#c-noedge').checked = !t.edge || t.edge === 'none';
 }
 let customizeTimer;
 function onCustomize() {
@@ -178,7 +198,7 @@ function onCustomize() {
     t.foreground = $('#c-fg').value;
     t.background = $('#c-bg').value;
     t.outline = $('#c-noout').checked ? 'none' : $('#c-ol').value;
-    t.edge = $('#c-edge').value;
+    t.edge = $('#c-noedge').checked ? 'none' : $('#c-edge').value;
     t.material = $('#c-mat').value;
     t.id = (state.theme.id || 'custom').replace(/-custom$/, '') + '-custom';
     t.name = (state.theme.name || 'Custom').replace(/ \(custom\)$/, '') + ' (custom)';
@@ -210,7 +230,7 @@ async function exportModule() {
 function init() {
   const mat = $('#c-mat');
   for (const m of MATERIALS) mat.add(new Option(m, m));
-  ['#c-fg', '#c-bg', '#c-ol', '#c-edge', '#c-mat', '#c-noout'].forEach((s) => $(s).addEventListener('input', onCustomize));
+  ['#c-fg', '#c-bg', '#c-ol', '#c-edge', '#c-mat', '#c-noout', '#c-noedge'].forEach((s) => $(s).addEventListener('input', onCustomize));
   $('#theme-select').onchange = (e) => selectTheme(e.target.value);
   $('#btn-roll').onclick = () => { $('#results').innerHTML = ''; scene.roll(); };
   $('#btn-preview').onclick = () => { scene.layoutPreview(); $('#results').innerHTML = ''; };

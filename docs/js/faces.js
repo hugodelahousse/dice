@@ -10,7 +10,7 @@ export const DEFAULT_THEME = {
   background: '#f2ead8',
   outline: 'none',
   outlineWidth: 0.06,
-  edge: '#e6dcc4',
+  edge: 'none',
   material: 'plastic',
   font: { family: 'Georgia', weight: 'bold' },
   fontScale: {},

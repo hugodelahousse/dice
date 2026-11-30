@@ -9,11 +9,68 @@
   "outlineWidth": 0.07,
   "edge": "#d8b86a",
   "material": "metal",
-  "font": { "family": "Cinzel", "weight": 700, "url": "https://fonts.googleapis.com/css2?family=Cinzel:wght@700&display=swap" },
-  "fontScale": { "d100": 0.95 },
-  "texture": { "src": "assets/tex-gears.svg", "composite": "source-over", "opacity": 0.45 },
-  "labels": {
-    "d20": { "20": { "src": "assets/weasel-clock.svg", "scale": 1.1 }, "1": { "src": "assets/hourglass-cracked.svg" } }
+  "font": {
+    "family": "Cinzel",
+    "weight": 700,
+    "url": "https://fonts.googleapis.com/css2?family=Cinzel:wght@700&display=swap"
   },
-  "stageBackground": "#1d1a24"
+  "fontScale": {
+    "d100": 0.95
+  },
+  "texture": {
+    "src": "assets/tex-gears.svg",
+    "composite": "source-over",
+    "opacity": 0.45
+  },
+  "labels": {
+    "d20": {
+      "20": {
+        "src": "assets/weasel-clock.svg",
+        "scale": 1.1
+      },
+      "1": {
+        "src": "assets/hourglass-cracked.svg"
+      }
+    }
+  },
+  "stageBackground": "#1d1a24",
+  "effects": {
+    "impact": {
+      "preset": "ripple",
+      "colors": [
+        "#f3d98f",
+        "#ffffff"
+      ],
+      "count": 40,
+      "threshold": 9,
+      "life": 0.5
+    },
+    "crit": {
+      "preset": "ripple",
+      "dice": [
+        "d20"
+      ],
+      "colors": [
+        "#f3d98f",
+        "#ffffff",
+        "#cdb8ff"
+      ],
+      "count": 90,
+      "speed": 9,
+      "life": 1.1
+    },
+    "fumble": {
+      "preset": "fizzle",
+      "dice": [
+        "d20"
+      ],
+      "colors": [
+        "#a89c7c",
+        "#6f6650"
+      ],
+      "sparkColors": [
+        "#f3d98f"
+      ]
+    }
+  }
 }

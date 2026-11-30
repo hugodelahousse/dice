@@ -7,14 +7,84 @@
   "background": "#221a40",
   "outline": "#0f0b1f",
   "outlineWidth": 0.05,
-  "edge": "#8f7ccc",
+  "edge": "none",
   "material": "pristine",
-  "font": { "family": "Marcellus SC", "weight": 400, "url": "https://fonts.googleapis.com/css2?family=Marcellus+SC&display=swap" },
-  "fontScale": { "d100": 0.95 },
-  "texture": { "src": "assets/tex-fireworks.svg", "composite": "source-over", "opacity": 0.6 },
-  "labels": {
-    "d20": { "20": { "src": "assets/weasel-sparkler.svg", "scale": 1.15 }, "1": { "src": "assets/fizzle.svg" } }
+  "font": {
+    "family": "Marcellus SC",
+    "weight": 400,
+    "url": "https://fonts.googleapis.com/css2?family=Marcellus+SC&display=swap"
   },
-  "emissive": { "color": "#ffcf5c", "intensity": 0.55 },
-  "stageBackground": "#17131f"
+  "fontScale": {
+    "d100": 0.95
+  },
+  "texture": {
+    "src": "assets/tex-fireworks.svg",
+    "composite": "source-over",
+    "opacity": 0.6
+  },
+  "labels": {
+    "d20": {
+      "20": {
+        "src": "assets/weasel-sparkler.svg",
+        "scale": 1.15
+      },
+      "1": {
+        "src": "assets/fizzle.svg"
+      }
+    }
+  },
+  "emissive": {
+    "color": "#ffcf5c",
+    "intensity": 0.55
+  },
+  "stageBackground": "#17131f",
+  "effects": {
+    "trail": {
+      "preset": "sparks",
+      "colors": [
+        "#ffcf5c",
+        "#ff8fb8",
+        "#cdb8ff"
+      ],
+      "rate": 70,
+      "size": 0.2
+    },
+    "impact": {
+      "preset": "burst",
+      "colors": [
+        "#ffcf5c",
+        "#fff3c4"
+      ],
+      "count": 12,
+      "threshold": 7
+    },
+    "crit": {
+      "preset": "firework",
+      "dice": [
+        "d20"
+      ],
+      "value": "max",
+      "colors": [
+        "#ffcf5c",
+        "#ff8fb8",
+        "#cdb8ff",
+        "#ffffff"
+      ],
+      "shells": 3
+    },
+    "fumble": {
+      "preset": "fizzle",
+      "dice": [
+        "d20"
+      ],
+      "value": "min",
+      "colors": [
+        "#b3abc9",
+        "#857c9e"
+      ],
+      "sparkColors": [
+        "#ffcf5c"
+      ]
+    }
+  }
 }
