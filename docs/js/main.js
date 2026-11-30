@@ -120,6 +120,10 @@ async function loadThemeIndex() {
   } catch {
     state.themes = [];
   }
+  renderThemeSelect();
+}
+
+function renderThemeSelect() {
   const sel = $('#theme-select');
   sel.innerHTML = '';
   const groups = {};
@@ -140,9 +144,13 @@ async function loadThemeIndex() {
 async function selectTheme(id) {
   const entry = state.themes.find((t) => t.id === id) || state.themes[0];
   if (!entry) return;
-  const url = new URL(`themes/${entry.file}`, location.href).href;
-  const theme = await (await fetch(url, { cache: 'no-cache' })).json();
-  await useTheme(theme, url);
+  if (entry.theme) {
+    await useTheme(entry.theme, location.href); // imported from a Dice So Nice pack
+  } else {
+    const url = new URL(`themes/${entry.file}`, location.href).href;
+    const theme = await (await fetch(url, { cache: 'no-cache' })).json();
+    await useTheme(theme, url);
+  }
   $('#theme-select').value = entry.id;
   const p = new URLSearchParams(location.search);
   p.set('theme', entry.id);
@@ -177,6 +185,32 @@ function renderFxButtons() {
     host.appendChild(b);
   }
 }
+
+// ---------- Dice So Nice packs ----------
+async function importPack(source, label = 'pack') {
+  const status = $('#status');
+  status.textContent = `Loading ${label}…`;
+  try {
+    const { loadPack } = await import('./dsn/host.js');
+    const pack = await loadPack(source);
+    for (const [id, s] of Object.entries(pack.sfx)) scene.sfx[id] = s.cls;
+    for (const [id, sys] of pack.systems) scene.dsnSystems.set(id, sys);
+    state.themes = state.themes.filter((t) => !t.theme || t.theme.dsn?.pack !== pack.id);
+    for (const t of pack.themes) state.themes.push({ id: t.id, name: t.name, group: `Pack: ${pack.title}`, theme: t });
+    renderThemeSelect();
+    state.lastPack = pack;
+    const effects = Object.values(pack.sfx).map((s) => s.name);
+    status.textContent = `Loaded ${pack.title}: ${pack.themes.length} dice set(s)` + (effects.length ? `, effects: ${effects.join(', ')}` : '') +
+      (pack.warnings.length ? `. Notes: ${pack.warnings.join('; ')}` : '.');
+    if (pack.themes[0]) await selectTheme(pack.themes[0].id);
+    return pack;
+  } catch (e) {
+    console.error(e);
+    status.textContent = 'Could not load the pack: ' + e.message;
+    throw e;
+  }
+}
+window.importPack = importPack; // for automation
 
 // ---------- customize ----------
 function syncCustomize() {
@@ -262,6 +296,11 @@ function init() {
       $('#status').textContent = 'Could not load theme: ' + err.message;
     }
   };
+  $('#file-pack').onchange = async (e) => {
+    const f = e.target.files[0];
+    if (f) await importPack(f, f.name).catch(() => {});
+    e.target.value = '';
+  };
   $('#panel-toggle').onclick = () => $('#panel').classList.toggle('collapsed');
 }
 
@@ -276,7 +315,9 @@ async function start() {
   if (params.get('show')) scene.showValue = +params.get('show');
   if (params.get('spin') === '0') { scene.spin = false; $('#spin').checked = false; }
   await loadThemeIndex();
-  if (params.get('themeUrl')) {
+  if (params.get('pack')) {
+    await importPack(await (await fetch(params.get('pack'))).blob(), params.get('pack')).catch(() => {});
+  } else if (params.get('themeUrl')) {
     const url = new URL(params.get('themeUrl'), location.href).href;
     await useTheme(await (await fetch(url, { cache: 'no-cache' })).json(), url);
   } else {

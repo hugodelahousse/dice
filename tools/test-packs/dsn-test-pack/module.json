@@ -1,0 +1,8 @@
+{
+  "id": "dsn-test-pack",
+  "title": "DSN Test Pack",
+  "version": "1.0.0",
+  "compatibility": { "minimum": "12", "verified": "14" },
+  "esmodules": ["scripts/main.js"],
+  "relationships": { "requires": [{ "id": "dice-so-nice", "type": "module" }] }
+}

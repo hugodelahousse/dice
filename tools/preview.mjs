@@ -4,6 +4,7 @@
 //        [--mode preview|roll] [--topdown] [--show 1] [--closeup 0.6]
 //        [--width 1200 --height 800] [--scale 2] [--ui 1]
 //   --themeId <id>   use a theme registered in docs/themes/index.json instead of --theme
+//   --pack <zip>     load a Dice So Nice pack (Foundry module zip) and show its first dice set
 //   --show <n>       face value turned toward the camera in preview mode (default: highest)
 //   --closeup <k>    multiply camera distance by k (<1 = closer)
 //   --effect <kind>  play a theme effect (crit|fumble), screenshot after --effectWait ms
@@ -24,7 +25,7 @@ const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, arr) =>
   return acc;
 }, []));
 
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp' };
+const MIME = { '.zip': 'application/zip', '.glb': 'model/gltf-binary', '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp' };
 const server = http.createServer((req, res) => {
   const u = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   let f = path.join(root, u.startsWith('/@root/') ? u.slice(6) : path.join('docs', u));
@@ -42,6 +43,7 @@ if (args.theme) {
   q.set('themeUrl', '/@root/' + path.relative(root, abs).split(path.sep).join('/'));
 }
 if (args.themeId) q.set('theme', args.themeId);
+if (args.pack) q.set('pack', '/@root/' + path.relative(root, path.resolve(args.pack)).split(path.sep).join('/')); // --pack some.zip
 if (args.dice) q.set('dice', args.dice);
 if (args.show) q.set('show', args.show);
 const width = +(args.width || 1200), height = +(args.height || 800);

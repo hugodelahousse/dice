@@ -66,6 +66,10 @@ export class DiceScene {
     // atlas cell size per face: smaller on phones
     this.textureSize = Math.min(window.innerWidth, window.innerHeight) < 700 ? 256 : 384;
     this.highlight = null;
+    // Dice So Nice compatibility: special-effect classes and dice systems from loaded packs
+    this.sfx = {};
+    this.dsnSystems = new Map();
+    this.sfxQueue = [];
 
     const renderer = (this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true }));
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
@@ -210,9 +214,11 @@ export class DiceScene {
       m.emissiveIntensity = this.theme.emissive.intensity ?? 1;
     }
     const mats = [m];
+    this._dsnProcess(type, m);
     const edgeColor = this.theme.edge && this.theme.edge !== 'none' ? this.theme.edge : (Array.isArray(this.theme.background) ? this.theme.background[0] : this.theme.background);
     const edge = new THREE.MeshPhysicalMaterial({ ...preset, color: new THREE.Color(String(edgeColor).slice(0, 7)) });
     mats.push(edge);
+    this._dsnProcess(type, edge);
     if (isTranslucent(this.theme)) {
       // see-through body: alpha comes from the atlas (numerals stay opaque)
       m.transparent = true;
@@ -228,6 +234,34 @@ export class DiceScene {
     }
     this.matCache.set(type, mats);
     return mats;
+  }
+
+  /** Let a loaded pack's dice system adjust our material, like Dice So Nice's processMaterial callbacks. */
+  _dsnProcess(type, material) {
+    const sys = this.theme.dsn && this.dsnSystems.get(this.theme.dsn.system);
+    if (!sys) return;
+    const t = this.theme;
+    const appearance = { system: sys.id, colorset: t.id, labelColor: t.foreground, diceColor: t.background, outlineColor: t.outline,
+      edgeColor: t.edge, texture: t.texture ? 'custom' : 'none', material: t.material, font: t.font.family };
+    try { sys.processMaterial(type, material, appearance); } catch (e) { console.warn('processMaterial failed', e); }
+  }
+
+  /** Run a Dice So Nice special effect (DiceSFX subclass from a pack) on a die, like DiceSFXManager. */
+  async playSFX(id, die, options = {}) {
+    const cls = this.sfx[id];
+    if (!cls || !die) return false;
+    this._dsnBox ||= { scene: this.scene, camera: this.camera, renderer: this.renderer, dicefactory: { baseScale: 0.016 },
+      volume: 0.5, muteSoundSecretRolls: false };
+    try {
+      const inst = new cls(this._dsnBox, die.mesh, options);
+      const r = await inst.play();
+      if (r !== false && typeof inst.render === 'function') this.sfxQueue.push(inst);
+      else if (inst.enableGC) setTimeout(() => inst.destroy?.(), 4000);
+    } catch (e) {
+      console.error('special effect failed', id, e);
+    }
+    this.dirty = true;
+    return true;
   }
 
   // ---------- dice management ----------
@@ -535,6 +569,7 @@ export class DiceScene {
     const defaults = { crit: 'firework', fumble: 'fizzle' };
     for (const layer of Array.isArray(cfg) ? cfg : [cfg]) {
       const preset = layer.preset || defaults[kind];
+      if (preset === 'dsn-sfx') { this.playSFX(layer.id, die, layer.options); continue; }
       if (!this.fx.play(preset, pos, layer)) this.particles.play(preset, pos, layer, extra);
     }
     this.dirty = true;
@@ -567,7 +602,7 @@ export class DiceScene {
 
   _tick() {
     const dt = Math.min(this.clock.getDelta(), 1 / 15);
-    const animating = this.particles.active || this.fx.active || (this.dice.length && ((this.mode === 'roll' && (this.rolling || this.dragging)) || (this.mode === 'preview' && this.spin)));
+    const animating = this.sfxQueue.length > 0 || this.particles.active || this.fx.active || (this.dice.length && ((this.mode === 'roll' && (this.rolling || this.dragging)) || (this.mode === 'preview' && this.spin)));
     const camMoved = this.controls.update();
     if (!animating && !camMoved && !this.dirty) return; // idle: nothing to draw
     this.dirty = false;
@@ -587,6 +622,11 @@ export class DiceScene {
     }
     this.particles.update(dt);
     this.fx.update(dt);
+    if (globalThis.game?.dice3d?.uniforms) game.dice3d.uniforms.time.value += dt;
+    for (const inst of [...this.sfxQueue]) {
+      if (inst.destroyed) { this.sfxQueue.splice(this.sfxQueue.indexOf(inst), 1); continue; }
+      try { inst.render(); } catch (e) { console.error(e); inst.destroyed = true; }
+    }
     // screen shake: nudge the camera only for this frame's render
     const shake = this.fx.shakeOffset().clone().multiplyScalar(S);
     this.camera.position.add(shake);

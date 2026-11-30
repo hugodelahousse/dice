@@ -7,6 +7,12 @@
   <meta name="description" content="Preview, roll and export custom 3D dice (d4–d20, percentile) for Foundry VTT Dice So Nice!" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <!-- Dice So Nice packs import 'three' by name: point it at our copy -->
+  <script type="importmap">{ "imports": {
+    "three": "./vendor/three.module.js",
+    "three/addons/loaders/GLTFLoader.js": "./vendor/GLTFLoader.js",
+    "three/examples/jsm/loaders/GLTFLoader.js": "./vendor/GLTFLoader.js"
+  } }</script>
   <link rel="modulepreload" href="vendor/three.core.js" />
   <link rel="modulepreload" href="vendor/three.module.js" />
   <link rel="modulepreload" href="vendor/cannon-es.js" />
@@ -35,6 +41,7 @@
         <h2>Theme</h2>
         <select id="theme-select"></select>
         <p id="theme-desc" class="muted"></p>
+        <label class="small filebtn" title="Preview a Foundry module that adds Dice So Nice dice or special effects">Load Dice So Nice pack (.zip)<input type="file" id="file-pack" accept=".zip,application/zip" hidden /></label>
       </section>
 
       <section>

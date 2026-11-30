@@ -1,0 +1,113 @@
+// Dice Forge's stand-in for Dice So Nice's public API module (modules/dice-so-nice/api.js).
+// Packs import { DiceSystem, DiceSFX } from '../../dice-so-nice/api.js'; the service worker serves this file there.
+// Only what packs use is implemented; behaviour mirrors Dice So Nice 6.x.
+
+class DiceMap extends Map {
+  constructor(system) {
+    super();
+    this.system = system;
+  }
+}
+
+export class DiceSystem {
+  static SETTING_SCOPE = { LOCAL: 'local', SHARED: 'shared' };
+  static SETTING_TYPE = { BOOLEAN: 'boolean', COLOR: 'color', RANGE: 'range', FILE: 'file', SELECT: 'select', STRING: 'string', HTML: 'html', SEPARATOR: 'separator' };
+
+  constructor(id, name, mode = 'default', group = null) {
+    this._id = id;
+    this._name = name;
+    this._mode = mode;
+    this._group = group;
+    this._dice = new DiceMap(this);
+    this._settings = [];
+    this._listeners = [];
+    this._roleDefaults = {};
+    this._registeredProcessMaterialCallbacks = [];
+    this._registeredBeforeShaderCompileCallbacks = [];
+  }
+  get id() { return this._id; }
+  get name() { return this._name; }
+  get dice() { return this._dice; }
+  get mode() { return this._mode; }
+  get group() { return this._group; }
+  get settings() { return this._settings; }
+  get roleDefaults() { return this._roleDefaults; }
+  set roleDefaults(v) { this._roleDefaults = v || {}; }
+  setRoleDefaults(roleId, scope = {}) { this._roleDefaults[roleId] = scope; return this; }
+  includeRoles() { return this; }
+  excludeRoles() { return this; }
+  isAvailableForRole() { return true; }
+  on(type, fn) { this._listeners.push({ type, fn }); }
+  off(type, fn) { this._listeners = this._listeners.filter((l) => !(l.type === type && l.fn === fn)); }
+  fire(type, event) { for (const l of this._listeners) if (l.type === type) l.fn(event); }
+  getCacheString(appearance) { return this._id + JSON.stringify(appearance || {}); }
+
+  processMaterial(diceType, material, appearance) {
+    for (const cb of this._registeredProcessMaterialCallbacks) cb(diceType, material, appearance);
+    material.userData.diceType = diceType;
+    material.userData.system = this._id;
+    material.userData.appearance = appearance;
+    if (this._registeredBeforeShaderCompileCallbacks.length) {
+      const prev = material.onBeforeCompile;
+      material.onBeforeCompile = (shader, renderer) => {
+        prev?.call(material, shader, renderer);
+        for (const cb of this._registeredBeforeShaderCompileCallbacks) cb(shader, material, diceType, appearance);
+      };
+    }
+    return material;
+  }
+  registerProcessMaterialCallback(cb) { this._registeredProcessMaterialCallbacks.push(cb); }
+  registerBeforeShaderCompileCallback(cb) { this._registeredBeforeShaderCompileCallbacks.push(cb); }
+
+  // settings UI is not emulated; values fall back to defaults
+  _addSetting(type, opts) { this._settings.push({ type, ...opts }); return this; }
+  addSettingSeparator(o = {}) { return this._addSetting('separator', o); }
+  addSettingHTML(o = {}) { return this._addSetting('html', o); }
+  addSettingBoolean(o = {}) { return this._addSetting('boolean', o); }
+  addSettingColor(o = {}) { return this._addSetting('color', o); }
+  addSettingRange(o = {}) { return this._addSetting('range', o); }
+  addSettingFile(o = {}) { return this._addSetting('file', o); }
+  addSettingSelect(o = {}) { return this._addSetting('select', o); }
+  addSettingString(o = {}) { return this._addSetting('string', o); }
+  getSettingsByDiceType() {
+    const out = {};
+    for (const s of this._settings) if (s.id) out[s.id] = s.defaultValue;
+    return out;
+  }
+  getScopedSettingValue(diceType, id) { return this.getSettingsByDiceType(diceType)[id]; }
+  loadSettings() {}
+  updateSettings() {}
+}
+
+const SHAPE_SCALE = { d2: 1.3, d4: 1.1, d6: 1, d8: 1.1, d10: 1, d12: 1.2, d20: 1.3 };
+
+export class DiceSFX {
+  static PLAY_ONLY_ONCE_PER_MESH = false;
+  get nameLocalized() { return globalThis.game?.i18n?.localize(this._name) ?? this._name; }
+
+  constructor(box, dicemesh, options) {
+    this.options = { isGlobal: false, muteSound: false, ...(options || {}) };
+    this.dicemesh = dicemesh;
+    this.box = box;
+    this.destroyed = false;
+    this.enableGC = false;
+    this.renderReady = false;
+    this.volume = (dicemesh.options?.secret && box.muteSoundSecretRolls) || this.options.muteSound ? 0 : box.volume;
+  }
+
+  static async init() { return true; }
+
+  computeScale() {
+    return (this.box.dicefactory.baseScale / 100) * (SHAPE_SCALE[this.dicemesh.shape] ?? 1);
+  }
+
+  async play() {}
+
+  static async loadAsset(loader, url) {
+    return new Promise((resolve, reject) => loader.load(url, resolve, null, reject));
+  }
+
+  static getDialogContent(sfxLine, id) {
+    return { content: '', data: { isGlobal: !!sfxLine?.options?.isGlobal, muteSound: !!sfxLine?.options?.muteSound, id } };
+  }
+}

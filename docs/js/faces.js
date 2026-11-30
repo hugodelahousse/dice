@@ -28,6 +28,7 @@ export function normalizeTheme(t) {
   theme.font = { ...DEFAULT_THEME.font, ...(t.font || {}) };
   theme.fontScale = { ...(t.fontScale || {}) };
   theme.labels = t.labels || {};
+  theme.texts = t.texts || {};
   return theme;
 }
 
@@ -207,7 +208,8 @@ function drawLabel(ctx, theme, assets, type, value, x, y, rot, px, mode, imagePx
     ctx.restore();
     return;
   }
-  const text = labelText(type, value);
+  // packs may relabel faces (symbols, words): theme.texts[type][value - 1]
+  const text = theme.texts?.[type]?.[value - 1] ?? labelText(type, value);
   ctx.font = `${theme.font.weight} ${px}px "${theme.font.family}", Georgia, serif`;
   ctx.textAlign = 'center';
   // measure against the same baseline we draw with, so the glyph box is centred exactly
