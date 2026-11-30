@@ -4,6 +4,8 @@
 //        [--mode preview|roll] [--topdown] [--show 1] [--closeup 0.6]
 //        [--width 1200 --height 800] [--scale 2] [--ui 1]
 //   --themeId <id>   use a theme registered in docs/themes/index.json instead of --theme
+//   --noshadow       no floor shadow
+//   --bg <colour>    backdrop colour (e.g. '#00ff00' for chroma-key)
 //   --pack <zip>     load a Dice So Nice pack (Foundry module zip) and show its first dice set
 //   --show <n>       face value turned toward the camera in preview mode (default: highest)
 //   --closeup <k>    multiply camera distance by k (<1 = closer)
@@ -64,6 +66,14 @@ if (args.mode === 'roll' && args.midroll) {
   console.log('roll settled in', Date.now() - tRoll, 'ms; simulated', await page.evaluate(() => (window.diceScene.world.time - window.diceScene.rollWorldStart).toFixed(2)), 's');
   const res = await page.evaluate(() => window.diceScene.results());
   console.log('results', JSON.stringify(res));
+}
+if (args.bg) {
+  // --bg '#00ff00': solid backdrop colour (chroma-key cut-outs)
+  await page.evaluate((c) => { window.diceScene.setBackground(c); }, args.bg);
+}
+if (args.noshadow) {
+  // --noshadow: hide the floor shadow (clean cut-outs for promo images)
+  await page.evaluate(() => { window.diceScene.floorMat.opacity = 0; window.diceScene.invalidate(); });
 }
 if (args.topdown) {
   await page.evaluate(() => { const s = window.diceScene; s.camera.position.set(0, 26, 0.01); s.controls.target.set(0, 0, 0); s.controls.update(); });

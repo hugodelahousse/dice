@@ -3,8 +3,48 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>Dice Forge</title>
-  <meta name="description" content="Preview, roll and export custom 3D dice (d4–d20, percentile) for Foundry VTT Dice So Nice!" />
+  <title>Dice Forge — custom 3D dice for Foundry VTT &amp; Dice So Nice!</title>
+  <meta name="description" content="Design, preview and roll custom 3D dice (d4–d20 and percentile) in your browser, then export them as a Foundry VTT module for Dice So Nice!, with carved numerals, custom nat 20 emblems and crit effects." />
+  <link rel="canonical" href="https://hugodelahousse.github.io/dice/" />
+  <meta name="robots" content="index, follow" />
+  <meta name="theme-color" content="#1d1a24" />
+  <meta name="color-scheme" content="dark" />
+
+  <!-- icons -->
+  <link rel="icon" href="icons/favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32" />
+  <link rel="icon" href="favicon.ico" sizes="any" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <link rel="manifest" href="site.webmanifest" />
+
+  <!-- sharing (Open Graph / Twitter, also used by Discord, Slack, iMessage…) -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Dice Forge" />
+  <meta property="og:title" content="Dice Forge — custom 3D dice for Foundry VTT" />
+  <meta property="og:description" content="Design, preview and roll custom 3D dice, then export them to Dice So Nice! with carved numerals, nat 20 emblems and crit effects." />
+  <meta property="og:url" content="https://hugodelahousse.github.io/dice/" />
+  <meta property="og:image" content="https://hugodelahousse.github.io/dice/og-image.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Six custom d20s in different styles next to the Dice Forge title" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Dice Forge — custom 3D dice for Foundry VTT" />
+  <meta name="twitter:description" content="Design, preview and roll custom 3D dice, then export them to Dice So Nice!" />
+  <meta name="twitter:image" content="https://hugodelahousse.github.io/dice/og-image.png" />
+
+  <script type="application/ld+json">{
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "Dice Forge",
+    "url": "https://hugodelahousse.github.io/dice/",
+    "description": "Design, preview and roll custom 3D dice (d4–d20 and percentile) in your browser, then export them as a Foundry VTT module for Dice So Nice!, with carved numerals, custom nat 20 emblems and crit effects.",
+    "applicationCategory": "GameApplication",
+    "operatingSystem": "Any (web browser)",
+    "browserRequirements": "Requires WebGL",
+    "image": "https://hugodelahousse.github.io/dice/og-image.png",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+    "keywords": "dice, 3D dice, dice roller, Foundry VTT, Dice So Nice, D&D, TTRPG, d20, custom dice"
+  }</script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <!-- Dice So Nice packs import 'three' by name: point it at our copy -->
@@ -19,6 +59,7 @@
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
+  <noscript><p style="padding:16px">Dice Forge needs JavaScript and WebGL to show 3D dice. It lets you design, preview and roll custom dice (d4 to d20 and percentile) and export them as a Foundry VTT module for Dice So Nice!.</p></noscript>
   <div id="app">
     <main id="stage">
       <div id="canvas-host"></div>
