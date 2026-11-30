@@ -53,6 +53,9 @@ export class ForgeStage {
     const h = canvas?.height || window.innerHeight * (window.devicePixelRatio || 1);
     const fov = box.camera?.fov ?? 45;
     this.particles.setScale((k * h) / (2 * Math.tan((fov * Math.PI) / 360)));
+    if (box.camera) this.particles.setScreenUp(box.camera);
+    // draw the light effects over the dice: Dice So Nice's top-down view otherwise hides bursts behind the die
+    this.units.renderOrder = 1000;
     this.fx = new SetPieces(this.units, box.camera, this.particles, box.renderer || { toneMappingExposure: 1 }, k);
     // where the die is, in units
     const root = dicemesh.parent || dicemesh;
@@ -69,6 +72,13 @@ export class ForgeStage {
 
   /** Advance one frame. Returns true when the effect has finished. */
   update() {
+    // glows (points, sprites, additive meshes) ignore depth so the die never hides them; ghost 3D models keep it
+    this.units.traverse((o) => {
+      if (o.userData.fg || !o.material) return;
+      o.userData.fg = true;
+      const m = o.material;
+      if (!m.uniforms?.uOpacity && (o.isPoints || o.isSprite || m.transparent)) m.depthTest = false;
+    });
     const now = performance.now();
     const dt = Math.min((now - this.last) / 1000, 1 / 15);
     this.last = now;

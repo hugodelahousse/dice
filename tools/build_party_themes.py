@@ -22,7 +22,7 @@ THEMES = [
          foreground='#8a5a12', background='#f3ecdb', outline='none', material='pristine',
          font=font('Cinzel'), texture={'src': 'assets/tex-filigree.svg', 'opacity': 0.45},
          effects={'crit': {'preset': 'aura', 'auraColor': '#ffd98a', 'sigilColor': '#ffe7a6', 'colors': ['#ffd98a', '#fff6dc', '#ffffff']},
-                  'fumble': {'preset': 'dust', 'colors': ['#e9dfc6', '#cbbd98'], 'count': 14}},
+                  'fumble': {'preset': 'dust', 'colors': ['#d8ccae', '#b5a47c'], 'count': 14}},
          stage='#1d1a24'),
     dict(id='marxim-oath', char='marxim', name='Marxim — Vengeance of the Weak',
          description="Ivory of his tabard with a whisper of sunburst. Crimson numerals and his emblem on the 20, in Ilmater's red.",
@@ -38,7 +38,7 @@ THEMES = [
          font=font('Marcellus', 400), texture={'src': 'assets/tex-leaves.svg', 'opacity': 0.18},
          effects={
                   'crit': {'preset': 'flurry', 'fistColor': '#f1e6cc', 'colors': ['#d9822b', '#b5541c', '#e8c070', '#eadfc4']},
-                  'fumble': {'preset': 'dust', 'colors': ['#8a7a5c', '#6b5e47'], 'count': 16}},
+                  'fumble': {'preset': 'dust', 'colors': ['#a89676', '#7d6d52'], 'count': 16}},
          stage='#1a1c16'),
     dict(id='baptiste-gryphons-gold', char='baptiste', name="DM — Gryphon's Gold",
          description="Solid polished gold for the DM. Engraved numerals inked in antique gold; the gryphon is engraved and inked on the 20.",

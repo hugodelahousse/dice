@@ -612,6 +612,7 @@ export class DiceScene {
         d.root.rotateOnWorldAxis(new THREE.Vector3(0, 1, 0), dt * 0.5);
       }
     }
+    this.particles.setScreenUp(this.camera);
     this.particles.update(dt);
     this.fx.update(dt);
     if (globalThis.game?.dice3d?.uniforms) game.dice3d.uniforms.time.value += dt;

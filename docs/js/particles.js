@@ -165,7 +165,7 @@ export const PRESETS = {
   halo: { colors: ['#ffd98a', '#ffffff'], size: 0.17, life: 1.5, speed: 2.2, count: 60, rings: 3 },
   smite: { colors: ['#fff1c1', '#ffd36b', '#ffffff'], size: 0.24, life: 1.1, speed: 9, count: 140 },
   nova: { colors: ['#e8e4ff', '#b9a6ff', '#ffffff'], size: 0.2, life: 1.8, speed: 3.2, count: 140 },
-  dust: { colors: ['#8a7a5c', '#6b5e47'], size: 0.5, life: 0.9, speed: 1.6, count: 8 },
+  dust: { colors: ['#b0a080', '#8a7a5c'], size: 0.6, life: 1.1, speed: 1.6, count: 10 },
 };
 
 export class ParticleSystem {
@@ -175,6 +175,15 @@ export class ParticleSystem {
     scene.add(this.glow.points, this.smoke.points);
     this.time = 0;
     this._c = new THREE.Color();
+  }
+
+  /** Horizontal direction (x, z) that points up the screen for the current camera. */
+  setScreenUp(camera) {
+    const v = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+    v.y = 0;
+    if (v.lengthSq() < 1e-6) v.set(0, 0, -1);
+    v.normalize();
+    this.screenUp = { x: v.x, z: v.z };
   }
 
   setScale(px) {
@@ -243,7 +252,10 @@ export class ParticleSystem {
     for (let s = 0; s < shells; s++) {
       setTimeout(() => {
         const colors = shuffle(c.colors).slice(0, 2);
-        const target = new THREE.Vector3(pos.x + rand(-2.5, 2.5), c.height * rand(0.8, 1.15), pos.z + rand(-2, 1));
+        // rockets rise and also travel "up the screen", so they read as shooting upward even from a top-down camera
+        const up = this.screenUp || { x: 0, z: 0 };
+        const lift = c.height * rand(0.6, 0.9);
+        const target = new THREE.Vector3(pos.x + rand(-2, 2) + up.x * lift, c.height * rand(0.8, 1.15), pos.z + rand(-1.5, 1) + up.z * lift);
         const t = 0.55; // rocket flight time
         const g = -4;
         const rocket = {
@@ -291,11 +303,13 @@ export class ParticleSystem {
 
   // A sad puff of smoke with a couple of dying sparks (fumbles).
   _fizzle(pos, c) {
+    // drift up the screen too: from a top-down camera, rising smoke would sit right on top of the die
+    const up = this.screenUp || { x: 0, z: 0 };
     for (let i = 0; i < c.count; i++) {
       setTimeout(() => {
         this.smoke.spawn({
-          x: pos.x + rand(-0.3, 0.3), y: pos.y + 1.4 + rand(0, 0.3), z: pos.z + rand(-0.3, 0.3),
-          vx: rand(-0.35, 0.35), vy: rand(1.4, 2.4), vz: rand(-0.35, 0.35),
+          x: pos.x + rand(-0.3, 0.3) + up.x * 0.8, y: pos.y + 1.4 + rand(0, 0.3), z: pos.z + rand(-0.3, 0.3) + up.z * 0.8,
+          vx: rand(-0.35, 0.35) + up.x * 1.6, vy: rand(1.4, 2.4), vz: rand(-0.35, 0.35) + up.z * 1.6,
           color: this.color(c.colors), size: c.size * rand(0.7, 1.3), life: c.life * rand(0.7, 1.1),
           gravity: 0.3, drag: 1.2, grow: 1.6,
         });
@@ -403,13 +417,18 @@ ParticleSystem.prototype._nova = function (pos, c) {
 
 // Dust kicked up on impact (smoke layer).
 ParticleSystem.prototype._dust = function (pos, c, { strength = 1 }) {
-  const n = Math.round(c.count * Math.min(2, strength));
+  // a billowing puff that rises and drifts up the screen (visible from a top-down camera too)
+  const up = this.screenUp || { x: 0, z: 0 };
+  const n = Math.round(c.count * Math.min(2, strength) * 1.6);
   for (let i = 0; i < n; i++) {
-    const a = Math.random() * Math.PI * 2;
-    this.smoke.spawn({
-      x: pos.x, y: 0.2, z: pos.z, vx: Math.cos(a) * c.speed, vy: rand(0.3, 0.9), vz: Math.sin(a) * c.speed,
-      color: this.color(c.colors), size: c.size * rand(0.6, 1.1), life: c.life * rand(0.7, 1.1), gravity: 0, drag: 2, grow: 1.5,
-    });
+    setTimeout(() => {
+      const a = Math.random() * Math.PI * 2, sp = c.speed * rand(0.4, 1);
+      this.smoke.spawn({
+        x: pos.x + Math.cos(a) * 0.6, y: rand(0.3, 1.2), z: pos.z + Math.sin(a) * 0.6,
+        vx: Math.cos(a) * sp + up.x * 1.3, vy: rand(0.6, 1.4), vz: Math.sin(a) * sp + up.z * 1.3,
+        color: this.color(c.colors), size: c.size * rand(1.1, 1.7), life: c.life * rand(1.3, 1.9), gravity: 0.2, drag: 1.4, grow: 1.8,
+      });
+    }, i * 18);
   }
 };
 
