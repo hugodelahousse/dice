@@ -2,7 +2,7 @@
   "id": "fenwick-midnight-fireworks-dice",
   "title": "Fenwick — The Kindler (Dice So Nice!)",
   "description": "The night sky of a festival: deep indigo with pastel lavender, gold and pink bursts. Glowing gold numerals; a nat 20 blooms into a gold chrysanthemum firework, a nat 1 is a shell that never opened.",
-  "version": "2026.11.30.2141",
+  "version": "2026.11.30.2144",
   "authors": [
     {
       "name": "Dice Forge"
@@ -14,6 +14,9 @@
   },
   "esmodules": [
     "scripts/dice.js"
+  ],
+  "styles": [
+    "styles/fonts.css"
   ],
   "relationships": {
     "requires": [

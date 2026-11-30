@@ -238,7 +238,7 @@ function toThemes(dice3d, packId, manifest, warnings) {
     if (tex?.source) theme.texture = { src: asset(tex.source), composite: tex.composite || 'source-over' };
     for (const p of presets) {
       const type = p.type;
-      if (!DIE_COUNT[type]) { warnings.push(`${system.id}: ${type} isn't previewable (only d4–d20 and d100)`); continue; }
+      if (!DIE_COUNT[type]) { (theme.otherDice ||= []).push(type); continue; } // d2, d3, dF, d24…: Foundry-only
       if (p.modelFile) warnings.push(`${system.id} ${type}: uses a 3D model file, previewed with standard dice`);
       (p.labels || []).forEach((label, i) => {
         const v = i + 1;
@@ -249,6 +249,7 @@ function toThemes(dice3d, packId, manifest, warnings) {
       if (p.emissiveMaps?.length || p.emissive) theme.emissive = { color: hex(p.emissive) || '#ffffff', intensity: p.emissiveIntensity ?? 1 };
       if (p.bumpMaps?.length) theme.engrave = { depth: 1.5 };
     }
+    if (theme.otherDice) warnings.push(`${theme.name}: ${theme.otherDice.join(', ')} show in Foundry only`);
     // default special effects for nat 20 / nat 1 on a d20
     const line = (r) => dice3d.sfxDefaults.find((l) => l.diceType === 'd20' && (l.onResult || []).map(String).includes(r) && dice3d.sfxModes[l.specialEffect]);
     // no default line? pair effects named after the system (e.g. <system>-crit / <system>-fumble)

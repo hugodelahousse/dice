@@ -2,7 +2,7 @@
   "id": "sea-glass-dice",
   "title": "Sea Glass (Dice So Nice!)",
   "description": "Translucent teal glass with white numbers.",
-  "version": "2026.11.30.2141",
+  "version": "2026.11.30.2144",
   "authors": [
     {
       "name": "Dice Forge"
@@ -14,6 +14,9 @@
   },
   "esmodules": [
     "scripts/dice.js"
+  ],
+  "styles": [
+    "styles/fonts.css"
   ],
   "relationships": {
     "requires": [

@@ -2,7 +2,7 @@
   "id": "elandar-wind-dice",
   "title": "Elandar — Wind of Sacador (Dice So Nice!)",
   "description": "Matte olive with autumn leaves caught in the wind. Bone numerals; his emblem on the 20.",
-  "version": "2026.11.30.2141",
+  "version": "2026.11.30.2144",
   "authors": [
     {
       "name": "Dice Forge"
@@ -14,6 +14,9 @@
   },
   "esmodules": [
     "scripts/dice.js"
+  ],
+  "styles": [
+    "styles/fonts.css"
   ],
   "relationships": {
     "requires": [

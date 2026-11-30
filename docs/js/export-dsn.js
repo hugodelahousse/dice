@@ -35,6 +35,23 @@ function png(c) {
 const B64 = { base64: true };
 
 /** Labels in Dice So Nice order: index i is the face showing value i+1. */
+// Every other die Dice So Nice knows (labels/shapes as in its DiceDefaultPresets.js). These export as text labels
+// in the theme's font and colours; Dice So Nice draws (and carves) them itself.
+const seq = (n) => Array.from({ length: n }, (_, i) => String(i + 1));
+const EXTRA_DICE = [
+  { type: 'd2', shape: 'd2', labels: seq(2) },
+  { type: 'd3', shape: 'd6', labels: seq(3) },
+  { type: 'df', shape: 'd6', labels: ['\u2212', ' ', '+'] },
+  { type: 'd5', shape: 'd10', labels: seq(5) },
+  { type: 'd7', shape: 'd14', labels: seq(7) },
+  { type: 'd14', shape: 'd14', labels: seq(14) },
+  { type: 'd16', shape: 'd16', labels: seq(16) },
+  { type: 'd24', shape: 'd24', labels: seq(24) },
+  { type: 'd30', shape: 'd30', labels: seq(30) },
+  { type: 'd1000', shape: 'd10', labels: [...seq(9).map((v) => v + '00'), '000'], fontScale: 0.55 },
+  { type: 'd10000', shape: 'd10', labels: [...seq(9).map((v) => v + '000'), '0000'], fontScale: 0.45 },
+];
+
 function valuesInOrder(type) {
   const n = { d4: 4, d6: 6, d8: 8, d10: 10, d12: 12, d20: 20, d100: 10 }[type];
   return Array.from({ length: n }, (_, i) => i + 1);
@@ -114,6 +131,7 @@ function buildSet(root, base, theme, assets, setId, labelMode, folder) {
     }
     presets.push(preset);
   }
+  for (const x of EXTRA_DICE) presets.push({ type: x.type, shape: x.shape, labels: x.labels, ...(x.fontScale ? { fontScale: x.fontScale } : {}) });
   // materials: Dice So Nice's "pristine" is a physical material, so our hook can set everything we use
   const surface = { ...(MATERIAL_PRESETS[theme.material] || MATERIAL_PRESETS.plastic), ...(theme.surface || {}) };
   // effects: crit / fumble become Dice So Nice special effects
@@ -129,7 +147,8 @@ function buildSet(root, base, theme, assets, setId, labelMode, folder) {
     foreground: theme.foreground,
     background: theme.background,
     outline: theme.outline || 'none',
-    edge: theme.edge || 'none',
+    // 'none' draws dark edge lines in Dice So Nice: use the body colour for a seamless edge
+    edge: theme.edge && theme.edge !== 'none' ? theme.edge : (Array.isArray(theme.background) ? theme.background[0] : theme.background),
     texture: texture ? texture.id : 'none',
     material: 'pristine', // base for our material hook (see surface)
     font: theme.font?.family || 'Arial',
@@ -137,7 +156,7 @@ function buildSet(root, base, theme, assets, setId, labelMode, folder) {
     visibility: 'visible',
   };
   if (theme.texture) colorset.textureComposite = theme.texture.composite || 'source-over';
-  return { id: setId, name, texture, colorset, presets, surface, opacity: bodyOpacity(theme), effects };
+  return { id: setId, name, texture, colorset, presets, surface, opacity: bodyOpacity(theme), effects, font: theme.font?.url ? { family: theme.font.family, weight: theme.font.weight, url: theme.font.url } : null };
 }
 
 function diceScript(title, sets, { defaults }) {
@@ -195,6 +214,8 @@ function surfaceCallback(set) {
 
 Hooks.once('diceSoNiceReady', async (dice3d) => {
   const SHAPES = { d4: 'd4', d6: 'd6', d8: 'd8', d10: 'd10', d12: 'd12', d20: 'd20', d100: 'd10' };
+  // web fonts used by text labels (styles/fonts.css imports them): wait until they're usable before Dice So Nice draws
+  await Promise.all(SETS.filter((s) => s.font).map((s) => document.fonts?.load(\`\${s.font.weight || 400} 64px "\${s.font.family}"\`).catch(() => {})));
   const defaults = [];
   for (const set of SETS) {
     const system = new DiceSystem(set.id, set.name, 'default', 'Dice Forge');
@@ -205,7 +226,9 @@ Hooks.once('diceSoNiceReady', async (dice3d) => {
     for (const p of set.presets) {
       const preset = { ...p, system: set.id, colorset: set.colorset.name };
       if (preset.emissive) preset.emissive = parseInt(String(preset.emissive).replace('#', ''), 16);
-      dice3d.addDicePreset(preset, SHAPES[p.type]);
+      const shape = p.shape || SHAPES[p.type];
+      delete preset.shape;
+      dice3d.addDicePreset(preset, shape);
     }
     for (const effect of set.effects) {
       await dice3d.addSFXMode(makeEffect(effect));
@@ -246,6 +269,8 @@ export async function buildDsnBundle(sets, options = {}) {
     }
   }
   root.file('scripts/dice.js', diceScript(title, built, { defaults: single }));
+  const fonts = [...new Set(built.filter((b) => b.font).map((b) => b.font.url))];
+  if (fonts.length) root.file('styles/fonts.css', fonts.map((u) => `@import url("${u}");`).join('\n') + '\n');
   const manifest = {
     id,
     title: `${title} (Dice So Nice!)`,
@@ -254,6 +279,7 @@ export async function buildDsnBundle(sets, options = {}) {
     authors: [{ name: sets[0].theme.author || 'Dice Forge' }],
     compatibility: { minimum: '12', verified: '14' },
     esmodules: ['scripts/dice.js'],
+    ...(built.some((b) => b.font) ? { styles: ['styles/fonts.css'] } : {}),
     relationships: { requires: [{ id: 'dice-so-nice', type: 'module' }] },
   };
   // hosted modules: Foundry installs/updates from these links

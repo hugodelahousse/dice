@@ -2,7 +2,7 @@
   "id": "fenwick-chronoburst-dice",
   "title": "Fenwick — Chronoburst (Dice So Nice!)",
   "description": "Pale lavender pearl, like his robes, etched with faint clock rings and spark-stars. White numerals rimmed in deep violet; the nat 20 is his weasel leaping through a golden firework.",
-  "version": "2026.11.30.2141",
+  "version": "2026.11.30.2144",
   "authors": [
     {
       "name": "Dice Forge"
@@ -14,6 +14,9 @@
   },
   "esmodules": [
     "scripts/dice.js"
+  ],
+  "styles": [
+    "styles/fonts.css"
   ],
   "relationships": {
     "requires": [
