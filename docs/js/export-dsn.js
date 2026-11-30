@@ -9,7 +9,7 @@ const RUNTIME_FILES = {
   'scripts/js/fx3d.js': './fx3d.js',
   'scripts/js/particles.js': './particles.js',
   'scripts/vendor/three.module.js': '../vendor/export-three/three.module.js',
-  'scripts/vendor/three.core.min.js': '../vendor/export-three/three.core.min.js',
+  'scripts/vendor/three.core.js': '../vendor/export-three/three.core.js',
   'scripts/vendor/GLTFLoader.js': '../vendor/export-three/GLTFLoader.js',
   'scripts/vendor/utils/BufferGeometryUtils.js': '../vendor/export-three/utils/BufferGeometryUtils.js',
   'scripts/vendor/utils/SkeletonUtils.js': '../vendor/export-three/utils/SkeletonUtils.js',
