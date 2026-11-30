@@ -2,7 +2,7 @@
   "id": "legoless-night-veil-dice",
   "title": "Legoless — Kindred to the Crown (Dice So Nice!)",
   "description": "Translucent midnight shot through with stars, like her cape. Silver-lavender numerals; her own emblem on the 20.",
-  "version": "2026.11.30.2250",
+  "version": "2026.11.30.2258",
   "authors": [
     {
       "name": "Dice Forge"
@@ -13,7 +13,7 @@
     "verified": "14"
   },
   "esmodules": [
-    "scripts/rt-2026-11-30-2250/dice.js"
+    "scripts/rt-2026-11-30-2258/dice.js"
   ],
   "styles": [
     "styles/fonts.css"

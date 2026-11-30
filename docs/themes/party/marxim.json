@@ -18,7 +18,6 @@
   "effects": {
     "crit": {
       "preset": "hammer",
-      "scale": 0.6,
       "hammerColor": "#d9a942",
       "colors": [
         "#fff1c1",

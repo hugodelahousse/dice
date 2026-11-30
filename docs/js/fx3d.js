@@ -459,7 +459,7 @@ export class SetPieces {
     const glow = c.colors?.[0] || '#fff1c1';
     const spectral = c.spectral !== false;
     const built = buildWarhammer({ gold: color, leather: c.leatherColor || '#7a1616', spectral });
-    const group = built.group, k = c.hammerScale || 0.8, L = built.length * k;
+    const group = built.group, k = c.hammerScale || 0.5, L = built.length * k;
     group.scale.setScalar(k);
     this.scene.add(group);
     const setOpacity = (v) => setGroupOpacity(group, v);
@@ -505,8 +505,8 @@ export class SetPieces {
     this.at(impact, () => {
       this.shake(0.6, 0.5);
       this.flash(pos, glow, 140, 0.6);
-      this.shockwave(pos, color, { to: 8.5, dur: 0.7, width: 0.05 });
-      this.shockwave(pos, color, { to: 4.5, dur: 0.45, width: 0.09 });
+      this.shockwave(pos, color, { to: 6, dur: 0.7, width: 0.05 });
+      this.shockwave(pos, color, { to: 3.5, dur: 0.45, width: 0.09 });
       this.particles.play('smite', pos, { colors: c.colors || ['#fff1c1', '#ffd36b', '#ffffff'], count: 170, speed: 11 });
       this.particles.play('burst', { x: pos.x, y: 0.2, z: pos.z }, { colors: [glow, '#ffffff'], count: 40, speed: 9, life: 0.6 }, { strength: 1.6 });
       this.particles.play('dust', pos, { colors: ['#9c8f7a', '#6f6555'], count: 14, size: 0.7 }, { strength: 1.5 });
@@ -751,20 +751,21 @@ export class SetPieces {
   _debt(pos, c) {
     const gold = c.color || '#f3c95a';
     const coin = new THREE.Group();
-    const body = this._ghost(new THREE.CylinderGeometry(1.5, 1.5, 0.3, 64), gold);
-    const rim = this._ghost(new THREE.TorusGeometry(1.5, 0.12, 12, 64), '#fff1c1');
+    const R = 1.0; // coin radius (units; a d20 is ~2.2 across)
+    const body = this._ghost(new THREE.CylinderGeometry(R, R, 0.22, 64), gold);
+    const rim = this._ghost(new THREE.TorusGeometry(R, 0.09, 12, 64), '#fff1c1');
     rim.rotation.x = Math.PI / 2;
     coin.add(body, rim);
     if (c.emblem) {
       for (const side of [1, -1]) {
-        const face = new THREE.Mesh(new THREE.CircleGeometry(1.25, 48), lightBlend(new THREE.MeshBasicMaterial({ map: tintedTexture(c.emblem, '#fff2c8'), transparent: true, depthWrite: false })));
+        const face = new THREE.Mesh(new THREE.CircleGeometry(R * 0.83, 48), lightBlend(new THREE.MeshBasicMaterial({ map: tintedTexture(c.emblem, '#fff2c8'), transparent: true, depthWrite: false })));
         face.rotation.x = -side * Math.PI / 2;
-        face.position.y = side * 0.17;
+        face.position.y = side * 0.12;
         coin.add(face);
       }
     }
-    const top = new THREE.Vector3(pos.x, pos.y + 5.5, pos.z);
-    const hit = new THREE.Vector3(pos.x, pos.y + 1.25, pos.z);
+    const top = new THREE.Vector3(pos.x, pos.y + 3, pos.z);
+    const hit = new THREE.Vector3(pos.x, pos.y + 1.15, pos.z);
     coin.position.copy(hit);
     this.scene.add(coin);
     const up = 0.55, hang = 0.35, down = 0.18, impact = up + hang + down;
@@ -783,12 +784,12 @@ export class SetPieces {
     this.at(impact, () => {
       this.shake(0.55, 0.55);
       this.flash(pos, gold, 90, 0.6);
-      this.shockwave(pos, gold, { to: 8, dur: 0.7, width: 0.05 });
+      this.shockwave(pos, gold, { to: 6, dur: 0.7, width: 0.05 });
       this.particles.play('burst', { x: pos.x, y: 0.3, z: pos.z }, { colors: [gold, '#fff1c1'], count: 40, speed: 8, life: 0.6 }, { strength: 1.5 });
       this.particles.play('dust', pos, { colors: ['#9c8f7a', '#6f6555'], count: 10 }, { strength: 1.2 });
       // chains lash out across the table, link by link, then yank taut
       const links = [];
-      const linkGeo = new THREE.TorusGeometry(0.34, 0.1, 10, 24);
+      const linkGeo = new THREE.TorusGeometry(0.26, 0.08, 10, 24);
       for (let k = 0; k < 4; k++) {
         const ang = (k / 4) * Math.PI * 2 + 0.4 + rand(-0.15, 0.15);
         const dir = new THREE.Vector3(Math.cos(ang), 0, Math.sin(ang));
@@ -797,7 +798,7 @@ export class SetPieces {
           this.at(0.02 + i * 0.035, () => {
             const link = this._ghost(linkGeo, gold);
             link.scale.set(1, 0.6, 1);
-            const base = new THREE.Vector3().copy(pos).setY(0.28).addScaledVector(dir, 1.75 + i * 0.52);
+            const base = new THREE.Vector3().copy(pos).setY(0.22).addScaledVector(dir, 1.3 + i * 0.4);
             link.position.copy(base);
             link.lookAt(base.clone().add(dir));
             if (i % 2) link.rotateZ(Math.PI / 2); // interlocking: every other link turned 90°

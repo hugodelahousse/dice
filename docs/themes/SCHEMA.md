@@ -79,7 +79,7 @@ dims, a crescent moon rises, stars fall; `moonColor`, `glowColor`), `coins` (a f
 
 Particle presets: `sparks`, `burst`, `firework` (rockets + shells; `shells`, `height`), `fizzle` (smoke puff + dying sparks;
 `sparkColors`), `ripple` (expanding ring on the floor), `motes` (slowly rising glitter).
-Shared knobs: `scale` (whole effect size around the die, 1 = default), `colors`, `size` (world units, a die is ~2.4 across), `life` (s), `speed`, `count`, `rate`, `gravity`.
+Shared knobs: `colors`, `size` (world units, a die is ~2.4 across), `life` (s), `speed`, `count`, `rate`, `gravity`.
 Only `crit` and `fumble` exist: Dice So Nice can only trigger effects on a die's final result, so there are no
 mid-roll trails or impacts (everything here must be exportable to Foundry). Any slot can use any preset. For example, a `ripple` crit suits a time mage, and `motes` suit a cleric.
 

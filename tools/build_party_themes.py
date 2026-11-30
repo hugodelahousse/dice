@@ -29,7 +29,7 @@ THEMES = [
          foreground='#8e1b1b', background='#efe6d2', outline='none', material='pristine',
          font=font('Cinzel'), texture={'src': 'assets/tex-sunrays.svg', 'opacity': 0.14},
          effects={
-                  'crit': {'preset': 'hammer', 'scale': 0.6, 'hammerColor': '#d9a942', 'colors': ['#fff1c1', '#ffd36b', '#ffffff']},
+                  'crit': {'preset': 'hammer', 'hammerColor': '#d9a942', 'colors': ['#fff1c1', '#ffd36b', '#ffffff']},
                   'fumble': {'preset': 'fizzle', 'colors': ['#7b6b62', '#4f4540'], 'sparkColors': ['#ff7a3c']}},
          stage='#1d1a24'),
     dict(id='elandar-wind', char='elandar', name='Elandar — Wind of Sacador',
@@ -47,7 +47,7 @@ THEMES = [
          font=font('Cinzel'), engrave={'depth': 2.5},
          emblemColor='#5a3b08',
          effects={
-                  'crit': {'preset': 'debt', 'scale': 0.6, 'color': '#f3c95a', 'emblem': 'themes/party/logos/baptiste-main.svg'},
+                  'crit': {'preset': 'debt', 'color': '#f3c95a', 'emblem': 'themes/party/logos/baptiste-main.svg'},
                   'fumble': {'preset': 'dust', 'colors': ['#8a7a5c', '#6b5e47'], 'count': 14}},
          stage='#17151d'),
 ]

@@ -1,6 +1,11 @@
 // Three.js scene + cannon-es physics for previewing and rolling dice.
 import * as THREE from '../vendor/three.module.js';
 import { OrbitControls } from '../vendor/OrbitControls.js';
+import { HDRLoader } from '../vendor/jsm/loaders/HDRLoader.js';
+import { EffectComposer } from '../vendor/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from '../vendor/jsm/postprocessing/RenderPass.js';
+import { ShaderPass } from '../vendor/jsm/postprocessing/ShaderPass.js';
+import { UnrealBloomPass } from '../vendor/jsm/postprocessing/UnrealBloomPass.js';
 import * as CANNON from '../vendor/cannon-es.js';
 import { getDieGeometry, getRenderGeometry, readTopValue, quaternionShowing } from './geometry.js';
 import { ParticleSystem } from './particles.js';
@@ -55,6 +60,7 @@ export class DiceScene {
     // atlas cell size per face: smaller on phones
     this.textureSize = Math.min(window.innerWidth, window.innerHeight) < 700 ? 256 : 384;
     this.highlight = null;
+    this.globalBloom = { value: 0 }; // like game.dice3d.uniforms.globalBloom: 1 during the glow pass
     // Dice So Nice compatibility: special-effect classes and dice systems from loaded packs
     this.sfx = {};
     this.dsnSystems = new Map();
@@ -63,13 +69,14 @@ export class DiceScene {
     // ?transparent=1 mimics Dice So Nice: a see-through canvas over the Foundry board (for testing effects)
     const tp = new URLSearchParams(location.search).get('transparent');
     this.transparent = tp === '1' || tp === '2'; // 2: non-premultiplied canvas alpha
-    const renderer = (this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: this.transparent, premultipliedAlpha: tp !== '2', preserveDrawingBuffer: true }));
+    // renderer set up like Dice So Nice's (logarithmic depth, ACES tone mapping at exposure 1)
+    const renderer = (this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: this.transparent, premultipliedAlpha: tp !== '2', preserveDrawingBuffer: true, logarithmicDepthBuffer: true }));
     if (this.transparent) { renderer.setClearColor(0x000000, 0); container.style.background = 'linear-gradient(135deg,#7a2c0e,#e0742a 55%,#3a1a10)'; }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
+    renderer.toneMappingExposure = 1.0;
     container.appendChild(renderer.domElement);
 
     const scene = (this.scene = new THREE.Scene());
@@ -81,12 +88,15 @@ export class DiceScene {
     // compiling the PMREM shaders is the slowest part of start-up on phones.
     scene.environmentIntensity = 1;
 
-    const camera = (this.camera = new THREE.PerspectiveCamera(38, 1, 0.1 * S, 200 * S));
-    camera.position.set(0, 17 * S, 11 * S);
+    // Dice So Nice's camera: 20° field of view straight down, screen-up = -Z
+    const camera = (this.camera = new THREE.PerspectiveCamera(20, 1, 0.01, 10));
+    camera.up.set(0, 0, -1);
+    camera.position.set(0, 0.3, 0);
     camera.lookAt(0, 0, 0);
 
-    const key = new THREE.DirectionalLight(0xffffff, 2.2);
-    key.position.set(-10, 15, -3);
+    // Dice So Nice's lights (realistic lighting): warm low directional key + strong hemisphere ambient
+    const key = (this.key = new THREE.DirectionalLight(0xffd7a0, 0.1));
+    key.position.set(-10, 40, -6);
     key.castShadow = true;
     key.shadow.mapSize.set(1024, 1024);
     // the shadow camera works in world (meter) space
@@ -95,9 +105,9 @@ export class DiceScene {
     key.shadow.radius = 4;
     units.add(key);
     units.add(key.target);
-    units.add(new THREE.HemisphereLight(0xffffff, 0x302840, 0.6));
+    units.add(new THREE.HemisphereLight(0xf0f0f0, 0x080820, 1.5));
 
-    const floorMat = (this.floorMat = new THREE.ShadowMaterial({ opacity: 0.35 }));
+    const floorMat = (this.floorMat = new THREE.ShadowMaterial({ opacity: 0.5, depthWrite: false }));
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), floorMat);
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
@@ -112,8 +122,8 @@ export class DiceScene {
     controls.enableRotate = false;
     controls.enablePan = false;
     controls.maxPolarAngle = Math.PI * 0.47;
-    controls.minDistance = 5 * S;
-    controls.maxDistance = 45 * S;
+    controls.minDistance = 0.05;
+    controls.maxDistance = 1.5;
     controls.target.set(0, 0, 0);
     controls.addEventListener('change', () => (this.dirty = true));
 
@@ -206,10 +216,13 @@ export class DiceScene {
       m.emissive = new THREE.Color(this.theme.emissive.color || '#ffffff');
       m.emissiveIntensity = this.theme.emissive.intensity ?? 1;
     }
+    m.transparent = true; // Dice So Nice keeps dice materials transparent (for fading); same sorting here
+    this._selectiveBloom(m);
     const mats = [m];
     this._dsnProcess(type, m);
     const edgeColor = this.theme.edge && this.theme.edge !== 'none' ? this.theme.edge : (Array.isArray(this.theme.background) ? this.theme.background[0] : this.theme.background);
     const edge = new THREE.MeshPhysicalMaterial({ ...preset, color: new THREE.Color(String(edgeColor).slice(0, 7)) });
+    this._selectiveBloom(edge);
     mats.push(edge);
     this._dsnProcess(type, edge);
     if (isTranslucent(this.theme)) {
@@ -227,6 +240,25 @@ export class DiceScene {
     }
     this.matCache.set(type, mats);
     return mats;
+  }
+
+  /** Dice So Nice's selective bloom: in the glow pass a die only outputs its emissive part (ShaderUtils). */
+  _selectiveBloom(material) {
+    const gb = this.globalBloom;
+    const prev = material.onBeforeCompile;
+    material.onBeforeCompile = (shader, r) => {
+      prev?.call(material, shader, r);
+      shader.uniforms.globalBloom = gb;
+      shader.fragmentShader = 'uniform float globalBloom;\n' + shader.fragmentShader.replace('#include <dithering_fragment>', `#include <dithering_fragment>
+        if (globalBloom > 0.5) {
+          #ifdef USE_EMISSIVEMAP
+            gl_FragColor.rgb = emissiveColor.rgb * emissive * totalEmissiveRadiance;
+          #else
+            gl_FragColor.rgb = vec3(0.0);
+          #endif
+        }`);
+    };
+    material.customProgramCacheKey = () => 'dsn-selective-bloom';
   }
 
   /** Let a loaded pack's dice system adjust our material, like Dice So Nice's processMaterial callbacks. */
@@ -288,6 +320,7 @@ export class DiceScene {
     const die = { type, shape, geo, mesh, root, body, value: null, group, pos: new THREE.Vector3() };
     mesh.shape = shape; // Dice So Nice effects read dicemesh.shape / dicemesh.options
     mesh.options = { secret: false };
+    mesh.layers.enableAll(); // like Dice So Nice: dice take part in the glow pass
     mesh.userData.die = die;
     this._applyLook(die);
     this.dice.push(die);
@@ -324,20 +357,33 @@ export class DiceScene {
       // show the highest face toward the camera
       const max = this.showValue && this.showValue <= (d.type === 'd100' ? 10 : d.geo.faces.length) ? this.showValue : d.type === 'd100' ? 10 : d.geo.faces.length;
       const toCam = new THREE.Vector3().subVectors(this._camUnits(), d.home).normalize();
-      this._place(d, null, quaternionShowing(d.geo, max, toCam, new THREE.Vector3(0, 1, 0)));
+      this._place(d, null, quaternionShowing(d.geo, max, toCam, this.camera.up.clone()));
       d.value = null;
     });
   }
 
+  /**
+   * Frame like Dice So Nice: camera straight down, dice at its default size on screen. Dice So Nice makes a d6 edge
+   * span sqrt(w² + h²) / 13 pixels (its autoscale at the default 75% setting); we pull back only if the line-up
+   * wouldn't fit.
+   */
   _fitCamera(cols, rows, gap) {
-    const w = Math.max(cols * gap, 6), h = Math.max(rows * gap, 6);
-    const fov = (this.camera.fov * Math.PI) / 180;
-    const distH = (h / 2 + 1.5) / Math.tan(fov / 2);
-    const distW = (w / 2 + 1.5) / Math.tan(fov / 2) / this.camera.aspect;
-    const dist = Math.max(distH, distW, 9);
-    const dir = new THREE.Vector3(0, 0.84, 0.54).normalize();
-    this.camera.position.copy(dir.multiplyScalar(dist)).add(new THREE.Vector3(0, 1.8, 0)).multiplyScalar(S);
-    this.controls.target.set(0, 1.8 * S, 0);
+    const el = this.renderer.domElement;
+    const wpx = el.clientWidth || this.container.clientWidth || 1, hpx = el.clientHeight || this.container.clientHeight || 1;
+    const d6EdgeUnits = (2 * 1.25) / Math.sqrt(3);
+    const frac = Math.hypot(wpx, hpx) / 13 / hpx; // d6 edge as a fraction of screen height
+    let visH = d6EdgeUnits / frac; // visible height in units at the table
+    const needH = rows * gap + 1, needW = cols * gap + 1;
+    visH = Math.max(visH, needH, needW / this.camera.aspect);
+    const tan = Math.tan((this.camera.fov * Math.PI) / 360);
+    const height = ((visH / 2) / tan) * S;
+    this.camera.position.set(0, height, 0);
+    this.camera.near = height / 50;
+    this.camera.far = height * 3;
+    this.camera.updateProjectionMatrix();
+    this.controls.target.set(0, 0, 0);
+    this.controls.minDistance = height * 0.3;
+    this.controls.maxDistance = height * 1.5;
     this.controls.update();
   }
 
@@ -529,15 +575,81 @@ export class DiceScene {
   _ensureEnvironment() {
     if (this._envQueued) return;
     this._envQueued = true;
+    // Dice So Nice lights dice with an HDR environment (Poly Haven, CC0); built after the first frame
     const build = () => {
-      const pmrem = new THREE.PMREMGenerator(this.renderer);
-      // small cubemap: the studio is soft gradients + softboxes, so 64px is plenty
-      this.scene.environment = pmrem.fromScene(studioEnvironment(), 0, 0.1, 100, { size: 64 }).texture;
-      pmrem.dispose();
-      this.dirty = true;
+      new HDRLoader().load(new URL('../env/shanghai_bund_1k.hdr', import.meta.url).href, (tex) => {
+        tex.mapping = THREE.EquirectangularReflectionMapping;
+        const pmrem = new THREE.PMREMGenerator(this.renderer);
+        this.scene.environment = pmrem.fromEquirectangular(tex).texture;
+        tex.dispose();
+        pmrem.dispose();
+        this.dirty = true;
+      }, undefined, () => {
+        const pmrem = new THREE.PMREMGenerator(this.renderer); // offline fallback
+        this.scene.environment = pmrem.fromScene(studioEnvironment(), 0, 0.1, 100, { size: 64 }).texture;
+        pmrem.dispose();
+        this.dirty = true;
+      });
     };
-    // after the first frame with dice has been presented
     requestAnimationFrame(() => setTimeout(build, 30));
+  }
+
+  /**
+   * Dice So Nice's glow: when any die has emissive parts, it renders a bloom pass (UnrealBloom, strength 1.1,
+   * radius 0.2, threshold 0) in which meshes outside layer 1 are black, then adds it over the normal render.
+   */
+  _setupBloom() {
+    const r = this.renderer;
+    const size = r.getDrawingBufferSize(new THREE.Vector2());
+    const target = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: 4 });
+    const pass = new RenderPass(this.scene, this.camera);
+    this.bloomPass = new UnrealBloomPass(size, 1.1, 0.2, 0);
+    const bloom = (this.bloomComposer = new EffectComposer(r, target.clone()));
+    bloom.renderToScreen = false;
+    bloom.addPass(pass);
+    bloom.addPass(this.bloomPass);
+    const blend = new ShaderPass(new THREE.ShaderMaterial({
+      uniforms: { baseTexture: { value: null }, bloomTexture: { value: bloom.renderTarget2.texture } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+      fragmentShader: `uniform sampler2D baseTexture; uniform sampler2D bloomTexture; varying vec2 vUv;
+        void main(){ vec4 b = texture2D(baseTexture, vUv); vec4 g = texture2D(bloomTexture, vUv);
+          float lum = 0.21 * g.r + 0.71 * g.g + 0.07 * g.b; gl_FragColor = vec4(b.rgb + g.rgb, max(b.a, lum)); }`,
+    }), 'baseTexture');
+    blend.needsSwap = true;
+    const gamma = new ShaderPass(new THREE.ShaderMaterial({
+      uniforms: { tDiffuse: { value: null } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+      fragmentShader: `uniform sampler2D tDiffuse; varying vec2 vUv;
+        void main(){ vec4 t = texture2D(tDiffuse, vUv); gl_FragColor = sRGBTransferOETF(t);
+          gl_FragColor.a = max(gl_FragColor.a, max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b))); }`,
+    }));
+    const fin = (this.finalComposer = new EffectComposer(r, target));
+    fin.addPass(pass);
+    fin.addPass(blend);
+    fin.addPass(gamma);
+    this._bloomLayer = new THREE.Layers();
+    this._bloomLayer.set(1);
+    this._dark = new THREE.MeshBasicMaterial({ color: 'black' });
+    this._saved = new Map();
+  }
+
+  _render() {
+    const hasEmissive = this.theme.emissive && this.dice.length;
+    if (!hasEmissive) { this.renderer.render(this.scene, this.camera); return; }
+    if (!this.finalComposer) this._setupBloom();
+    const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+    if (this._bloomSize !== size.x + 'x' + size.y) {
+      this._bloomSize = size.x + 'x' + size.y;
+      this.bloomComposer.setSize(size.x, size.y);
+      this.finalComposer.setSize(size.x, size.y);
+    }
+    this.globalBloom.value = 1;
+    this.scene.traverseVisible((o) => { if (o.isMesh && !this._bloomLayer.test(o.layers)) { this._saved.set(o, o.material); o.material = this._dark; } });
+    this.bloomComposer.render();
+    for (const [o, m] of this._saved) o.material = m;
+    this._saved.clear();
+    this.globalBloom.value = 0;
+    this.finalComposer.render();
   }
 
   // ---------- particle effects (theme.effects) ----------
@@ -566,7 +678,7 @@ export class DiceScene {
     const ours = layers.filter((l) => l.preset !== 'dsn-sfx');
     // same runner as the exported Foundry module, so the preview matches what players see
     if (ours.length && die) {
-      this._dsnBox ||= { scene: this.scene, camera: this.camera, renderer: this.renderer, dicefactory: { baseScale: Math.hypot(innerWidth, innerHeight) / 13 }, volume: 0.5, muteSoundSecretRolls: false };
+      this._dsnBox ||= { scene: this.scene, camera: this.camera, renderer: this.renderer, dicefactory: { baseScale: Math.hypot(innerWidth, innerHeight) / 13 }, volume: 0.5, muteSoundSecretRolls: false, globalBloom: this.globalBloom };
       (this.stages ||= []).push(new ForgeStage(this._dsnBox, die.mesh, ours.length === 1 ? ours[0] : ours, kind));
     }
     this.dirty = true;
@@ -629,7 +741,7 @@ export class DiceScene {
     // screen shake: nudge the camera only for this frame's render
     const shake = this.fx.shakeOffset().clone().multiplyScalar(S);
     this.camera.position.add(shake);
-    this.renderer.render(this.scene, this.camera);
+    this._render();
     this.camera.position.sub(shake);
   }
 
@@ -679,7 +791,7 @@ export class DiceScene {
 
   /** Render a still image of the current view (data URL). */
   snapshot() {
-    this.renderer.render(this.scene, this.camera);
+    this._render();
     return this.renderer.domElement.toDataURL('image/png');
   }
 }
