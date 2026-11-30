@@ -160,6 +160,7 @@ async function selectTheme(id) {
 async function useTheme(theme, baseUrl) {
   state.theme = normalizeTheme(theme);
   state.themeBase = baseUrl;
+  window.__themeBase = baseUrl; // for automation (tools/publish-modules.mjs)
   await scene.setTheme(state.theme, baseUrl);
   if (theme.stageBackground) scene.setBackground(theme.stageBackground);
   else scene.setBackground('#1d1a24');

@@ -1,0 +1,29 @@
+{
+  "id": "obsidian-gold-dice",
+  "title": "Obsidian & Gold (Dice So Nice!)",
+  "description": "Glossy black stone with gilded numerals.",
+  "version": "2026.11.30.2124",
+  "authors": [
+    {
+      "name": "Dice Forge"
+    }
+  ],
+  "compatibility": {
+    "minimum": "12",
+    "verified": "14"
+  },
+  "esmodules": [
+    "scripts/dice.js"
+  ],
+  "relationships": {
+    "requires": [
+      {
+        "id": "dice-so-nice",
+        "type": "module"
+      }
+    ]
+  },
+  "url": "https://hugodelahousse.github.io/dice/foundry/",
+  "manifest": "https://hugodelahousse.github.io/dice/foundry/obsidian-gold-dice/module.json",
+  "download": "https://hugodelahousse.github.io/dice/foundry/obsidian-gold-dice/obsidian-gold-dice.zip"
+}

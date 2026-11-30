@@ -1,0 +1,29 @@
+{
+  "id": "sea-glass-dice",
+  "title": "Sea Glass (Dice So Nice!)",
+  "description": "Translucent teal glass with white numbers.",
+  "version": "2026.11.30.2124",
+  "authors": [
+    {
+      "name": "Dice Forge"
+    }
+  ],
+  "compatibility": {
+    "minimum": "12",
+    "verified": "14"
+  },
+  "esmodules": [
+    "scripts/dice.js"
+  ],
+  "relationships": {
+    "requires": [
+      {
+        "id": "dice-so-nice",
+        "type": "module"
+      }
+    ]
+  },
+  "url": "https://hugodelahousse.github.io/dice/foundry/",
+  "manifest": "https://hugodelahousse.github.io/dice/foundry/sea-glass-dice/module.json",
+  "download": "https://hugodelahousse.github.io/dice/foundry/sea-glass-dice/sea-glass-dice.zip"
+}

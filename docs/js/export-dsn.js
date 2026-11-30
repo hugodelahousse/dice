@@ -247,6 +247,12 @@ Hooks.once('diceSoNiceReady', async (dice3d) => {
     esmodules: ['scripts/dice.js'],
     relationships: { requires: [{ id: 'dice-so-nice', type: 'module' }] },
   };
+  // hosted modules: Foundry installs/updates from these links
+  if (options.hostBase) {
+    manifest.url = options.hostBase;
+    manifest.manifest = `${options.hostBase}${id}/module.json`;
+    manifest.download = `${options.hostBase}${id}/${id}.zip`;
+  }
   root.file('module.json', JSON.stringify(manifest, null, 2));
   root.file('theme.json', JSON.stringify(theme, null, 2));
   const fxNote = effects.length ? `\n\nSpecial effects: ${effects.map((e) => `**${e.name}**`).join(', ')}. They are set as defaults for a d20 rolling 20 / 1; if you already customised your Dice So Nice special effects, add them in *Dice So Nice! settings → Special Effects*.` : '';

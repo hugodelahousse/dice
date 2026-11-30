@@ -18,3 +18,10 @@ Preview, roll and export custom 3D dice: d4, d6, d8, d10, d12, d20 and percentil
 python3 -m http.server -d docs 8000      # open http://localhost:8000
 node tools/preview.mjs --theme docs/themes/obsidian-gold.json --out shot.png   # needs playwright
 ```
+
+## Installing in Foundry from a link
+
+`node tools/publish-modules.mjs` builds every theme's module into `docs/foundry/` with a manifest URL
+(`https://hugodelahousse.github.io/dice/foundry/<module-id>/module.json`) and an install page at
+`https://hugodelahousse.github.io/dice/foundry/`. In Foundry: Setup → Add-on Modules → Install Module → paste
+the manifest URL. Re-run the script and push to publish updates (versions are date-based).
