@@ -91,7 +91,7 @@ export async function loadThemeAssets(theme, baseUrl) {
   for (const [type, map] of Object.entries(theme.labels || {})) {
     assets.labels[type] = {};
     for (const [val, spec] of Object.entries(map)) {
-      assets.labels[type][val] = { img: await loadImage(spec, baseUrl), scale: spec.scale || 1 };
+      assets.labels[type][val] = { img: await loadImage(spec, baseUrl), scale: spec.scale || 1, behind: !!spec.behindNumeral };
     }
   }
   if (theme.font?.url && typeof document !== 'undefined') {
@@ -141,7 +141,11 @@ function drawLabel(ctx, theme, assets, type, value, x, y, rot, px, mode, imagePx
   ctx.translate(x, y);
   ctx.rotate(rot);
   const img = labelImageFor(assets, type, value);
-  if (img && img.img) {
+  if (img && img.img && img.behind && mode !== 'mask') {
+    // ornament drawn behind the numeral (e.g. a starburst behind the 20); the numeral is drawn below
+    const s = imagePx * img.scale;
+    ctx.drawImage(img.img, -s / 2, -s / 2, s, s);
+  } else if (img && img.img && !img.behind) {
     const s = imagePx * img.scale;
     if (mode === 'mask') {
       // silhouette of the image
