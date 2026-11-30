@@ -68,13 +68,11 @@ docs/themes/<character>/assets/*.svg
   otherwise the reversed far-side numbers compete with the front ones.
 - Leave `edge` as `"none"` (a thin rounded edge in the body colour) unless the design really wants a contrasting
   bevel, for example a gold bezel on a metal die. Most dice shouldn't have edge bands.
-- Give each theme `effects` that match the character (see `SCHEMA.md`). Fireworks suit an evocation mage, a
-  `ripple` crit suits time magic, and `motes` suit holy or fey characters. Keep trails subtle (rate 30–70, size 0.12–0.2).
-  The fumble should be funny or sad, never more impressive than the crit.
-- **Crits must feel like an event**, clearly bigger than the trail. Prefer a set piece (`hammer`, `aura`, `flurry`,
-  `eclipse`, `coins`) that matches the character's fighting style or magic, and set `"title"` to their in-world title
-  (look it up in the campaign, for example with Daria's `get_campaign` / `search_canon`) so it appears as a banner.
-  Check the sequence with `--effect crit --frames 250,500,900,1500` before showing the user.
+- Give each theme `crit` and `fumble` effects that match the character (see `SCHEMA.md`). There are no trails or impacts,
+  because Dice So Nice only triggers effects on results and everything must stay exportable to Foundry.
+- **Crits must feel like an event**, clearly bigger than anything else on the table. Prefer a set piece (`hammer`, `aura`, `flurry`,
+  `eclipse`, `coins`) that matches the character's fighting style or magic. Use the character's in-world title in the theme name (look it up in the campaign, for example with Daria's
+  `get_campaign` / `search_canon`). Check the sequence with `--effect crit --frames 250,500,900,1500` before showing the user.
 
 ## 3. Register and preview
 
@@ -86,10 +84,8 @@ docs/themes/<character>/assets/*.svg
    node tools/preview.mjs --theme docs/themes/<c>/<v>.json --out <scratch>/<v>-set.png --scale 2
    # close-up of the nat 20 (and --show 1 for the nat 1)
    node tools/preview.mjs --theme docs/themes/<c>/<v>.json --dice d20 --width 700 --height 600 --closeup 0.75 --out <scratch>/<v>-d20.png --scale 2
-   # effects: --effect crit|fumble|impact|trail, captured --effectWait ms later
+   # effects: --effect crit|fumble, captured --effectWait ms later
    node tools/preview.mjs --theme docs/themes/<c>/<v>.json --effect crit --effectWait 1100 --wait 0 --out <scratch>/<v>-crit.png
-   # mid-roll capture (trails + impacts)
-   node tools/preview.mjs --theme docs/themes/<c>/<v>.json --mode roll --midroll 500 --wait 0 --out <scratch>/<v>-midroll.png
    # a physics roll (prints results)
    node tools/preview.mjs --theme docs/themes/<c>/<v>.json --mode roll --dice d20,d20,d8,d6 --out <scratch>/<v>-roll.png
    ```

@@ -34,16 +34,6 @@
   },
   "stageBackground": "#1d1a24",
   "effects": {
-    "impact": {
-      "preset": "ripple",
-      "colors": [
-        "#f3d98f",
-        "#ffffff"
-      ],
-      "count": 40,
-      "threshold": 9,
-      "life": 0.5
-    },
     "crit": {
       "preset": "ripple",
       "dice": [
@@ -71,6 +61,5 @@
         "#f3d98f"
       ]
     }
-  },
-  "title": "The Kindler"
+  }
 }

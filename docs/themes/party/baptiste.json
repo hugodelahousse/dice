@@ -21,15 +21,6 @@
     "depth": 2.5
   },
   "effects": {
-    "impact": {
-      "preset": "burst",
-      "colors": [
-        "#ffe39a",
-        "#fff6d6"
-      ],
-      "count": 8,
-      "threshold": 8
-    },
     "crit": {
       "preset": "coins",
       "coinColor": "#f3c95a"

@@ -48,13 +48,10 @@ Dice So Nice! colorset + dice presets when exported.
   "emissive": { "color": "#ffd27a", "intensity": 0.6 }, // optional: numerals/images glow
 
   "effects": {                           // optional particle effects (see below)
-    "trail":  { "preset": "sparks", "colors": ["#ffcf5c", "#ff8fb8"], "rate": 70, "size": 0.2 },
-    "impact": { "preset": "burst", "colors": ["#ffcf5c"], "count": 12, "threshold": 7 },
     "crit":   { "preset": "firework", "dice": ["d20"], "value": "max", "colors": ["#ffcf5c", "#cdb8ff"] },
     "fumble": { "preset": "fizzle", "dice": ["d20"], "value": "min", "colors": ["#b3abc9", "#857c9e"] }
   },
 
-  "title": "Vengeance of the Weak",       // optional: shown as a glowing banner when the crit plays
   "stageBackground": "#1d1a24"           // optional: preview backdrop only (not exported)
 }
 ```
@@ -72,8 +69,6 @@ Dice So Nice! colorset + dice presets when exported.
 
 | Slot | When it plays | Default preset |
 | --- | --- | --- |
-| `trail` | every frame while a die tumbles faster than `minSpeed` (default 4) | `sparks` |
-| `impact` | when a die hits the floor, a wall or another die harder than `threshold` (default 6) | `burst` |
 | `crit` | when a die in `dice` (default `["d20"]`) lands on `value` (`"max"`, `"min"` or a list) | `firework` |
 | `fumble` | the same, default value `"min"` | `fizzle` |
 
@@ -85,7 +80,8 @@ dims, a crescent moon rises, stars fall; `moonColor`, `glowColor`), `coins` (a f
 Particle presets: `sparks`, `burst`, `firework` (rockets + shells; `shells`, `height`), `fizzle` (smoke puff + dying sparks;
 `sparkColors`), `ripple` (expanding ring on the floor), `motes` (slowly rising glitter).
 Shared knobs: `colors`, `size` (world units, a die is ~2.4 across), `life` (s), `speed`, `count`, `rate`, `gravity`.
-Any slot can use any preset. For example, a `ripple` crit suits a time mage, and `motes` suit a cleric.
+Only `crit` and `fumble` exist: Dice So Nice can only trigger effects on a die's final result, so there are no
+mid-roll trails or impacts (everything here must be exportable to Foundry). Any slot can use any preset. For example, a `ripple` crit suits a time mage, and `motes` suit a cleric.
 
 Opacity is exported as the closest Dice So Nice look: the body colour plus its own glass/frosted/resin materials.
 Effects are preview-only for now. The Dice So Nice export doesn't include them yet.

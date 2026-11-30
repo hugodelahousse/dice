@@ -6,7 +6,7 @@
 //   --themeId <id>   use a theme registered in docs/themes/index.json instead of --theme
 //   --show <n>       face value turned toward the camera in preview mode (default: highest)
 //   --closeup <k>    multiply camera distance by k (<1 = closer)
-//   --effect <kind>  play a theme effect (crit|fumble|impact|trail), screenshot after --effectWait ms
+//   --effect <kind>  play a theme effect (crit|fumble), screenshot after --effectWait ms
 //   --frames a,b,c   with --effect: one screenshot per time (ms) → <out>-<ms>.png (filmstrip)
 import http from 'node:http';
 import fs from 'node:fs';
@@ -85,7 +85,7 @@ if (args.effect && args.frames) {
   process.exit(0);
 }
 if (args.effect) {
-  // --effect crit|fumble|impact|trail  [--effectWait ms]
+  // --effect crit|fumble  [--effectWait ms]
   await page.evaluate((k) => window.diceScene.previewEffect(k), args.effect);
   await page.waitForTimeout(+(args.effectWait || 900));
 }

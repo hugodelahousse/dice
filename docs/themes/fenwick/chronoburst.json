@@ -34,15 +34,6 @@
   },
   "stageBackground": "#1f1a2b",
   "effects": {
-    "trail": {
-      "preset": "sparks",
-      "colors": [
-        "#ffffff",
-        "#ffcf5c"
-      ],
-      "rate": 25,
-      "size": 0.12
-    },
     "crit": {
       "preset": "firework",
       "dice": [
@@ -65,6 +56,5 @@
         "#8d84a3"
       ]
     }
-  },
-  "title": "The Kindler"
+  }
 }

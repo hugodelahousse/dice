@@ -49,8 +49,7 @@ function studioEnvironment() {
 }
 
 export class DiceScene {
-  constructor(container, { onResults, onCrit } = {}) {
-    this.onCrit = onCrit || (() => {});
+  constructor(container, { onResults } = {}) {
     this.container = container;
     this.onResults = onResults || (() => {});
     this.dice = [];
@@ -246,7 +245,6 @@ export class DiceScene {
     body.linearDamping = 0.12;
     body.angularDamping = 0.12;
     const die = { type, shape, geo, mesh, body, value: null, group };
-    body.addEventListener('collide', (e) => this._onCollide(die, e));
     mesh.userData.die = die;
     this._applyLook(die);
     this.dice.push(die);
@@ -492,30 +490,6 @@ export class DiceScene {
     return fx && fx[kind] ? fx[kind] : null;
   }
 
-  _emitTrails(dt) {
-    const cfg = this._fx('trail');
-    if (!cfg) return;
-    for (const d of this.dice) {
-      const b = d.body;
-      if (!b.world || b.sleepState === 2) continue;
-      const speed = b.velocity.length() + b.angularVelocity.length() * d.geo.radius * 0.3;
-      if (speed < (cfg.minSpeed ?? 4)) continue;
-      this.particles.play(cfg.preset || 'sparks', b.position, cfg, { dt, speed, radius: d.geo.radius });
-    }
-  }
-
-  _onCollide(die, e) {
-    const cfg = this._fx('impact');
-    if (!cfg || this.mode !== 'roll') return;
-    const v = Math.abs(e.contact.getImpactVelocityAlongNormal());
-    if (v < (cfg.threshold ?? 6)) return;
-    const now = performance.now();
-    if (die.lastImpact && now - die.lastImpact < 120) return;
-    die.lastImpact = now;
-    const p = die.body.position;
-    this.particles.play(cfg.preset || 'burst', { x: p.x, y: Math.max(0.1, p.y - die.geo.radius * 0.6), z: p.z }, cfg, { strength: v / 12 });
-  }
-
   /** Does this die's result trigger the effect? cfg.dice (default d20), cfg.value: 'max' | 'min' | [numbers]. */
   _matches(cfg, d, fallback) {
     const dice = cfg.dice || ['d20'];
@@ -529,12 +503,11 @@ export class DiceScene {
 
   /** Play one effect slot (a config or a list of layered configs) — set pieces or particle presets. */
   _playEffect(kind, cfg, pos, extra = {}) {
-    const defaults = { crit: 'firework', fumble: 'fizzle', impact: 'burst', trail: 'sparks' };
+    const defaults = { crit: 'firework', fumble: 'fizzle' };
     for (const layer of Array.isArray(cfg) ? cfg : [cfg]) {
       const preset = layer.preset || defaults[kind];
       if (!this.fx.play(preset, pos, layer)) this.particles.play(preset, pos, layer, extra);
     }
-    if (kind === 'crit') this.onCrit(this.theme);
     this.dirty = true;
   }
 
@@ -547,7 +520,7 @@ export class DiceScene {
     }
   }
 
-  /** Play a theme effect on the first matching (or first) die — for previews. kind: crit|fumble|impact */
+  /** Play a theme effect on the first matching (or first) die — for previews. kind: crit|fumble */
   previewEffect(kind) {
     const cfg = this._fx(kind);
     if (!cfg) return false;
@@ -555,12 +528,7 @@ export class DiceScene {
     const d = this.dice.find((x) => want.includes(x.type)) || this.dice[0];
     if (!d) return false;
     const p = d.mesh.position;
-    if (kind === 'trail') {
-      for (let i = 0; i < 40; i++) this.particles.play(cfg.preset || 'sparks', p, cfg, { dt: 1 / 30, speed: 20, radius: d.geo.radius });
-      this.dirty = true;
-    } else {
-      this._playEffect(kind, cfg, kind === 'impact' ? { x: p.x, y: 0.1, z: p.z } : p, { strength: 1.2 });
-    }
+    this._playEffect(kind, cfg, p, { strength: 1.2 });
     return true;
   }
 
@@ -582,7 +550,7 @@ export class DiceScene {
         d.mesh.position.copy(d.body.position);
         d.mesh.quaternion.copy(d.body.quaternion);
       }
-      if (this.rolling) { this._emitTrails(dt); this._checkSettled(dt); }
+      if (this.rolling) this._checkSettled(dt);
     } else if (this.spin) {
       const now = performance.now();
       for (const d of this.dice) {

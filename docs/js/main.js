@@ -21,7 +21,7 @@ const state = {
   themes: [],
 };
 
-const scene = new DiceScene($('#canvas-host'), { onResults: showResults, onCrit: showTitleBanner });
+const scene = new DiceScene($('#canvas-host'), { onResults: showResults });
 window.diceScene = scene; // for automation / screenshots
 
 // ---------- dice pool ----------
@@ -70,19 +70,6 @@ function renderPool() {
     b.appendChild(minus);
     host.appendChild(b);
   }
-}
-
-// ---------- crit title banner ----------
-function showTitleBanner(theme) {
-  if (!theme.title) return;
-  const host = $('#crit-banner');
-  host.textContent = theme.title;
-  host.style.fontFamily = `"${theme.font.family}", Georgia, serif`;
-  const glow = theme.titleGlow || (Array.isArray(theme.effects?.crit) ? theme.effects.crit[0] : theme.effects?.crit)?.colors?.[0] || '#ffd98a';
-  host.style.setProperty('--glow', glow);
-  host.classList.remove('show');
-  void host.offsetWidth; // restart the animation
-  host.classList.add('show');
 }
 
 // ---------- results ----------
@@ -174,7 +161,7 @@ async function useTheme(theme, baseUrl) {
 }
 
 // ---------- effects ----------
-const FX_LABELS = { crit: 'Crit', fumble: 'Fumble', impact: 'Impact', trail: 'Trail' };
+const FX_LABELS = { crit: 'Crit', fumble: 'Fumble' };
 function renderFxButtons() {
   const fx = state.theme.effects || {};
   const kinds = Object.keys(FX_LABELS).filter((k) => fx[k]);

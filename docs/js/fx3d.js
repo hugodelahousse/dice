@@ -274,7 +274,7 @@ export class SetPieces {
     this.task(0, dur, (p) => {
       const s = from + (to - from) * ease.out(p);
       ring.scale.set(s, s, s);
-      ring.material.opacity = 1 - p;
+      ring.material.opacity = 0.8 * (1 - p);
     }, () => this.remove(ring));
   }
 
@@ -354,8 +354,8 @@ export class SetPieces {
     this.at(impact, () => {
       this.shake(0.6, 0.5);
       this.flash(pos, glow, 140, 0.6);
-      this.shockwave(pos, glow, { to: 8.5, dur: 0.7 });
-      this.shockwave(pos, color, { to: 4.5, dur: 0.45, width: 0.3 });
+      this.shockwave(pos, color, { to: 8.5, dur: 0.7, width: 0.05 });
+      this.shockwave(pos, color, { to: 4.5, dur: 0.45, width: 0.09 });
       this.particles.play('smite', pos, { colors: c.colors || ['#fff1c1', '#ffd36b', '#ffffff'], count: 170, speed: 11 });
       this.particles.play('burst', { x: pos.x, y: 0.2, z: pos.z }, { colors: [glow, '#ffffff'], count: 40, speed: 9, life: 0.6 }, { strength: 1.6 });
       this.particles.play('dust', pos, { colors: ['#9c8f7a', '#6f6555'], count: 14, size: 0.7 }, { strength: 1.5 });
@@ -458,7 +458,7 @@ export class SetPieces {
         this.shake(last ? 0.45 : 0.1, last ? 0.45 : 0.1);
         if (last) {
           this.flash(pos, '#fff3d6', 70, 0.5);
-          this.shockwave(pos, '#eadfc4', { to: 7, dur: 0.6 });
+          this.shockwave(pos, '#eadfc4', { to: 7, dur: 0.6, width: 0.06 });
           this.particles.play('swirl', pos, { colors: c.colors || ['#d9822b', '#b5541c', '#e8c070', '#eadfc4'], count: 160 });
         }
         this.task(0, last ? 0.35 : 0.15, (p) => {

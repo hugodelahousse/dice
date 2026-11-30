@@ -22,16 +22,6 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 #results .total { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
 #results .crit { box-shadow: 0 0 0 2px #ffd36b inset; }
 
-#crit-banner { position: absolute; left: 0; right: 0; top: 18%; text-align: center; pointer-events: none; padding: 0 16px;
-  font-size: clamp(26px, 6vw, 64px); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #fff8e6;
-  text-shadow: 0 0 18px var(--glow, #ffd98a), 0 0 42px var(--glow, #ffd98a), 0 2px 2px rgba(0,0,0,.6); opacity: 0; }
-#crit-banner.show { animation: crit-title 2.6s ease-out forwards; }
-@keyframes crit-title {
-  0% { opacity: 0; transform: scale(1.6); letter-spacing: .35em; filter: blur(6px); }
-  12% { opacity: 1; transform: scale(1); letter-spacing: .08em; filter: blur(0); }
-  75% { opacity: 1; transform: scale(1.03); }
-  100% { opacity: 0; transform: scale(1.06); }
-}
 #hint { position: absolute; bottom: 74px; left: 0; right: 0; text-align: center; color: var(--muted); font-size: 12px; pointer-events: none; padding: 0 16px; }
 .stage-actions { position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; }
 
