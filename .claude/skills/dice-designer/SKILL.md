@@ -56,7 +56,10 @@ docs/themes/<character>/assets/*.svg
 - Hand-write SVG paths. Prefer simple primitives (circle, ellipse, path with a few curves, polygon) over
   complex detail that disappears at dice scale.
 
-### Edges and effects
+### Edges, transparency and effects
+- `opacity` (0.15–1) makes the body see-through while numerals stay solid, and the far-side numerals show
+  through like resin dice. Keep body colours fairly saturated at low opacity (≤0.5), and give numerals an outline,
+  otherwise the reversed far-side numbers compete with the front ones.
 - Leave `edge` as `"none"` (a thin rounded edge in the body colour) unless the design really wants a contrasting
   bevel, for example a gold bezel on a metal die. Most dice shouldn't have edge bands.
 - Give each theme `effects` that match the character (see `SCHEMA.md`). Fireworks suit an evocation mage, a

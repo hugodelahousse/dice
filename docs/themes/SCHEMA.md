@@ -18,6 +18,9 @@ Dice So Nice! colorset + dice presets when exported.
   "edge": "none",                        // "none" (default): thin rounded edge in the body colour.
                                          // a colour: wide bevel band in that colour (e.g. gold bezel)
   "material": "iridescent",              // plastic|metal|glass|wood|chrome|stone|velvet|resin|frosted|pristine|iridescent
+  "opacity": 0.6,                        // optional body opacity 0.15–1 (numerals stay solid; far faces show
+                                         // through). Default 1, or glass 0.55 / frosted 0.8 / resin 0.85.
+                                         // A #rrggbbaa background also works (per-face alpha with arrays).
 
   "font": {
     "family": "Cinzel Decorative",       // any CSS family; Google Fonts need "url"
@@ -74,6 +77,7 @@ Presets: `sparks`, `burst`, `firework` (rockets + shells; `shells`, `height`), `
 Shared knobs: `colors`, `size` (world units, a die is ~2.4 across), `life` (s), `speed`, `count`, `rate`, `gravity`.
 Any slot can use any preset. For example, a `ripple` crit suits a time mage, and `motes` suit a cleric.
 
+Opacity is exported as the closest Dice So Nice look: the body colour plus its own glass/frosted/resin materials.
 Effects are preview-only for now. The Dice So Nice export doesn't include them yet.
 
 ## Dice So Nice! mapping

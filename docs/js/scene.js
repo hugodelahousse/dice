@@ -4,18 +4,18 @@ import { OrbitControls } from '../vendor/OrbitControls.js';
 import * as CANNON from '../vendor/cannon-es.js';
 import { getDieGeometry, getRenderGeometry, readTopValue, quaternionShowing } from './geometry.js';
 import { ParticleSystem } from './particles.js';
-import { renderAtlas, shapeOf, normalizeTheme, loadThemeAssets } from './faces.js';
+import { renderAtlas, bodyOpacity, isTranslucent, shapeOf, normalizeTheme, loadThemeAssets } from './faces.js';
 
 const MATERIAL_PRESETS = {
   plastic: { roughness: 0.5, metalness: 0, clearcoat: 0.15, clearcoatRoughness: 0.4 },
   metal: { roughness: 0.42, metalness: 0.7 },
-  glass: { roughness: 0.04, metalness: 0, clearcoat: 1, transparent: true, opacity: 0.78, transmission: 0 },
+  glass: { roughness: 0.04, metalness: 0, clearcoat: 1 },
   wood: { roughness: 0.85, metalness: 0 },
   chrome: { roughness: 0.06, metalness: 1 },
   stone: { roughness: 0.95, metalness: 0 },
   velvet: { roughness: 1, metalness: 0, sheen: 1, sheenRoughness: 0.5 },
   resin: { roughness: 0.12, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.05 },
-  frosted: { roughness: 0.65, metalness: 0, transparent: true, opacity: 0.88 },
+  frosted: { roughness: 0.65, metalness: 0 },
   pristine: { roughness: 0.14, metalness: 0, clearcoat: 0.8, clearcoatRoughness: 0.08 },
   iridescent: { roughness: 0.22, metalness: 0.15, iridescence: 1, iridescenceIOR: 1.6, iridescenceThicknessRange: [200, 800], clearcoat: 0.6 },
 };
@@ -141,14 +141,28 @@ export class DiceScene {
     this.theme = t;
     this.assets = assets;
     for (const m of this.matCache.values()) {
-      (Array.isArray(m) ? m : [m]).forEach((x) => { x.map?.dispose(); x.emissiveMap?.dispose(); x.dispose(); });
+      [...m, ...(m.back || [])].forEach((x) => { x.map?.dispose(); x.emissiveMap?.dispose(); x.dispose(); });
     }
     this.matCache.clear();
-    for (const d of this.dice) {
-      d.mesh.material = this._materialsFor(d.type);
-      d.mesh.geometry = getRenderGeometry(d.shape, this._bevel());
-    }
+    for (const d of this.dice) this._applyLook(d);
     this.dirty = true;
+  }
+
+  /** Geometry + materials for a die; translucent themes get an inner back-face pass. */
+  _applyLook(d) {
+    const mats = this._materialsFor(d.type);
+    const geometry = getRenderGeometry(d.shape, this._bevel());
+    d.mesh.geometry = geometry;
+    d.mesh.material = mats;
+    if (d.back) { d.mesh.remove(d.back); d.back = null; }
+    d.mesh.renderOrder = 0;
+    if (mats.back) {
+      d.back = new THREE.Mesh(geometry, mats.back);
+      d.back.renderOrder = 1;
+      d.back.raycast = () => {};
+      d.mesh.renderOrder = 2;
+      d.mesh.add(d.back);
+    }
   }
 
   /** Edge band only when the theme gives an explicit edge colour. */
@@ -177,7 +191,21 @@ export class DiceScene {
     }
     const mats = [m];
     const edgeColor = this.theme.edge && this.theme.edge !== 'none' ? this.theme.edge : (Array.isArray(this.theme.background) ? this.theme.background[0] : this.theme.background);
-    mats.push(new THREE.MeshPhysicalMaterial({ ...preset, color: new THREE.Color(edgeColor) }));
+    const edge = new THREE.MeshPhysicalMaterial({ ...preset, color: new THREE.Color(String(edgeColor).slice(0, 7)) });
+    mats.push(edge);
+    if (isTranslucent(this.theme)) {
+      // see-through body: alpha comes from the atlas (numerals stay opaque)
+      m.transparent = true;
+      edge.transparent = true;
+      edge.opacity = this.theme.edge && this.theme.edge !== 'none' ? 1 : bodyOpacity(this.theme);
+      // inside faces, drawn first, so the far-side numerals show through like real resin dice
+      mats.back = mats.map((x) => {
+        const b = x.clone();
+        b.side = THREE.BackSide;
+        b.depthWrite = false;
+        return b;
+      });
+    }
     this.matCache.set(type, mats);
     return mats;
   }
@@ -195,7 +223,7 @@ export class DiceScene {
   _addDie(type, group) {
     const shape = shapeOf(type);
     const geo = getDieGeometry(shape);
-    const mesh = new THREE.Mesh(getRenderGeometry(shape, this._bevel()), this._materialsFor(type));
+    const mesh = new THREE.Mesh();
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     this.scene.add(mesh);
@@ -209,6 +237,7 @@ export class DiceScene {
     const die = { type, shape, geo, mesh, body, value: null, group };
     body.addEventListener('collide', (e) => this._onCollide(die, e));
     mesh.userData.die = die;
+    this._applyLook(die);
     this.dice.push(die);
     return die;
   }

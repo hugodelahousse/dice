@@ -42,6 +42,21 @@ export function shapeOf(type) {
   return type === 'd100' ? 'd10' : type;
 }
 
+/**
+ * Opacity of the die body (numerals stay solid). theme.opacity wins; otherwise
+ * see-through materials get a sensible default. Alpha in a #rrggbbaa background multiplies on top.
+ */
+export function bodyOpacity(theme) {
+  if (typeof theme.opacity === 'number') return Math.max(0, Math.min(1, theme.opacity));
+  return { glass: 0.55, frosted: 0.8, resin: 0.85 }[theme.material] ?? 1;
+}
+
+/** True when any part of the body is see-through. */
+export function isTranslucent(theme) {
+  const bgs = Array.isArray(theme.background) ? theme.background : [theme.background];
+  return bodyOpacity(theme) < 1 || bgs.some((c) => /^#[0-9a-f]{8}$/i.test(c) && !/ff$/i.test(c));
+}
+
 /** Background colour for a face (arrays cycle per face value). */
 export function faceBackground(theme, value) {
   const bg = theme.background;
@@ -241,6 +256,7 @@ export function renderAtlas(theme, assets, dieGeo, type, cell = 256) {
   }
   const px = fontPx(theme, type, cell);
   const ipx = SHAPES[shapeOf(type)].imageScale * cell;
+  const op = bodyOpacity(theme);
   dieGeo.faces.forEach((f, i) => {
     const x0 = (i % cols) * cell, y0 = Math.floor(i / cols) * cell;
     ctx.save();
@@ -248,11 +264,14 @@ export function renderAtlas(theme, assets, dieGeo, type, cell = 256) {
     ctx.rect(x0, y0, cell, cell);
     ctx.clip();
     ctx.translate(x0, y0);
+    ctx.clearRect(0, 0, cell, cell);
+    ctx.globalAlpha = op;
     ctx.fillStyle = faceBackground(theme, f.value);
     ctx.fillRect(0, 0, cell, cell);
+    ctx.globalAlpha = 1;
     if (assets.texture) {
       ctx.save();
-      ctx.globalAlpha = theme.texture.opacity ?? 1;
+      ctx.globalAlpha = (theme.texture.opacity ?? 1) * op;
       ctx.globalCompositeOperation = theme.texture.composite || 'source-over';
       ctx.drawImage(assets.texture, 0, 0, cell, cell);
       ctx.restore();

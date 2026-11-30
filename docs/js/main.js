@@ -1,5 +1,5 @@
 import { DiceScene } from './scene.js';
-import { MATERIALS, normalizeTheme, loadThemeAssets } from './faces.js';
+import { MATERIALS, normalizeTheme, loadThemeAssets, bodyOpacity } from './faces.js';
 import { buildDsnModule } from './export-dsn.js';
 
 const $ = (s) => document.querySelector(s);
@@ -189,6 +189,8 @@ function syncCustomize() {
   $('#c-mat').value = t.material;
   $('#c-noout').checked = !t.outline || t.outline === 'none';
   $('#c-noedge').checked = !t.edge || t.edge === 'none';
+  $('#c-op').value = bodyOpacity(t);
+  $('#c-op-val').textContent = Math.round(bodyOpacity(t) * 100) + '%';
 }
 let customizeTimer;
 function onCustomize() {
@@ -200,6 +202,8 @@ function onCustomize() {
     t.outline = $('#c-noout').checked ? 'none' : $('#c-ol').value;
     t.edge = $('#c-noedge').checked ? 'none' : $('#c-edge').value;
     t.material = $('#c-mat').value;
+    t.opacity = +$('#c-op').value;
+    $('#c-op-val').textContent = Math.round(t.opacity * 100) + '%';
     t.id = (state.theme.id || 'custom').replace(/-custom$/, '') + '-custom';
     t.name = (state.theme.name || 'Custom').replace(/ \(custom\)$/, '') + ' (custom)';
     state.theme = normalizeTheme(t);
@@ -230,7 +234,7 @@ async function exportModule() {
 function init() {
   const mat = $('#c-mat');
   for (const m of MATERIALS) mat.add(new Option(m, m));
-  ['#c-fg', '#c-bg', '#c-ol', '#c-edge', '#c-mat', '#c-noout', '#c-noedge'].forEach((s) => $(s).addEventListener('input', onCustomize));
+  ['#c-fg', '#c-bg', '#c-ol', '#c-edge', '#c-mat', '#c-noout', '#c-noedge', '#c-op'].forEach((s) => $(s).addEventListener('input', onCustomize));
   $('#theme-select').onchange = (e) => selectTheme(e.target.value);
   $('#btn-roll').onclick = () => { $('#results').innerHTML = ''; scene.roll(); };
   $('#btn-preview').onclick = () => { scene.layoutPreview(); $('#results').innerHTML = ''; };
