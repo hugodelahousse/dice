@@ -37,7 +37,7 @@ THEMES = [
          foreground='#eadfc4', background='#3e4630', outline='#1b2014', outlineWidth=0.05, material='stone',
          font=font('Marcellus', 400), texture={'src': 'assets/tex-leaves.svg', 'opacity': 0.18},
          effects={
-                  'crit': {'preset': 'flurry', 'fistColor': '#eadfc4', 'colors': ['#d9822b', '#b5541c', '#e8c070', '#eadfc4']},
+                  'crit': {'preset': 'flurry', 'fistColor': '#f1e6cc', 'colors': ['#d9822b', '#b5541c', '#e8c070', '#eadfc4']},
                   'fumble': {'preset': 'dust', 'colors': ['#8a7a5c', '#6b5e47'], 'count': 16}},
          stage='#1a1c16'),
     dict(id='baptiste-gryphons-gold', char='baptiste', name="DM — Gryphon's Gold",
