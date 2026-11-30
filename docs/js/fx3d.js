@@ -2,6 +2,7 @@
 // Each one is chosen per theme in effects.crit with { "preset": "hammer" | "aura" | "flurry" | "eclipse" | "coins" }.
 import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
+import { lightBlend } from './particles.js';
 
 // ---------- emblem-style art (single colour, recoloured per theme) ----------
 const ART = {
@@ -110,11 +111,11 @@ const GHOST_FRAG = `uniform vec3 uColor; uniform float uOpacity;
     gl_FragColor = vec4(uColor * (1.25 + 1.8 * rim) * a, a);
   }`;
 function ghostMaterial(color) {
-  return new THREE.ShaderMaterial({
+  return lightBlend(new THREE.ShaderMaterial({
     uniforms: { uColor: { value: new THREE.Color(color) }, uOpacity: { value: 1 } },
     vertexShader: GHOST_VERT, fragmentShader: GHOST_FRAG,
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-  });
+    transparent: true, depthWrite: false, blending: THREE.NormalBlending, side: THREE.DoubleSide,
+  }));
 }
 function setGroupOpacity(group, v) {
   group.traverse((o) => {
@@ -135,15 +136,15 @@ function setGroupOpacity(group, v) {
 const PREPASS = new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 });
 PREPASS.userData.prepass = true;
 function addDepthPrepass(group) {
-  const meshes = [];
-  group.traverse((o) => { if (o.isMesh && o.material?.uniforms?.uOpacity) meshes.push(o); });
-  for (const m of meshes) {
-    const d = new THREE.Mesh(m.geometry, PREPASS);
-    d.position.copy(m.position); d.quaternion.copy(m.quaternion); d.scale.copy(m.scale);
-    d.renderOrder = 6;
-    m.renderOrder = 7;
-    m.parent.add(d);
-  }
+  // Only the outer skin should glow. Rather than a depth-only pre-pass (which Dice So Nice's pipeline turned into a
+  // black cut-out), ghosts draw front faces only and write depth, so hidden inner parts mostly fail the depth test.
+  group.traverse((o) => {
+    if (o.isMesh && o.material?.uniforms?.uOpacity) {
+      o.material.side = THREE.FrontSide;
+      o.material.depthWrite = true;
+      o.renderOrder = 7;
+    }
+  });
   return group;
 }
 
@@ -188,7 +189,7 @@ function buildWarhammer({ gold = '#d9a942', leather = '#7a1616', spectral = fals
   const sun = sunTexture();
   for (const side of [-1, 1]) {
     const plate = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 1.15), spectral
-      ? new THREE.MeshBasicMaterial({ color: gold, map: sun, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })
+      ? lightBlend(new THREE.MeshBasicMaterial({ color: gold, map: sun, transparent: true, depthWrite: false, blending: THREE.NormalBlending, side: THREE.DoubleSide }))
       : new THREE.MeshPhysicalMaterial({ color: gold, metalness: 1, roughness: 0.22, bumpMap: sun, bumpScale: 3, emissive: new THREE.Color('#5a3a00'), emissiveMap: sun, emissiveIntensity: 0.5 }));
     plate.position.set(side * 0.69, L, 0);
     plate.rotation.y = side * Math.PI / 2;
@@ -336,7 +337,8 @@ export class SetPieces {
 
   sprite(kind, color, { additive = false, size = 2, order = 6, depthTest = true } = {}) {
     const mat = new THREE.SpriteMaterial({ map: artTexture(kind, color), transparent: true, depthWrite: false, depthTest,
-      blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending });
+      blending: THREE.NormalBlending });
+    if (additive) lightBlend(mat);
     const s = new THREE.Sprite(mat);
     s.scale.set(size, size, 1);
     s.renderOrder = order;
@@ -353,7 +355,7 @@ export class SetPieces {
   /** expanding ring on the floor */
   shockwave(pos, color, { from = 0.6, to = 7, dur = 0.6, width = 0.18 } = {}) {
     const ring = new THREE.Mesh(new THREE.RingGeometry(1 - width, 1, 96),
-      new THREE.MeshBasicMaterial({ color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+      lightBlend(new THREE.MeshBasicMaterial({ color, transparent: true, blending: THREE.NormalBlending, depthWrite: false, side: THREE.DoubleSide })));
     ring.rotation.x = -Math.PI / 2;
     ring.position.set(pos.x, 0.06, pos.z);
     ring.renderOrder = 4;
@@ -463,11 +465,11 @@ export class SetPieces {
   _aura(pos, c) {
     const color = new THREE.Color(c.auraColor || '#ffd98a');
     const mk = (geo, streaks) => {
-      const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({
+      const m = new THREE.Mesh(geo, lightBlend(new THREE.ShaderMaterial({
         uniforms: { uColor: { value: color }, uAlpha: { value: 0 }, uTime: { value: 0 }, uStreaks: { value: streaks } },
         vertexShader: BEAM_VERT, fragmentShader: BEAM_FRAG, transparent: true, depthWrite: false,
-        blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-      }));
+        blending: THREE.NormalBlending, side: THREE.DoubleSide,
+      })));
       m.renderOrder = 5;
       this.scene.add(m);
       return m;
@@ -481,8 +483,8 @@ export class SetPieces {
     const dome = mk(new THREE.SphereGeometry(1, 64, 24, 0, Math.PI * 2, 0, Math.PI / 2), 0);
     dome.position.set(pos.x, 0, pos.z);
     // floor sigil
-    const sigilMat = new THREE.MeshBasicMaterial({ map: artTexture('sigil', c.sigilColor || '#ffe7a6'), transparent: true,
-      depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 });
+    const sigilMat = lightBlend(new THREE.MeshBasicMaterial({ map: artTexture('sigil', c.sigilColor || '#ffe7a6'), transparent: true,
+      depthWrite: false, blending: THREE.NormalBlending, opacity: 0 }));
     const sigil = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), sigilMat);
     sigil.rotation.x = -Math.PI / 2;
     sigil.position.set(pos.x, 0.05, pos.z);

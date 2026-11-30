@@ -1,6 +1,22 @@
 // Lightweight GPU-point particle system + effect presets (sparks, bursts, fireworks, smoke…).
 import * as THREE from '../vendor/three.module.js';
 
+/**
+ * "Pure light" blending: adds colour without touching the canvas's alpha. Dice So Nice draws on a transparent
+ * canvas over the Foundry board; plain additive blending also adds alpha there, which shows as dark halos/silhouettes.
+ */
+export function lightBlend(m) {
+  m.blending = THREE.CustomBlending;
+  m.blendEquation = THREE.AddEquation;
+  m.blendSrc = THREE.SrcAlphaFactor;
+  m.blendDst = THREE.OneFactor;
+  m.blendEquationAlpha = THREE.AddEquation;
+  m.blendSrcAlpha = THREE.ZeroFactor;
+  m.blendDstAlpha = THREE.OneFactor;
+  return m;
+}
+
+
 const VERT = /* glsl */ `
   attribute float size;
   attribute float alpha;
@@ -61,8 +77,9 @@ class Pool {
       fragmentShader: additive ? FRAG_GLOW : FRAG_SMOKE,
       transparent: true,
       depthWrite: false,
-      blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+      blending: THREE.NormalBlending,
     });
+    if (additive) lightBlend(this.material);
     this.points = new THREE.Points(g, this.material);
     this.points.frustumCulled = false;
     this.points.renderOrder = additive ? 3 : 2;

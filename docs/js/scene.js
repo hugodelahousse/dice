@@ -59,7 +59,11 @@ export class DiceScene {
     this.dsnSystems = new Map();
     this.sfxQueue = [];
 
-    const renderer = (this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true }));
+    // ?transparent=1 mimics Dice So Nice: a see-through canvas over the Foundry board (for testing effects)
+    const tp = new URLSearchParams(location.search).get('transparent');
+    this.transparent = tp === '1' || tp === '2'; // 2: non-premultiplied canvas alpha
+    const renderer = (this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: this.transparent, premultipliedAlpha: tp !== '2', preserveDrawingBuffer: true }));
+    if (this.transparent) { renderer.setClearColor(0x000000, 0); container.style.background = 'linear-gradient(135deg,#7a2c0e,#e0742a 55%,#3a1a10)'; }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -134,7 +138,7 @@ export class DiceScene {
   }
 
   setBackground(color) {
-    this.scene.background = new THREE.Color(color);
+    this.scene.background = this.transparent ? null : new THREE.Color(color);
     this.dirty = true;
   }
 

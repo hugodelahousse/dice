@@ -48,6 +48,7 @@ if (args.themeId) q.set('theme', args.themeId);
 if (args.pack) q.set('pack', '/@root/' + path.relative(root, path.resolve(args.pack)).split(path.sep).join('/')); // --pack some.zip
 if (args.dice) q.set('dice', args.dice);
 if (args.show) q.set('show', args.show);
+if (args.transparent) q.set('transparent', args.transparent === '2' ? '2' : '1'); // --transparent: Foundry-like see-through canvas
 const width = +(args.width || 1200), height = +(args.height || 800);
 const browser = await playwright.chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: +(args.scale || 1) });
