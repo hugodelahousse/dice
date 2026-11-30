@@ -751,15 +751,15 @@ export class SetPieces {
   _debt(pos, c) {
     const gold = c.color || '#f3c95a';
     const coin = new THREE.Group();
-    const body = this._ghost(new THREE.CylinderGeometry(1.5, 1.5, 0.22, 64), gold);
-    const rim = this._ghost(new THREE.TorusGeometry(1.5, 0.09, 10, 64), gold);
+    const body = this._ghost(new THREE.CylinderGeometry(1.5, 1.5, 0.3, 64), gold);
+    const rim = this._ghost(new THREE.TorusGeometry(1.5, 0.12, 12, 64), '#fff1c1');
     rim.rotation.x = Math.PI / 2;
     coin.add(body, rim);
     if (c.emblem) {
       for (const side of [1, -1]) {
         const face = new THREE.Mesh(new THREE.CircleGeometry(1.25, 48), lightBlend(new THREE.MeshBasicMaterial({ map: tintedTexture(c.emblem, '#fff2c8'), transparent: true, depthWrite: false })));
         face.rotation.x = -side * Math.PI / 2;
-        face.position.y = side * 0.13;
+        face.position.y = side * 0.17;
         coin.add(face);
       }
     }
@@ -786,22 +786,40 @@ export class SetPieces {
       this.shockwave(pos, gold, { to: 8, dur: 0.7, width: 0.05 });
       this.particles.play('burst', { x: pos.x, y: 0.3, z: pos.z }, { colors: [gold, '#fff1c1'], count: 40, speed: 8, life: 0.6 }, { strength: 1.5 });
       this.particles.play('dust', pos, { colors: ['#9c8f7a', '#6f6555'], count: 10 }, { strength: 1.2 });
-      // chains lashing out across the table
+      // chains lash out across the table, link by link, then yank taut
+      const links = [];
+      const linkGeo = new THREE.TorusGeometry(0.34, 0.1, 10, 24);
       for (let k = 0; k < 4; k++) {
-        const ang = (k / 4) * Math.PI * 2 + 0.4;
+        const ang = (k / 4) * Math.PI * 2 + 0.4 + rand(-0.15, 0.15);
         const dir = new THREE.Vector3(Math.cos(ang), 0, Math.sin(ang));
-        for (let i = 0; i < 9; i++) {
-          this.at(0.03 + i * 0.045, () => {
-            const link = this._ghost(new THREE.TorusGeometry(0.32, 0.075, 8, 20), gold);
-            link.scale.set(1, 0.62, 1);
-            link.position.copy(pos).setY(0.25).addScaledVector(dir, 1.8 + i * 0.5);
-            link.lookAt(link.position.clone().add(dir));
-            link.rotateZ(i % 2 ? Math.PI / 2 : 0);
+        const n = 10 + (k % 2) * 2;
+        for (let i = 0; i < n; i++) {
+          this.at(0.02 + i * 0.035, () => {
+            const link = this._ghost(linkGeo, gold);
+            link.scale.set(1, 0.6, 1);
+            const base = new THREE.Vector3().copy(pos).setY(0.28).addScaledVector(dir, 1.75 + i * 0.52);
+            link.position.copy(base);
+            link.lookAt(base.clone().add(dir));
+            if (i % 2) link.rotateZ(Math.PI / 2); // interlocking: every other link turned 90°
+            link.userData = { base, dir, i };
             this.scene.add(link);
-            this.task(0.9 - i * 0.045, 0.5, (p) => (link.material.uniforms.uOpacity.value = 1 - p), () => { this.scene.remove(link); link.geometry.dispose(); link.material.dispose(); });
+            links.push(link);
+            // whip: overshoot outward then settle
+            this.task(0, 0.16, (p) => link.position.copy(base).addScaledVector(dir, 0.35 * Math.sin(p * Math.PI)));
           });
         }
       }
+      // the chains yank taut toward the coin (and rattle) before fading
+      this.at(0.62, () => {
+        this.shake(0.3, 0.3);
+        this.particles.play('burst', { x: pos.x, y: 0.3, z: pos.z }, { colors: [gold], count: 18, speed: 5, life: 0.4 }, { strength: 1 });
+        for (const l of links) {
+          const { base, dir, i } = l.userData;
+          this.task(0, 0.22, (p) => l.position.copy(base).addScaledVector(dir, -0.4 * ease.out(p) + Math.sin(p * Math.PI * 6) * 0.04 * (1 - p)));
+          this.task(0.35 + i * 0.01, 0.45, (p) => (l.material.uniforms.uOpacity.value = 1 - p), () => { this.scene.remove(l); l.material.dispose(); });
+        }
+        this.at(1.0, () => linkGeo.dispose());
+      });
     });
     this.task(impact + 0.9, 0.5, (p) => coin.traverse((o) => { if (o.material?.uniforms) o.material.uniforms.uOpacity.value = 1 - p; else if (o.material) o.material.opacity = 1 - p; }),
       () => this._disposeGroup(coin));

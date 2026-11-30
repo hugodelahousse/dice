@@ -22,8 +22,9 @@
   },
   "effects": {
     "crit": {
-      "preset": "coins",
-      "coinColor": "#f3c95a"
+      "preset": "debt",
+      "color": "#f3c95a",
+      "emblem": "themes/party/logos/baptiste-main.svg"
     },
     "fumble": {
       "preset": "dust",

@@ -138,7 +138,7 @@ function buildSet(root, base, theme, assets, setId, labelMode, folder) {
   const effects = [];
   for (const [kind, fallback] of [['crit', 'max'], ['fumble', 'min']]) {
     const cfg = theme.effects?.[kind];
-    if (cfg) effects.push({ kind, id: `${setId}-${kind}`, name: `${name}: ${kind === 'crit' ? 'critical' : 'fumble'}`, cfg, triggers: triggerResults(cfg, fallback) });
+    if (cfg) effects.push({ kind, id: `${setId}-${kind}`, name: `${name}: ${kind === 'crit' ? 'critical' : 'fumble'}`, cfg: JSON.parse(JSON.stringify(cfg)), triggers: triggerResults(cfg, fallback) });
   }
   const colorset = {
     name: setId,
@@ -269,6 +269,17 @@ export async function buildDsnBundle(sets, options = {}) {
       const res = await fetch(new URL(src, import.meta.url));
       if (!res.ok) throw new Error('Missing runtime file ' + src);
       root.file(dest.replace(/^scripts\//, rtDir + '/'), await res.arrayBuffer());
+    }
+  }
+  // images referenced by effects (e.g. the DM's coin emblem) travel with the module
+  for (const b of built) for (const e of b.effects) {
+    for (const layer of Array.isArray(e.cfg) ? e.cfg : [e.cfg]) {
+      if (!layer.emblem || /^modules\//.test(layer.emblem)) continue;
+      const res = await fetch(new URL(layer.emblem, location.href));
+      if (!res.ok) throw new Error('Missing effect image ' + layer.emblem);
+      const name = layer.emblem.split('/').pop();
+      root.file(`${rtDir}/assets/${name}`, await res.arrayBuffer());
+      layer.emblem = `${base}/${rtDir}/assets/${name}`;
     }
   }
   root.file('scripts/dice.js', diceScript(title, built, { defaults: single, runtime: './' + rtDir.slice('scripts/'.length) + '/js/forge-runtime.js' }));
