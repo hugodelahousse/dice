@@ -2,7 +2,7 @@
   "id": "yashid-illumination-dice",
   "title": "Yashid — Father of Foundlings (Dice So Nice!)",
   "description": "Ivory vellum with fine gold filigree, like his robes and book. Gilded numerals; his emblem on the 20.",
-  "version": "2026.11.30.2238",
+  "version": "2026.11.30.2247",
   "authors": [
     {
       "name": "Dice Forge"
@@ -13,7 +13,7 @@
     "verified": "14"
   },
   "esmodules": [
-    "scripts/dice.js"
+    "scripts/rt-2026-11-30-2247/dice.js"
   ],
   "styles": [
     "styles/fonts.css"
