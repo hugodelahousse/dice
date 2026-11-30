@@ -71,8 +71,7 @@ docs/themes/<character>/assets/*.svg
 - Give each theme `crit` and `fumble` effects that match the character (see `SCHEMA.md`). There are no trails or impacts,
   because Dice So Nice only triggers effects on results and everything must stay exportable to Foundry.
 - **Crits must feel like an event**, clearly bigger than anything else on the table. Prefer a set piece (`hammer`, `aura`, `flurry`,
-  `eclipse`, `coins`) that matches the character's fighting style or magic. Use the character's in-world title in the theme name (look it up in the campaign, for example with Daria's
-  `get_campaign` / `search_canon`). Check the sequence with `--effect crit --frames 250,500,900,1500` before showing the user.
+  `eclipse`, `coins`) that matches the character's fighting style or magic. Check the sequence with `--effect crit --frames 250,500,900,1500` before showing the user.
 
 ## 3. Register and preview
 

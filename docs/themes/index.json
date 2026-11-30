@@ -25,7 +25,7 @@
   },
   {
     "id": "fenwick-midnight-fireworks",
-    "name": "Fenwick — The Kindler",
+    "name": "Fenwick",
     "file": "fenwick/midnight-fireworks.json",
     "group": "Fenwick"
   },
@@ -37,25 +37,25 @@
   },
   {
     "id": "legoless-night-veil",
-    "name": "Legoless — Kindred to the Crown",
+    "name": "Legoless",
     "file": "party/legoless.json",
     "group": "Puck offs"
   },
   {
     "id": "yashid-illumination",
-    "name": "Yashid — Father of Foundlings",
+    "name": "Yashid",
     "file": "party/yashid.json",
     "group": "Puck offs"
   },
   {
     "id": "marxim-oath",
-    "name": "Marxim — Vengeance of the Weak",
+    "name": "Marxim",
     "file": "party/marxim.json",
     "group": "Puck offs"
   },
   {
     "id": "elandar-wind",
-    "name": "Elandar — Wind of Sacador",
+    "name": "Elandar",
     "file": "party/elandar.json",
     "group": "Puck offs"
   },
