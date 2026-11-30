@@ -5,3 +5,4 @@ node_modules/
 # round-trip test output
 tools/test-packs/out/
 !tools/test-packs/dsn-test-pack.zip
+!docs/foundry/*/*.zip
