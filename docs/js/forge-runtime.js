@@ -2,13 +2,38 @@
 // Dice So Nice works in meters; our effects work in "units" (d6 edge 1.443), so they live in a group scaled to meters.
 import * as THREE from '../vendor/three.module.js';
 import { ParticleSystem } from './particles.js';
-import { SetPieces, loadFistGeometry } from './fx3d.js';
+import { SetPieces, loadFistGeometry, warmUpGroup, warmTextures } from './fx3d.js';
 
 export const S = 0.016 / ((2 * 1.25) / Math.sqrt(3)); // meters per unit
 const DEFAULTS = { crit: 'firework', fumble: 'fizzle' };
 
 export async function preload() {
   await loadFistGeometry();
+}
+
+/**
+ * Compile our effect shaders before the first effect plays (non-blocking where the browser supports it), so the
+ * first crit doesn't stall while the GPU compiles. Once per renderer.
+ */
+const warmed = new WeakSet();
+export async function warmUp(box) {
+  const r = box.renderer;
+  if (!r || warmed.has(r) || !box.scene || !box.camera) return;
+  warmed.add(r);
+  const k = box.camera.position.length() * 0.01 || 0.01;
+  const group = warmUpGroup();
+  group.scale.setScalar(k);
+  const ps = new ParticleSystem(group);
+  box.scene.add(group);
+  try {
+    if (r.compileAsync) await r.compileAsync(group, box.camera, box.scene);
+    else r.compile(group, box.camera, box.scene);
+  } catch (e) { /* warming is best effort */ }
+  box.scene.remove(group);
+  void ps;
+  // upload the effect textures now rather than mid-animation
+  await new Promise((r) => setTimeout(r, 50)); // let the SVG art finish decoding
+  for (const t of warmTextures()) { try { r.initTexture(t); } catch (e) { /* best effort */ } }
 }
 
 /**

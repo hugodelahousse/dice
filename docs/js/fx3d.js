@@ -67,7 +67,12 @@ function artTexture(kind, color = '#ffffff') {
 }
 
 // ---------- 3D warhammer (procedural) ----------
+const _texOnce = new Map();
+const once = (key, make) => (_texOnce.has(key) ? _texOnce.get(key) : (_texOnce.set(key, make()), _texOnce.get(key)));
 function stripeTexture(base, band) {
+  return once('stripe' + base + band, () => _stripeTexture(base, band));
+}
+function _stripeTexture(base, band) {
   const c = document.createElement('canvas');
   c.width = c.height = 128;
   const x = c.getContext('2d');
@@ -81,6 +86,9 @@ function stripeTexture(base, band) {
   return t;
 }
 function sunTexture() {
+  return once('sun', _sunTexture);
+}
+function _sunTexture() {
   const c = document.createElement('canvas');
   c.width = c.height = 256;
   const x = c.getContext('2d');
@@ -279,6 +287,30 @@ const BEAM_FRAG = `uniform vec3 uColor; uniform float uAlpha; uniform float uTim
     gl_FragColor = vec4(uColor * a, a);
   }`;
 
+/** Textures our effects use, created up front (so their images are decoded and can be uploaded during warm-up). */
+export function warmTextures() {
+  const list = ['glow', 'sigil', 'crescent', 'coin'].map((k) => artTexture(k, k === 'sigil' ? '#ffe7a6' : '#ffffff'));
+  list.push(sunTexture());
+  return list;
+}
+
+/** A throwaway group holding one object per material type our effects use, for shader pre-compilation. */
+export function warmUpGroup() {
+  const g = new THREE.Group();
+  const geo = new THREE.BoxGeometry(0.01, 0.01, 0.01);
+  g.add(new THREE.Mesh(geo, ghostMaterial('#ffffff')));
+  g.add(new THREE.Mesh(geo, lightBlend(new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, depthWrite: false }))));
+  const beam = new THREE.ShaderMaterial({ uniforms: { uColor: { value: new THREE.Color() }, uAlpha: { value: 0 }, uTime: { value: 0 }, uStreaks: { value: 0 } },
+    vertexShader: BEAM_VERT, fragmentShader: BEAM_FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  g.add(new THREE.Mesh(geo, lightBlend(beam)));
+  const sm = new THREE.SpriteMaterial({ transparent: true, depthWrite: false });
+  g.add(new THREE.Sprite(lightBlend(sm)));
+  g.add(new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false })));
+  g.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ colorWrite: false })));
+  g.traverse((o) => (o.frustumCulled = false));
+  return g;
+}
+
 export class SetPieces {
   constructor(scene, camera, particles, renderer, worldScale = 1) {
     this.worldScale = worldScale; // meters per unit of the group we draw into (lights work in world space)
@@ -324,15 +356,20 @@ export class SetPieces {
   }
 
   /** brief point light that lights up the dice and table */
-  flash(pos, color, intensity = 60, dur = 0.5, distance = 18) {
-    // range and falloff are evaluated in world space: convert from units
-    const k = this.worldScale;
-    intensity *= Math.pow(k, 1.6);
-    const light = new THREE.PointLight(color, 0, distance * k, 1.6);
-    light.position.set(pos.x, pos.y + 2.5, pos.z);
-    this.scene.add(light);
-    this.task(0, dur, (p) => (light.intensity = intensity * (p < 0.12 ? p / 0.12 : Math.pow(1 - (p - 0.12) / 0.88, 2))),
-      () => { this.scene.remove(light); light.dispose(); });
+  /**
+   * Brief burst of light. A glowing sprite rather than a real light: adding/removing a light changes the scene's light
+   * count, which makes three.js recompile every lit material (all the dice) and freezes the animation.
+   */
+  flash(pos, color, intensity = 60, dur = 0.5) {
+    const strength = Math.min(1, intensity / 90);
+    const s = this.sprite('glow', typeof color === 'string' ? color : '#' + new THREE.Color(color).getHexString(), { additive: true, size: 1, order: 9, depthTest: false });
+    s.position.set(pos.x, pos.y + 1.2, pos.z);
+    const size = 4.5 + 2.5 * strength;
+    this.task(0, dur, (p) => {
+      const a = p < 0.12 ? p / 0.12 : Math.pow(1 - (p - 0.12) / 0.88, 2);
+      s.scale.set(size * (0.8 + 0.3 * p), size * (0.8 + 0.3 * p), 1);
+      s.material.opacity = a * (0.35 + 0.25 * strength);
+    }, () => this.remove(s));
   }
 
   sprite(kind, color, { additive = false, size = 2, order = 6, depthTest = true } = {}) {

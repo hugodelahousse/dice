@@ -182,7 +182,8 @@ function makeEffect(effect) {
       return true;
     }
     async play() {
-      const { ForgeStage } = await loadRuntime();
+      const { ForgeStage, warmUp } = await loadRuntime();
+      await warmUp(this.box); // first time only: compile shaders before animating
       this.stage = new ForgeStage(this.box, this.dicemesh, effect.cfg, effect.kind);
       this.renderReady = true;
     }
