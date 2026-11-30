@@ -251,7 +251,10 @@ function toThemes(dice3d, packId, manifest, warnings) {
     }
     // default special effects for nat 20 / nat 1 on a d20
     const line = (r) => dice3d.sfxDefaults.find((l) => l.diceType === 'd20' && (l.onResult || []).map(String).includes(r) && dice3d.sfxModes[l.specialEffect]);
-    const crit = line('20'), fumble = line('1');
+    // no default line? pair effects named after the system (e.g. <system>-crit / <system>-fumble)
+    const named = (re) => Object.keys(dice3d.sfxModes).find((k) => k.startsWith(system.id) && re.test(k.slice(system.id.length)));
+    const crit = line('20') || (named(/crit/i) && { specialEffect: named(/crit/i) });
+    const fumble = line('1') || (named(/fumble|fail/i) && { specialEffect: named(/fumble|fail/i) });
     if (crit || fumble) theme.effects = {};
     if (crit) theme.effects.crit = { preset: 'dsn-sfx', id: crit.specialEffect, options: crit.options || {} };
     if (fumble) theme.effects.fumble = { preset: 'dsn-sfx', id: fumble.specialEffect, options: fumble.options || {} };

@@ -119,7 +119,9 @@ function ghostMaterial(color) {
 function setGroupOpacity(group, v) {
   group.traverse((o) => {
     const m = o.material;
-    if (!m || m.userData.prepass) return;
+    if (!m) return;
+    // the depth pre-pass would cut dark holes while the ghost is faded: only keep it when nearly opaque
+    if (m.userData.prepass) { o.visible = v > 0.9; return; }
     if (m.uniforms?.uOpacity) m.uniforms.uOpacity.value = v;
     else { m.transparent = true; m.opacity = v * (m.userData.baseOpacity ?? 1); }
   });

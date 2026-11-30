@@ -21,7 +21,7 @@ node tools/preview.mjs --theme docs/themes/obsidian-gold.json --out shot.png   #
 
 ## Installing in Foundry from a link
 
-`node tools/publish-modules.mjs` builds every theme's module into `docs/foundry/` with a manifest URL
+`node tools/publish-modules.mjs` builds every theme's module plus the combined party pack (`puck-offs-dice`) into `docs/foundry/` with a manifest URL
 (`https://hugodelahousse.github.io/dice/foundry/<module-id>/module.json`) and an install page at
 `https://hugodelahousse.github.io/dice/foundry/`. In Foundry: Setup → Add-on Modules → Install Module → paste
 the manifest URL. Re-run the script and push to publish updates (versions are date-based).

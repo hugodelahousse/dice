@@ -40,11 +40,7 @@ function valuesInOrder(type) {
   return Array.from({ length: n }, (_, i) => i + 1);
 }
 
-/**
- * Build the module.
- * options.labelMode: 'image' (exact match with the preview) | 'text' (font based, lighter)
- */
-export async function buildDsnModule(theme, assets, options = {}) {
+async function ensureJSZip() {
   if (!window.JSZip) {
     // loaded on demand: only needed when exporting
     await new Promise((resolve, reject) => {
@@ -55,69 +51,61 @@ export async function buildDsnModule(theme, assets, options = {}) {
       document.head.appendChild(sc);
     });
   }
-  const JSZip = window.JSZip;
-  const id = options.moduleId || slug(theme.id || theme.name) + '-dice';
-  const name = theme.name || id;
-  const labelMode = options.labelMode || 'image';
-  const zip = new JSZip();
-  const root = zip.folder(id);
-  const base = `modules/${id}`;
-  const files = [];
+  return window.JSZip;
+}
 
-  // texture
-  let textureId = 'none';
+/**
+ * Render one dice set's files into `root` (under `folder`) and return its registration data.
+ * setId is the Dice So Nice system / colorset id.
+ */
+function buildSet(root, base, theme, assets, setId, labelMode, folder) {
+  const name = theme.name || setId;
+  const dir = folder ? `${folder}/` : '';
+  let texture = null;
   const texCanvas = renderTextureImage(assets, 256);
   if (texCanvas) {
-    textureId = `${id}-texture`;
-    root.file('textures/texture.png', png(texCanvas), B64);
-    files.push('textures/texture.png');
+    const path = `${dir}textures/texture.png`;
+    root.file(path, png(texCanvas), B64);
+    texture = { id: `${setId}-texture`, name: name + ' texture', composite: theme.texture.composite || 'source-over', source: `${base}/${path}` };
   }
-
   const presets = [];
   for (const type of DIE_TYPES) {
     const geo = getDieGeometry(shapeOf(type));
     const preset = { type };
-    const useImages = labelMode === 'image' && type !== 'd4';
-    if (useImages) {
+    const centredFace = (faceIndex) => ({ ...geo, faces: geo.faces.map((f, i) => (i === faceIndex ? { ...f, labelCenter: { x: 0.5, y: 0.5 } } : f)) });
+    if (labelMode === 'image' && type !== 'd4') {
       preset.labels = [];
       if (theme.emissive) preset.emissiveMaps = [];
       if (theme.engrave) preset.bumpMaps = [];
       for (const v of valuesInOrder(type)) {
         const faceIndex = geo.faces.findIndex((f) => f.value === v);
         // centred label (Dice So Nice positions labels on the face itself)
-        const centred = { ...geo, faces: geo.faces.map((f, i) => (i === faceIndex ? { ...f, labelCenter: { x: 0.5, y: 0.5 } } : f)) };
-        const lbl = renderLabelImage(theme, assets, centred, type, faceIndex, 256, 'color');
-        const path = `labels/${type}/${v}.png`;
-        root.file(path, png(lbl), B64);
+        const centred = centredFace(faceIndex);
+        const path = `${dir}labels/${type}/${v}.png`;
+        root.file(path, png(renderLabelImage(theme, assets, centred, type, faceIndex, 256, 'color')), B64);
         preset.labels.push(`${base}/${path}`);
         if (theme.engrave) {
-          const bm = renderLabelImage(theme, assets, centred, type, faceIndex, 256, 'bump');
-          const bpath = `labels/${type}/${v}-bump.png`;
-          root.file(bpath, png(bm), B64);
+          const bpath = `${dir}labels/${type}/${v}-bump.png`;
+          root.file(bpath, png(renderLabelImage(theme, assets, centred, type, faceIndex, 256, 'bump')), B64);
           preset.bumpMaps.push(`${base}/${bpath}`);
         }
         if (theme.emissive) {
-          const em = renderLabelImage(theme, assets, centred, type, faceIndex, 256, 'mask');
-          const epath = `labels/${type}/${v}-emissive.png`;
-          root.file(epath, png(em), B64);
+          const epath = `${dir}labels/${type}/${v}-emissive.png`;
+          root.file(epath, png(renderLabelImage(theme, assets, centred, type, faceIndex, 256, 'mask')), B64);
           preset.emissiveMaps.push(`${base}/${epath}`);
         }
       }
     } else {
       preset.labels = valuesInOrder(type).map((v) => labelText(type, v));
       // custom images still win on text mode
-      const custom = theme.labels?.[type] || {};
-      for (const [val, spec] of Object.entries(custom)) {
+      for (const val of Object.keys(theme.labels?.[type] || {})) {
         if (type === 'd4') continue;
         const v = Number(val);
         const faceIndex = geo.faces.findIndex((f) => f.value === v);
         if (faceIndex < 0) continue;
-        const centred = { ...geo, faces: geo.faces.map((f, i) => (i === faceIndex ? { ...f, labelCenter: { x: 0.5, y: 0.5 } } : f)) };
-        const lbl = renderLabelImage(theme, assets, centred, type, faceIndex, 256, 'color');
-        const path = `labels/${type}/${v}.png`;
-        root.file(path, png(lbl), B64);
+        const path = `${dir}labels/${type}/${v}.png`;
+        root.file(path, png(renderLabelImage(theme, assets, centredFace(faceIndex), type, faceIndex, 256, 'color')), B64);
         preset.labels[v - 1] = `${base}/${path}`;
-        void spec;
       }
     }
     if (theme.emissive && preset.emissiveMaps) {
@@ -126,53 +114,40 @@ export async function buildDsnModule(theme, assets, options = {}) {
     }
     presets.push(preset);
   }
-
-  // ---- materials: Dice So Nice's "pristine" is a physical material, so our hook can set everything we use
+  // materials: Dice So Nice's "pristine" is a physical material, so our hook can set everything we use
   const surface = { ...(MATERIAL_PRESETS[theme.material] || MATERIAL_PRESETS.plastic), ...(theme.surface || {}) };
-  const opacity = bodyOpacity(theme);
-
-  // ---- effects: crit / fumble become Dice So Nice special effects
+  // effects: crit / fumble become Dice So Nice special effects
   const effects = [];
   for (const [kind, fallback] of [['crit', 'max'], ['fumble', 'min']]) {
     const cfg = theme.effects?.[kind];
-    if (cfg) effects.push({ kind, id: `${id}-${kind}`, name: `${name}: ${kind === 'crit' ? 'critical' : 'fumble'}`, cfg, triggers: triggerResults(cfg, fallback) });
+    if (cfg) effects.push({ kind, id: `${setId}-${kind}`, name: `${name}: ${kind === 'crit' ? 'critical' : 'fumble'}`, cfg, triggers: triggerResults(cfg, fallback) });
   }
-  if (effects.length) {
-    for (const [dest, src] of Object.entries(RUNTIME_FILES)) {
-      const res = await fetch(new URL(src, import.meta.url));
-      if (!res.ok) throw new Error('Missing runtime file ' + src);
-      root.file(dest, await res.arrayBuffer());
-    }
-  }
-
   const colorset = {
-    name: id,
+    name: setId,
     description: name,
     category: theme.category || 'Custom',
     foreground: theme.foreground,
     background: theme.background,
     outline: theme.outline || 'none',
     edge: theme.edge || 'none',
-    texture: textureId,
-    material: 'pristine', // base for our material hook (see SURFACE below)
+    texture: texture ? texture.id : 'none',
+    material: 'pristine', // base for our material hook (see surface)
     font: theme.font?.family || 'Arial',
     fontScale: theme.fontScale || {},
     visibility: 'visible',
   };
   if (theme.texture) colorset.textureComposite = theme.texture.composite || 'source-over';
+  return { id: setId, name, texture, colorset, presets, surface, opacity: bodyOpacity(theme), effects };
+}
 
-  const script = `// Generated by Dice Forge — Dice So Nice! theme "${name.replace(/"/g, '\\"')}"
+function diceScript(title, sets, { defaults }) {
+  return `// Generated by Dice Forge — Dice So Nice! dice: ${title.replace(/[\r\n]/g, ' ')}
 import { DiceSystem, DiceSFX } from '../../dice-so-nice/api.js';
 
-const MODULE_ID = ${JSON.stringify(id)};
-const SYSTEM_NAME = ${JSON.stringify(name)};
-const TEXTURE = ${texCanvas ? JSON.stringify({ id: textureId, name: name + ' texture', composite: theme.texture.composite || 'source-over', source: `${base}/textures/texture.png` }) : 'null'};
-const COLORSET = ${JSON.stringify(colorset, null, 2)};
-const PRESETS = ${JSON.stringify(presets, null, 2)};
-// material settings applied on top of Dice So Nice's material (roughness, metalness, clearcoat, opacity…)
-const SURFACE = ${JSON.stringify(surface)};
-const OPACITY = ${opacity};
-const EFFECTS = ${JSON.stringify(effects.map(({ kind, id, name, cfg, triggers }) => ({ kind, id, name, cfg, triggers })), null, 2)};
+// One entry per dice set: system + colorset + presets, material settings and special effects.
+const SETS = ${JSON.stringify(sets, null, 1)};
+// Register effects as Dice So Nice defaults (d20 = 20 / 1)? Off for multi-set packs: each player picks their own.
+const SET_DEFAULTS = ${defaults};
 
 let runtime = null;
 const loadRuntime = () => (runtime ||= import('./js/forge-runtime.js'));
@@ -203,46 +178,78 @@ function makeEffect(effect) {
   };
 }
 
-Hooks.once('diceSoNiceReady', async (dice3d) => {
-  const system = new DiceSystem(MODULE_ID, SYSTEM_NAME, 'default', 'Dice Forge');
-  system.registerProcessMaterialCallback((diceType, material) => {
-    for (const [k, v] of Object.entries(SURFACE)) {
+function surfaceCallback(set) {
+  return (diceType, material) => {
+    for (const [k, v] of Object.entries(set.surface)) {
       if (!(k in material) || material[k] === undefined) continue;
       if (Array.isArray(v) && Array.isArray(material[k])) material[k] = [...v];
       else if (typeof v === 'number' || typeof v === 'boolean') material[k] = v;
     }
     // our values replace Dice So Nice's own roughness/metalness textures
-    if ('roughness' in SURFACE && 'roughnessMap' in material) material.roughnessMap = null;
-    if ('metalness' in SURFACE && 'metalnessMap' in material) material.metalnessMap = null;
-    if (OPACITY < 1) { material.transparent = true; material.opacity = OPACITY; }
+    if ('roughness' in set.surface && 'roughnessMap' in material) material.roughnessMap = null;
+    if ('metalness' in set.surface && 'metalnessMap' in material) material.metalnessMap = null;
+    if (set.opacity < 1) { material.transparent = true; material.opacity = set.opacity; }
     material.needsUpdate = true;
-  });
-  dice3d.addSystem(system, 'default');
-  if (TEXTURE) await dice3d.addTexture(TEXTURE.id, { name: TEXTURE.name, composite: TEXTURE.composite, source: TEXTURE.source });
-  await dice3d.addColorset(COLORSET, 'default');
+  };
+}
+
+Hooks.once('diceSoNiceReady', async (dice3d) => {
   const SHAPES = { d4: 'd4', d6: 'd6', d8: 'd8', d10: 'd10', d12: 'd12', d20: 'd20', d100: 'd10' };
-  for (const p of PRESETS) {
-    const preset = { ...p, system: MODULE_ID, colorset: COLORSET.name };
-    if (preset.emissive) preset.emissive = parseInt(String(preset.emissive).replace('#', ''), 16);
-    dice3d.addDicePreset(preset, SHAPES[p.type]);
-  }
-  // special effects + defaults (players who already customised their effects pick them in Dice So Nice's settings)
   const defaults = [];
-  for (const effect of EFFECTS) {
-    await dice3d.addSFXMode(makeEffect(effect));
-    for (const t of effect.triggers) defaults.push({ ...t, specialEffect: effect.id });
+  for (const set of SETS) {
+    const system = new DiceSystem(set.id, set.name, 'default', 'Dice Forge');
+    system.registerProcessMaterialCallback(surfaceCallback(set));
+    dice3d.addSystem(system, 'default');
+    if (set.texture) await dice3d.addTexture(set.texture.id, { name: set.texture.name, composite: set.texture.composite, source: set.texture.source });
+    await dice3d.addColorset(set.colorset, 'default');
+    for (const p of set.presets) {
+      const preset = { ...p, system: set.id, colorset: set.colorset.name };
+      if (preset.emissive) preset.emissive = parseInt(String(preset.emissive).replace('#', ''), 16);
+      dice3d.addDicePreset(preset, SHAPES[p.type]);
+    }
+    for (const effect of set.effects) {
+      await dice3d.addSFXMode(makeEffect(effect));
+      for (const t of effect.triggers) defaults.push({ ...t, specialEffect: effect.id });
+    }
   }
-  if (defaults.length) dice3d.addSFXDefaults(defaults);
+  // players who already customised their effects pick them in Dice So Nice's settings
+  if (SET_DEFAULTS && defaults.length) dice3d.addSFXDefaults(defaults);
 });
 `;
-  root.file('scripts/dice.js', script);
+}
 
+/**
+ * Build a Foundry module holding one or more dice sets.
+ * sets: [{ theme, assets }]. options: moduleId, title, description, version, hostBase, labelMode.
+ * A single set keeps the classic layout and registers its effects as defaults.
+ */
+export async function buildDsnBundle(sets, options = {}) {
+  const JSZip = await ensureJSZip();
+  const single = sets.length === 1;
+  const id = options.moduleId || slug(sets[0].theme.id || sets[0].theme.name) + '-dice';
+  const title = options.title || sets[0].theme.name || id;
+  const labelMode = options.labelMode || 'image';
+  const zip = new JSZip();
+  const root = zip.folder(id);
+  const base = `modules/${id}`;
+  const built = sets.map(({ theme, assets }) => {
+    const setId = single ? id : slug(theme.id || theme.name) + '-dice';
+    return buildSet(root, base, theme, assets, setId, labelMode, single ? '' : `sets/${setId}`);
+  });
+  if (built.some((b) => b.effects.length)) {
+    for (const [dest, src] of Object.entries(RUNTIME_FILES)) {
+      const res = await fetch(new URL(src, import.meta.url));
+      if (!res.ok) throw new Error('Missing runtime file ' + src);
+      root.file(dest, await res.arrayBuffer());
+    }
+  }
+  root.file('scripts/dice.js', diceScript(title, built, { defaults: single }));
   const manifest = {
     id,
-    title: `${name} (Dice So Nice!)`,
-    description: theme.description || `Custom dice for Dice So Nice!, made with Dice Forge.`,
+    title: `${title} (Dice So Nice!)`,
+    description: options.description || (single ? sets[0].theme.description : '') || `Custom dice for Dice So Nice!, made with Dice Forge.`,
     version: options.version || '1.0.0',
-    authors: [{ name: theme.author || 'Dice Forge' }],
+    authors: [{ name: sets[0].theme.author || 'Dice Forge' }],
     compatibility: { minimum: '12', verified: '14' },
     esmodules: ['scripts/dice.js'],
     relationships: { requires: [{ id: 'dice-so-nice', type: 'module' }] },
@@ -254,10 +261,18 @@ Hooks.once('diceSoNiceReady', async (dice3d) => {
     manifest.download = `${options.hostBase}${id}/${id}.zip`;
   }
   root.file('module.json', JSON.stringify(manifest, null, 2));
-  root.file('theme.json', JSON.stringify(theme, null, 2));
-  const fxNote = effects.length ? `\n\nSpecial effects: ${effects.map((e) => `**${e.name}**`).join(', ')}. They are set as defaults for a d20 rolling 20 / 1; if you already customised your Dice So Nice special effects, add them in *Dice So Nice! settings → Special Effects*.` : '';
-  root.file('README.md', `# ${name}\n\n${theme.description || ''}\n\nInstall: unzip into your Foundry \`Data/modules/\` folder, enable **${manifest.title}** in your world, then in *Dice So Nice! settings* choose the **${name}** dice preset (and the **${name}** colorset).${fxNote}\n`);
-
+  if (single) root.file('theme.json', JSON.stringify(sets[0].theme, null, 2));
+  else for (const { theme } of sets) root.file(`sets/${slug(theme.id || theme.name)}-dice/theme.json`, JSON.stringify(theme, null, 2));
+  const list = built.map((b) => `- **${b.name}**` + (b.effects.length ? ` — effects: ${b.effects.map((e) => e.name).join(', ')}` : '')).join('\n');
+  const fxNote = single
+    ? (built[0].effects.length ? '\n\nIts special effects are set as defaults for a d20 rolling 20 / 1; if you already customised your Dice So Nice special effects, add them in *Dice So Nice! settings → Special Effects*.' : '')
+    : '\n\nEach player picks their dice in *Dice So Nice! settings → Appearance* and adds their crit / fumble under *Special Effects* (d20 = 20 / d20 = 1).';
+  root.file('README.md', `# ${title}\n\n${manifest.description}\n\n${list}${fxNote}\n\nInstall: Foundry Setup → Add-on Modules → Install Module (manifest URL), or unzip into \`Data/modules/\`; then enable **${manifest.title}** in your world.\n`);
   const blob = await zip.generateAsync({ type: 'blob' });
   return { blob, filename: `${id}.zip`, id };
+}
+
+/** Single-theme module (the "Download Dice So Nice! module" button). */
+export function buildDsnModule(theme, assets, options = {}) {
+  return buildDsnBundle([{ theme, assets }], options);
 }
