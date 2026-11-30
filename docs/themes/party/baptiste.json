@@ -1,7 +1,7 @@
 {
   "id": "baptiste-gryphons-gold",
   "name": "DM — Gryphon's Gold",
-  "description": "Solid polished gold for the DM. Engraved numerals inked in antique gold; the gryphon stands in relief inside a recessed medallion on the 20.",
+  "description": "Solid polished gold for the DM. Engraved numerals inked in antique gold; the gryphon is engraved and inked on the 20.",
   "foreground": "#5a3b08",
   "background": "#e3b448",
   "outline": "none",
@@ -65,8 +65,7 @@
   "labels": {
     "d20": {
       "20": {
-        "src": "assets/baptiste-nat20.svg",
-        "pocket": true
+        "src": "assets/baptiste-nat20.svg"
       }
     }
   },
