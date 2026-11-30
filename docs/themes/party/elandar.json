@@ -59,8 +59,7 @@
   "labels": {
     "d20": {
       "20": {
-        "src": "assets/elandar-nat20.svg",
-        "scale": 1.3
+        "src": "assets/elandar-nat20.svg"
       }
     }
   },

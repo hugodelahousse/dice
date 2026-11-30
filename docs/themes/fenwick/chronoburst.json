@@ -25,12 +25,10 @@
   "labels": {
     "d20": {
       "20": {
-        "src": "assets/weasel-burst.svg",
-        "scale": 1.15
+        "src": "assets/weasel-burst.svg"
       },
       "1": {
-        "src": "assets/fizzle.svg",
-        "scale": 1.0
+        "src": "assets/fizzle.svg"
       }
     }
   },

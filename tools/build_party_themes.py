@@ -54,7 +54,7 @@ for t in THEMES:
     open(os.path.join(PARTY, 'assets', f"{t['char']}-nat20.svg"), 'w').write(tinted)
     theme = {k: v for k, v in t.items() if k not in ('char', 'stage')}
     theme.update({'category': 'Puck offs', 'edge': 'none',
-                  'labels': {'d20': {'20': {'src': f"assets/{t['char']}-nat20.svg", 'scale': 1.3}}},
+                  'labels': {'d20': {'20': {'src': f"assets/{t['char']}-nat20.svg"}}},
                   'stageBackground': t['stage']})
     json.dump(theme, open(os.path.join(PARTY, f"{t['char']}.json"), 'w'), indent=2, ensure_ascii=False)
     index.append({'id': t['id'], 'name': t['name'], 'file': f"party/{t['char']}.json", 'group': 'Puck offs'})

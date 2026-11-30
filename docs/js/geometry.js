@@ -176,13 +176,14 @@ function closestOpposite(f, faces) {
 // radius: circumscribed radius in world units; labelScale: label height relative to face texture
 // labelOffset: label center shift along the face "up" axis (fraction of face radius, negative = down)
 export const SHAPES = {
-  // imageScale: size of custom label images relative to the face texture
-  d4: { radius: 1.45, labelScale: 0.25, imageScale: 0.3, chamfer: 0.05 },
-  d6: { radius: 1.25, labelScale: 0.44, imageScale: 0.62, chamfer: 0.09 },
-  d8: { radius: 1.15, labelScale: 0.36, imageScale: 0.46, labelOffset: -0.08, chamfer: 0.07 },
-  d10: { radius: 1.1, labelScale: 0.31, imageScale: 0.4, labelOffset: 0.2, chamfer: 0.06 },
-  d12: { radius: 1.2, labelScale: 0.4, imageScale: 0.6, chamfer: 0.07 },
-  d20: { radius: 1.25, labelScale: 0.34, imageScale: 0.46, labelOffset: -0.08, chamfer: 0.06 },
+  // imageFit: radius (fraction of the face texture) that custom label images are fitted into,
+  // ~90% of the face's inscribed circle so artwork never crosses an edge
+  d4: { radius: 1.45, labelScale: 0.25, imageFit: 0.12, chamfer: 0.05 },
+  d6: { radius: 1.25, labelScale: 0.44, imageFit: 0.3, chamfer: 0.09 },
+  d8: { radius: 1.15, labelScale: 0.36, imageFit: 0.21, labelOffset: -0.08, chamfer: 0.07 },
+  d10: { radius: 1.1, labelScale: 0.31, imageFit: 0.17, labelOffset: 0.2, chamfer: 0.06 },
+  d12: { radius: 1.2, labelScale: 0.4, imageFit: 0.34, chamfer: 0.07 },
+  d20: { radius: 1.25, labelScale: 0.34, imageFit: 0.21, labelOffset: -0.08, chamfer: 0.06 },
 };
 
 const cache = new Map();

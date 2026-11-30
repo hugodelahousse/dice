@@ -25,12 +25,10 @@
   "labels": {
     "d20": {
       "20": {
-        "src": "assets/nat20-chrysanthemum.svg",
-        "scale": 1.3
+        "src": "assets/nat20-chrysanthemum.svg"
       },
       "1": {
-        "src": "assets/nat1-spent-shell.svg",
-        "scale": 1.35
+        "src": "assets/nat1-spent-shell.svg"
       }
     }
   },

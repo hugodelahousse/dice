@@ -91,7 +91,8 @@ export async function loadThemeAssets(theme, baseUrl) {
   for (const [type, map] of Object.entries(theme.labels || {})) {
     assets.labels[type] = {};
     for (const [val, spec] of Object.entries(map)) {
-      assets.labels[type][val] = { img: await loadImage(spec, baseUrl), scale: spec.scale || 1, behind: !!spec.behindNumeral };
+      const img = await loadImage(spec, baseUrl);
+      assets.labels[type][val] = { img, scale: spec.scale || 1, behind: !!spec.behindNumeral, reach: artworkReach(img) };
     }
   }
   if (theme.font?.url && typeof document !== 'undefined') {
@@ -107,6 +108,20 @@ export async function loadThemeAssets(theme, baseUrl) {
     try { await document.fonts.load(`${theme.font.weight} 64px "${theme.font.family}"`, '0123456789'); } catch {}
   }
   return assets;
+}
+
+/**
+ * How far the drawn pixels reach from the image centre, as a fraction of the image side
+ * (0.5 = touches the middle of an edge, ~0.7 = fills the corners). Used to fit artwork to a face.
+ */
+function artworkReach(img) {
+  if (!img || typeof document === 'undefined') return 0.5;
+  const n = 128, c = makeCanvas(n), x = c.getContext('2d');
+  x.drawImage(img, 0, 0, n, n);
+  const d = x.getImageData(0, 0, n, n).data;
+  let r = 0;
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (d[(j * n + i) * 4 + 3] > 40) r = Math.max(r, Math.hypot(i + 0.5 - n / 2, j + 0.5 - n / 2));
+  return Math.max(0.15, r / n);
 }
 
 function makeCanvas(size) {
@@ -143,10 +158,10 @@ function drawLabel(ctx, theme, assets, type, value, x, y, rot, px, mode, imagePx
   const img = labelImageFor(assets, type, value);
   if (img && img.img && img.behind && mode !== 'mask') {
     // ornament drawn behind the numeral (e.g. a starburst behind the 20); the numeral is drawn below
-    const s = imagePx * img.scale;
+    const s = (imagePx / img.reach) * img.scale;
     ctx.drawImage(img.img, -s / 2, -s / 2, s, s);
   } else if (img && img.img && !img.behind) {
-    const s = imagePx * img.scale;
+    const s = (imagePx / img.reach) * img.scale; // artwork radius = imagePx (the face's fit radius) × scale
     if (mode === 'mask') {
       // silhouette of the image
       const tmp = makeCanvas(Math.ceil(s));
@@ -197,10 +212,13 @@ function drawLabel(ctx, theme, assets, type, value, x, y, rot, px, mode, imagePx
 }
 
 /** All labels for a face (d4 has three). */
-function faceLabels(dieGeo, type, faceIndex) {
+function faceLabels(dieGeo, type, faceIndex, assets) {
   const f = dieGeo.faces[faceIndex];
   if (f.cornerLabels) return f.cornerLabels.map((c) => ({ value: c.value, x: c.x, y: c.y, rot: c.rot }));
-  return [{ value: f.value, x: f.labelCenter.x, y: f.labelCenter.y, rot: 0 }];
+  // images sit at the face centre (= centre of its inscribed circle); numerals keep their optical offset
+  const img = assets && labelImageFor(assets, type, f.value);
+  const centre = img && img.img && !img.behind && shapeOf(type) !== 'd10';
+  return [{ value: f.value, x: f.labelCenter.x, y: centre ? 0.5 : f.labelCenter.y, rot: 0 }];
 }
 
 /**
@@ -221,8 +239,8 @@ export function renderFace(theme, assets, dieGeo, type, faceIndex, size = 512) {
     ctx.restore();
   }
   const px = fontPx(theme, type, size);
-  const labels = faceLabels(dieGeo, type, faceIndex);
-  const ipx = SHAPES[shapeOf(type)].imageScale * size;
+  const labels = faceLabels(dieGeo, type, faceIndex, assets);
+  const ipx = SHAPES[shapeOf(type)].imageFit * size;
   for (const l of labels) drawLabel(ctx, theme, assets, type, l.value, l.x * size, l.y * size, l.rot, px, 'color', ipx);
   let emissive = null;
   if (theme.emissive) {
@@ -259,7 +277,7 @@ export function renderAtlas(theme, assets, dieGeo, type, cell = 256) {
     ectx.fillRect(0, 0, emissive.width, emissive.height);
   }
   const px = fontPx(theme, type, cell);
-  const ipx = SHAPES[shapeOf(type)].imageScale * cell;
+  const ipx = SHAPES[shapeOf(type)].imageFit * cell;
   const op = bodyOpacity(theme);
   dieGeo.faces.forEach((f, i) => {
     const x0 = (i % cols) * cell, y0 = Math.floor(i / cols) * cell;
@@ -280,7 +298,7 @@ export function renderAtlas(theme, assets, dieGeo, type, cell = 256) {
       ctx.drawImage(assets.texture, 0, 0, cell, cell);
       ctx.restore();
     }
-    const labels = faceLabels(dieGeo, type, i);
+    const labels = faceLabels(dieGeo, type, i, assets);
     for (const l of labels) drawLabel(ctx, theme, assets, type, l.value, l.x * cell, l.y * cell, l.rot, px, 'color', ipx);
     ctx.restore();
     if (ectx) {
@@ -302,8 +320,8 @@ export function renderLabelImage(theme, assets, dieGeo, type, faceIndex, size = 
   const ctx = c.getContext('2d');
   if (mode === 'mask') { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, size, size); }
   const px = fontPx(theme, type, size);
-  const ipx = SHAPES[shapeOf(type)].imageScale * size;
-  for (const l of faceLabels(dieGeo, type, faceIndex)) drawLabel(ctx, theme, assets, type, l.value, l.x * size, l.y * size, l.rot, px, mode, ipx);
+  const ipx = SHAPES[shapeOf(type)].imageFit * size;
+  for (const l of faceLabels(dieGeo, type, faceIndex, assets)) drawLabel(ctx, theme, assets, type, l.value, l.x * size, l.y * size, l.rot, px, mode, ipx);
   return c;
 }
 
