@@ -2,7 +2,7 @@
   "id": "obsidian-gold-dice",
   "title": "Obsidian & Gold (Dice So Nice!)",
   "description": "Glossy black stone with gilded numerals.",
-  "version": "2026.11.30.2312",
+  "version": "2026.11.30.2321",
   "authors": [
     {
       "name": "Dice Forge"
@@ -13,7 +13,7 @@
     "verified": "14"
   },
   "esmodules": [
-    "scripts/rt-2026-11-30-2312/dice.js"
+    "scripts/rt-2026-11-30-2321/dice.js"
   ],
   "styles": [
     "styles/fonts.css"

@@ -111,9 +111,16 @@ export class ForgeStage {
       o.userData.fg = true;
       // In Dice So Nice's glow pass (globalBloom = 1) everything we draw would bloom into a white blob: draw it
       // nearly invisible there (particles handle this in their own shader).
-      if (gb && !o.isPoints) {
-        o.onBeforeRender = () => {
-          if (gb.value < 0.5) return;
+      const ghost = !!o.material.uniforms?.uOpacity;
+      if (ghost) o.renderOrder = 1001;
+      if (!o.isPoints) {
+        o.onBeforeRender = (renderer) => {
+          // 3D props (hammer, fists, coin…) always draw above the dice: clear depth once per frame before them
+          if (ghost && renderer.info.render.frame !== this.lastDepthClear) {
+            this.lastDepthClear = renderer.info.render.frame;
+            renderer.clearDepth();
+          }
+          if (!gb || gb.value < 0.5) return;
           const m = o.material;
           o.userData.saved = [m.opacity, m.uniforms?.uOpacity?.value, m.uniforms?.uAlpha?.value];
           m.opacity *= 0.08;
@@ -122,6 +129,7 @@ export class ForgeStage {
         };
         o.onAfterRender = () => {
           const sv = o.userData.saved;
+          if (!gb) return;
           if (!sv) return;
           const m = o.material;
           m.opacity = sv[0];

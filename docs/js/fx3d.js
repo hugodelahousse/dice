@@ -673,6 +673,231 @@ export class SetPieces {
     this.flash(pos, '#b9a6ff', 50, 1.6);
   }
 
+  // Fenwick: a ferret made of fire bursts from the die, flies a loop over the table with its body rippling,
+  // then dives back into the die and explodes (a firework creature, seen from Dice So Nice's overhead camera).
+  _fireFerret(pos, c) {
+    const P = this.particles;
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion).setY(0);
+    if (up.lengthSq() < 1e-6) up.set(0, 0, -1);
+    up.normalize();
+    const right = new THREE.Vector3().crossVectors(up, new THREE.Vector3(0, 1, 0)).normalize().negate();
+    const at = (r, u, y) => new THREE.Vector3(pos.x, y, pos.z).addScaledVector(right, r).addScaledVector(up, u);
+    const S = c.size || 1; // creature scale (units; a d20 is ~2.2 across)
+    const path = new THREE.CatmullRomCurve3([
+      at(0, 0, 0.8), at(1.0, 0.9, 2.0), at(2.2, 0.4, 2.4), at(2.0, -1.1, 2.2), at(0.4, -1.6, 2.0), at(-1.6, -1.2, 2.2),
+      at(-2.2, 0.3, 2.4), at(-1.2, 1.5, 2.2), at(0.3, 1.2, 1.8), at(0.1, 0.3, 0.9), at(0, 0, 0.6),
+    ], false, 'centripetal');
+    const dur = c.duration || 3.4;
+    const cols = (c.colors || ['#ffd27a', '#ff9a2e', '#ff5a1a', '#b8200e']).map((x) => new THREE.Color(x));
+    const colAt = (s) => { // head white-hot -> tail deep red
+      const f = Math.min(0.999, s) * (cols.length - 1), i = Math.floor(f);
+      return cols[i].clone().lerp(cols[i + 1], f - i);
+    };
+    // body radius along the spine (s = 0 nose … 1 tail tip)
+    const radius = (s) => s < 0.08 ? 0.2 + 2.2 * s : s < 0.16 ? 0.37 - 1.6 * (s - 0.08) : s < 0.6 ? 0.23 + 0.12 * Math.sin(((s - 0.16) / 0.44) * Math.PI) : Math.max(0.04, 0.23 - 0.42 * (s - 0.6));
+    const L = 2.8 * S;
+    const tan = new THREE.Vector3(), side = new THREE.Vector3(), p0 = new THREE.Vector3(), q = new THREE.Vector3();
+    const spine = []; // per-frame spine points (world units) for legs/ears
+    const ferretFrame = (t, time, dt) => {
+      // head follows the path; the body trails behind along the path, rippling sideways
+      const head = Math.min(0.999, t);
+      spine.length = 0;
+      for (let k = 0; k <= 40; k++) {
+        const s = k / 40;
+        const tt = Math.max(0, head - (s * L) / path.getLength());
+        path.getPointAt(tt, p0);
+        path.getTangentAt(tt, tan);
+        side.set(-tan.z, 0, tan.x).normalize();
+        const wave = Math.sin(s * 7 - time * 11) * 0.22 * S * (0.25 + s);
+        p0.addScaledVector(side, wave);
+        spine.push({ p: p0.clone(), side: side.clone(), tan: tan.clone(), s });
+      }
+      const rate = (c.rate || 70) * dt; // particles per spine point per frame
+      for (const { p, side: sd, tan: tg, s } of spine) {
+        const r = radius(s) * S;
+        let n = rate * (0.5 + r * 2.2); n = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0);
+        const col = colAt(s);
+        for (let i = 0; i < n; i++) {
+          const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * r;
+          P.glow.spawn({
+            x: p.x + sd.x * Math.cos(a) * d, y: p.y + Math.sin(a) * d * 0.8, z: p.z + sd.z * Math.cos(a) * d,
+            vx: -tg.x * 0.9 + rand(-0.3, 0.3), vy: rand(0.2, 0.9), vz: -tg.z * 0.9 + rand(-0.3, 0.3),
+            color: col, size: (0.09 + r * 0.32) * rand(0.7, 1.15), life: rand(0.12, 0.24) * (s > 0.7 ? 1.4 : 1), gravity: 1.2, drag: 2, twinkle: 0.3,
+          });
+        }
+      }
+      // legs: front pair reaching forward, hind pair stretched back (a leaping ferret)
+      const limb = (sAt, forward, len) => {
+        const b = spine[Math.round(sAt * 40)];
+        for (const sgn of [-1, 1]) {
+          for (let j = 1; j <= 6; j++) {
+            const f = j / 6;
+            q.copy(b.p).addScaledVector(b.side, sgn * (0.2 + 0.45 * f) * S).addScaledVector(b.tan, forward * 0.5 * f * S * len);
+            P.glow.spawn({ x: q.x, y: q.y - 0.1 * f, z: q.z, vx: -b.tan.x * 0.6, vy: 0.4, vz: -b.tan.z * 0.6, color: colAt(sAt + 0.1),
+              size: 0.12 * (1.1 - f * 0.5), life: rand(0.08, 0.16), gravity: 1, drag: 2 });
+          }
+        }
+      };
+      limb(0.2, 1, 1);
+      limb(0.62, -1, 1.2);
+      // ears and two white-hot eyes
+      const h = spine[2];
+      for (const sgn of [-1, 1]) {
+        q.copy(h.p).addScaledVector(h.side, sgn * 0.17 * S).addScaledVector(h.tan, -0.08 * S);
+        for (let e = 0; e < 3; e++) P.glow.spawn({ x: q.x + h.side.x * sgn * e * 0.05, y: q.y + (0.16 + e * 0.07) * S, z: q.z + h.side.z * sgn * e * 0.05, color: cols[1], size: 0.15, life: 0.08, gravity: 0, drag: 0 });
+        q.copy(spine[0].p).addScaledVector(h.side, sgn * 0.09 * S).addScaledVector(h.tan, -0.06 * S);
+        P.glow.spawn({ x: q.x, y: q.y + 0.08, z: q.z, color: new THREE.Color('#ffffff'), size: 0.2, life: 0.05, gravity: 0, drag: 0 });
+      }
+      // embers shed from the tail
+      if (Math.random() < 0.8) {
+        const tl = spine[40].p;
+        P.glow.spawn({ x: tl.x, y: tl.y, z: tl.z, vx: rand(-0.6, 0.6), vy: rand(-0.5, 0.4), vz: rand(-0.6, 0.6), color: cols[2], size: 0.12, life: rand(0.5, 0.9), gravity: -1.5, drag: 0.8, twinkle: 0.9 });
+      }
+    };
+    // launch: a burst and whoosh out of the die
+    this.flash(pos, '#ff9a2e', 25, 0.35);
+    P.play('burst', pos, { colors: ['#ffcf5c', '#ff8a2a', '#fff3c4'], count: 30, speed: 6, life: 0.5 }, { strength: 1.2 });
+    let time = 0;
+    this.task(0, dur, (p, dt) => {
+      time += dt;
+      ferretFrame(ease.inOut(p) * 0.85 + p * 0.15, time, dt);
+    });
+    // the dive: explodes into a fire burst
+    this.at(dur, () => {
+      this.shake(0.5, 0.45);
+      this.flash(pos, '#ff8a2a', 40, 0.5);
+      this.shockwave(pos, '#ffb347', { to: 6, dur: 0.6, width: 0.05 });
+      P._shell({ x: pos.x, y: pos.y + 0.8, z: pos.z }, { count: 50, speed: 4.5, life: 1.0, size: 0.18, crackle: true }, ['#ffcf5c', '#ff8a2a', '#ff5a1a'], 'peony', true);
+      P.play('burst', { x: pos.x, y: 0.3, z: pos.z }, { colors: ['#ff8a2a', '#d8361c', '#ffcf5c'], count: 40, speed: 7, life: 0.7 }, { strength: 1.5 });
+    });
+  }
+
+  // DM: The Ledger. A ghostly gold ledger page unrolls over the table, the party's debts write themselves in,
+  // one name is struck through and sealed with the gryphon, then the page burns away in embers.
+  _ledger(pos, c) {
+    const gold = c.color || '#f3c95a';
+    const names = c.names || ['Fenwick', 'Legoless', 'Yashid', 'Marxim', 'Elandar', 'Leo'];
+    const victim = Math.floor(Math.random() * names.length);
+    const W = 2.9, H = 3.7; // page size in units (a d20 is ~2.2 across)
+    const cw = 512, ch = Math.round(512 * H / W);
+    const canvas = document.createElement('canvas');
+    canvas.width = cw; canvas.height = ch;
+    const g = canvas.getContext('2d');
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const sums = names.map(() => `${(Math.floor(Math.random() * 90) + 10) * 10} gp`);
+    const draw = (write, strike) => {
+      g.clearRect(0, 0, cw, ch);
+      g.fillStyle = 'rgba(40, 26, 8, 0.78)';
+      g.fillRect(0, 0, cw, ch);
+      g.strokeStyle = gold; g.lineWidth = 6; g.strokeRect(14, 14, cw - 28, ch - 28);
+      g.lineWidth = 2; g.strokeRect(26, 26, cw - 52, ch - 52);
+      g.fillStyle = gold; g.textAlign = 'center';
+      g.font = 'bold 46px Georgia, "Times New Roman", serif';
+      g.fillText('LEDGER', cw / 2, 92);
+      g.font = 'italic 26px Georgia, serif';
+      g.fillText("Gryphon's Credit — accounts due", cw / 2, 130);
+      g.beginPath(); g.moveTo(60, 150); g.lineTo(cw - 60, 150); g.stroke();
+      const top = 210, step = (ch - top - 90) / names.length;
+      g.font = 'italic 40px Georgia, serif';
+      names.forEach((n, i) => {
+        const y = top + i * step;
+        const f = Math.max(0, Math.min(1, write * names.length - i)); // write line by line
+        if (f <= 0) return;
+        g.save();
+        g.beginPath(); g.rect(0, y - 46, 60 + f * (cw - 120), 64); g.clip();
+        g.textAlign = 'left'; g.fillStyle = gold; g.fillText(n, 70, y);
+        g.textAlign = 'right'; g.fillText(sums[i], cw - 70, y);
+        g.globalAlpha = 0.35; g.setLineDash([4, 10]); g.beginPath(); g.moveTo(70 + g.measureText(n).width + 20, y - 8); g.lineTo(cw - 190, y - 8); g.stroke();
+        g.restore();
+        if (i === victim && strike > 0) {
+          g.save(); g.strokeStyle = '#ff3b2f'; g.lineWidth = 7; g.lineCap = 'round';
+          g.beginPath(); g.moveTo(58, y - 12); g.lineTo(58 + strike * (cw - 116), y - 16); g.stroke(); g.restore();
+        }
+      });
+      tex.needsUpdate = true;
+    };
+    draw(0, 0);
+    // page: burns away with a glowing edge (noise threshold in the shader)
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { map: { value: tex }, uBurn: { value: 0 }, uRoll: { value: 0 }, uEdge: { value: new THREE.Color('#ffb347') } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+      fragmentShader: `uniform sampler2D map; uniform float uBurn; uniform float uRoll; uniform vec3 uEdge; varying vec2 vUv;
+        float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+          return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
+        void main(){
+          if (abs(vUv.y - 0.5) * 2.0 > uRoll) discard; // unrolling from the middle
+          vec4 c = texture2D(map, vUv);
+          float k = 0.55 * n(vUv * 6.0) + 0.3 * n(vUv * 14.0) + 0.15 * (1.0 - vUv.y);
+          if (k < uBurn) discard;
+          float edge = 1.0 - smoothstep(uBurn, uBurn + 0.07, k);
+          gl_FragColor = vec4(mix(c.rgb, uEdge * 1.6, edge * step(0.001, uBurn)), max(c.a, edge * step(0.001, uBurn)));
+          #include <colorspace_fragment>
+        }`,
+      transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    });
+    const page = new THREE.Mesh(new THREE.PlaneGeometry(W, H), mat);
+    // lie flat over the die, text upright for the overhead camera
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion).setY(0);
+    if (up.lengthSq() < 1e-6) up.set(0, 0, -1);
+    up.normalize();
+    page.position.set(pos.x, pos.y + 2.2, pos.z);
+    page.rotation.order = 'YXZ';
+    page.rotation.set(-Math.PI / 2, Math.atan2(-up.x, -up.z), 0);
+    page.renderOrder = 8;
+    this.scene.add(page);
+    // gold rollers at the page's top and bottom edges while it unrolls
+    const rollers = [1, -1].map((sg) => {
+      const r = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, W * 1.04, 16), lightBlend(new THREE.MeshBasicMaterial({ color: gold, transparent: true, depthWrite: false })));
+      r.rotation.z = Math.PI / 2;
+      page.add(r);
+      r.userData.sg = sg;
+      return r;
+    });
+    // red wax seal with the gold gryphon
+    const seal = new THREE.Group();
+    const wax = new THREE.Mesh(new THREE.CircleGeometry(0.42, 40), new THREE.MeshBasicMaterial({ color: '#9e1f17', transparent: true, depthWrite: false, opacity: 0 }));
+    const mark = new THREE.Mesh(new THREE.CircleGeometry(0.34, 40), new THREE.MeshBasicMaterial({ map: c.emblem ? tintedTexture(c.emblem, gold) : null, color: '#ffffff', transparent: true, depthWrite: false, opacity: 0 }));
+    mark.position.z = 0.005;
+    seal.add(wax, mark);
+    seal.material = { set opacity(v) { wax.material.opacity = v * 0.95; mark.material.opacity = v; } };
+    page.add(seal);
+    const top = 210, step = (ch - top - 90) / names.length;
+    seal.position.set(W * 0.2, (0.5 - (top + victim * step - 14) / ch) * H, 0.02); // over the struck line's sum
+    const T = { unroll: 0.45, write: 1.1, strike: 0.35, burn: 0.9 };
+    const t1 = T.unroll, t2 = t1 + T.write, t3 = t2 + T.strike, t4 = t3 + 0.55;
+    this.flash(pos, gold, 30, 0.4);
+    this.task(0, T.unroll, (p) => {
+      const r = ease.out(p);
+      mat.uniforms.uRoll.value = r;
+      for (const ro of rollers) ro.position.y = ro.userData.sg * r * H * 0.5;
+    }, () => rollers.forEach((ro) => { page.remove(ro); ro.geometry.dispose(); ro.material.dispose(); }));
+    this.task(t1, T.write, (p) => draw(p, 0));
+    this.task(t2, T.strike, (p) => draw(1, ease.out(p)));
+    // the seal slams down on the struck name
+    this.task(t3, 0.25, (p) => {
+      seal.material.opacity = Math.min(1, p * 3);
+      const sc = 1.8 - 0.8 * ease.in(p);
+      seal.scale.setScalar(sc);
+    }, () => {
+      this.shake(0.4, 0.4);
+      const wp = seal.getWorldPosition(new THREE.Vector3());
+      this.particles.play('burst', wp, { colors: ['#ff5a3a', gold, '#fff1c1'], count: 30, speed: 5, life: 0.5 }, { strength: 1.2 });
+    });
+    // burn away, shedding embers
+    this.task(t4, T.burn, (p) => {
+      mat.uniforms.uBurn.value = ease.inOut(p) * 1.05;
+      seal.material.opacity = 1 - p;
+      for (let i = 0; i < 10; i++) {
+        const x = rand(-W / 2, W / 2), z = rand(-H / 2, H / 2);
+        const wp = page.localToWorld(new THREE.Vector3(x, z, 0));
+        this.particles.glow.spawn({ x: wp.x, y: wp.y, z: wp.z, vx: rand(-0.3, 0.3), vy: rand(0.4, 1.2), vz: rand(-0.3, 0.3),
+          color: new THREE.Color(Math.random() < 0.5 ? '#ffb347' : gold), size: rand(0.08, 0.16), life: rand(0.4, 0.9), gravity: 0.6, drag: 0.8, twinkle: 0.8 });
+      }
+    }, () => { this.scene.remove(page); page.geometry.dispose(); mat.dispose(); tex.dispose(); seal.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); }); });
+  }
+
   // ---- helpers shared by the DM set pieces
   _ghost(geo, color, opacity = 1) {
     const m = new THREE.Mesh(geo, ghostMaterial(color));

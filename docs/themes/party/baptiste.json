@@ -22,7 +22,7 @@
   },
   "effects": {
     "crit": {
-      "preset": "debt",
+      "preset": "ledger",
       "color": "#f3c95a",
       "emblem": "themes/party/logos/baptiste-main.svg"
     },

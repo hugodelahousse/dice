@@ -47,7 +47,7 @@ THEMES = [
          font=font('Cinzel'), engrave={'depth': 2.5},
          emblemColor='#5a3b08',
          effects={
-                  'crit': {'preset': 'debt', 'color': '#f3c95a', 'emblem': 'themes/party/logos/baptiste-main.svg'},
+                  'crit': {'preset': 'ledger', 'color': '#f3c95a', 'emblem': 'themes/party/logos/baptiste-main.svg'},
                   'fumble': {'preset': 'dust', 'colors': ['#8a7a5c', '#6b5e47'], 'count': 14}},
          stage='#17151d'),
 ]

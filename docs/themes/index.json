@@ -30,6 +30,12 @@
     "group": "Fenwick"
   },
   {
+    "id": "fenwick-firebrand",
+    "name": "Fenwick — Firebrand",
+    "file": "fenwick/firebrand.json",
+    "group": "Fenwick"
+  },
+  {
     "id": "fenwick-pocket-watch",
     "name": "Fenwick — Pocket Watch",
     "file": "fenwick/pocket-watch.json",

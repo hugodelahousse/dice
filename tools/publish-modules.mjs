@@ -83,7 +83,7 @@ const BUNDLES = [{
   id: 'puck-offs-dice',
   title: 'The Puck offs — party dice',
   description: 'Every Puck off in one module: Fenwick, Legoless, Yashid, Marxim, Elandar and the DM. Each player picks their own set and crit / fumble effects in Dice So Nice.',
-  themes: ['fenwick-midnight-fireworks', 'legoless-night-veil', 'yashid-illumination', 'marxim-oath', 'elandar-wind', 'baptiste-gryphons-gold'],
+  themes: ['fenwick-midnight-fireworks', 'fenwick-firebrand', 'legoless-night-veil', 'yashid-illumination', 'marxim-oath', 'elandar-wind', 'baptiste-gryphons-gold'],
 }];
 for (const b of only ? [] : BUNDLES) {
   const page = await browser.newPage();

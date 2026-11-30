@@ -1,0 +1,25 @@
+{
+  "id": "fenwick-firebrand",
+  "name": "Fenwick — Firebrand",
+  "description": "Smouldering charcoal with ember sparks and glowing gold numerals. His fire-ferret on the 20; on a crit, a ferret of living flame bursts out, circles the table and dives back in.",
+  "category": "Fenwick",
+  "foreground": "#ffc46b",
+  "background": "#1e0f0c",
+  "outline": "#3a1206",
+  "outlineWidth": 0.05,
+  "edge": "none",
+  "material": "pristine",
+  "font": { "family": "Cinzel", "weight": 700, "url": "https://fonts.googleapis.com/css2?family=Cinzel:wght@700&display=swap" },
+  "fontScale": { "d100": 0.95 },
+  "texture": { "src": "assets/tex-fireworks.svg", "composite": "source-over", "opacity": 0.16 },
+  "labels": {
+    "d20": { "20": { "src": "assets/nat20-fire-ferret.svg" }, "1": { "src": "assets/nat1-spent-shell-ember.svg" } }
+  },
+  "emissive": { "color": "#ff9d3c", "intensity": 0.6 },
+  "engrave": { "depth": 1.8 },
+  "effects": {
+    "crit": { "preset": "fireFerret", "dice": ["d20"], "value": "max" },
+    "fumble": { "preset": "fizzle", "dice": ["d20"], "value": "min", "colors": ["#6e5a55", "#4a3a36"], "sparkColors": ["#ff8a2a"] }
+  },
+  "stageBackground": "#140b0a"
+}
