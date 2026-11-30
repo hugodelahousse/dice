@@ -2,7 +2,7 @@
   "id": "classic-ivory-dice",
   "title": "Classic Ivory (Dice So Nice!)",
   "description": "Plain ivory dice with ink-black numbers.",
-  "version": "2026.11.30.2321",
+  "version": "2026.11.30.2331",
   "authors": [
     {
       "name": "Dice Forge"
@@ -13,7 +13,7 @@
     "verified": "14"
   },
   "esmodules": [
-    "scripts/rt-2026-11-30-2321/dice.js"
+    "scripts/rt-2026-11-30-2331/dice.js"
   ],
   "relationships": {
     "requires": [

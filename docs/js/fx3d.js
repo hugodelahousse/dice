@@ -89,6 +89,103 @@ function tintedTexture(url, color) {
   return tex;
 }
 
+/** Wax seal texture: irregular red wax blob, glossy shading, raised rim, emblem embossed. Cached per emblem. */
+function waxSealTexture(emblemUrl) {
+  const key = 'wax:' + emblemUrl;
+  if (texCache.has(key)) return texCache.get(key);
+  const N = 256, c = document.createElement('canvas');
+  c.width = c.height = N;
+  const x = c.getContext('2d');
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  // irregular outline
+  const blob = (r0, wob, seed) => {
+    x.beginPath();
+    for (let i = 0; i <= 64; i++) {
+      const a = (i / 64) * Math.PI * 2;
+      const r = r0 * (1 + wob * (Math.sin(a * 5 + seed) * 0.5 + Math.sin(a * 9 + seed * 2.3) * 0.3 + Math.sin(a * 13 + seed) * 0.2));
+      const px = N / 2 + Math.cos(a) * r, py = N / 2 + Math.sin(a) * r;
+      i ? x.lineTo(px, py) : x.moveTo(px, py);
+    }
+    x.closePath();
+  };
+  blob(118, 0.06, 1.7);
+  let gr = x.createRadialGradient(N * 0.4, N * 0.35, 10, N / 2, N / 2, 125);
+  gr.addColorStop(0, '#d2412f'); gr.addColorStop(0.55, '#9b1b14'); gr.addColorStop(1, '#5c0c09');
+  x.fillStyle = gr; x.fill();
+  // raised rim
+  x.lineWidth = 9; x.strokeStyle = 'rgba(255,140,120,0.28)';
+  x.beginPath(); x.arc(N / 2, N / 2, 84, 0, Math.PI * 2); x.stroke();
+  x.lineWidth = 4; x.strokeStyle = 'rgba(40,0,0,0.45)';
+  x.beginPath(); x.arc(N / 2 + 2, N / 2 + 3, 92, 0, Math.PI * 2); x.stroke();
+  // glossy highlight
+  gr = x.createRadialGradient(N * 0.33, N * 0.28, 2, N * 0.33, N * 0.28, 70);
+  gr.addColorStop(0, 'rgba(255,220,210,0.55)'); gr.addColorStop(1, 'rgba(255,220,210,0)');
+  x.fillStyle = gr; blob(118, 0.06, 1.7); x.fill();
+  tex.needsUpdate = true;
+  if (emblemUrl) {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      // emboss: a dark pressed-in copy offset down-right, then a light edge offset up-left
+      const s = 130, o = N / 2 - s / 2;
+      const tint = (col) => { const t = document.createElement('canvas'); t.width = t.height = s; const tx = t.getContext('2d'); tx.drawImage(img, 0, 0, s, s); tx.globalCompositeOperation = 'source-in'; tx.fillStyle = col; tx.fillRect(0, 0, s, s); return t; };
+      x.drawImage(tint('rgba(255,170,150,0.55)'), o - 2, o - 2);
+      x.drawImage(tint('rgba(45,0,0,0.85)'), o + 2, o + 2);
+      x.drawImage(tint('#7d130e'), o, o);
+      tex.needsUpdate = true;
+    };
+    img.src = emblemUrl;
+  }
+  texCache.set(key, tex);
+  return tex;
+}
+
+/**
+ * A flat ribbon of fire that follows a polyline (used for the fire ferret's body, legs and ears).
+ * set(points, widths, sides) moves it; colour runs along the ribbon, brightest at its centre line.
+ */
+function fireRibbon(n, colors) {
+  const pos = new Float32Array(n * 2 * 3), uv = new Float32Array(n * 2 * 2), idx = [];
+  for (let i = 0; i < n; i++) {
+    uv.set([i / (n - 1), -1, i / (n - 1), 1], i * 4);
+    if (i < n - 1) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  const mat = lightBlend(new THREE.ShaderMaterial({
+    uniforms: { uTime: { value: 0 }, uOpacity: { value: 0 }, uC0: { value: new THREE.Color(colors[0]) }, uC1: { value: new THREE.Color(colors[1]) }, uC2: { value: new THREE.Color(colors[2]) }, uC3: { value: new THREE.Color(colors[3]) } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+    fragmentShader: `uniform float uTime; uniform float uOpacity; uniform vec3 uC0; uniform vec3 uC1; uniform vec3 uC2; uniform vec3 uC3; varying vec2 vUv;
+      float h(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
+      float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
+      void main(){
+        float s = vUv.x, a = abs(vUv.y);
+        vec3 col = s < 0.33 ? mix(uC0, uC1, s / 0.33) : s < 0.66 ? mix(uC1, uC2, (s - 0.33) / 0.33) : mix(uC2, uC3, (s - 0.66) / 0.34);
+        float flick = n(vec2(s * 12.0 - uTime * 6.0, vUv.y * 3.0 + uTime * 2.0));
+        float edge = 1.0 - smoothstep(0.35 + 0.45 * flick, 1.0, a);
+        float core = 1.0 - smoothstep(0.0, 0.55, a);
+        gl_FragColor = vec4(col * (0.75 + 0.9 * core) * edge * uOpacity, 1.0);
+      }`,
+    transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide,
+  }));
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 9;
+  return {
+    mesh,
+    set(points, widths, sides) {
+      for (let i = 0; i < n; i++) {
+        const p = points[i], w = widths[i], sd = sides[i];
+        pos.set([p.x + sd.x * w, p.y, p.z + sd.z * w, p.x - sd.x * w, p.y, p.z - sd.z * w], i * 6);
+      }
+      geo.attributes.position.needsUpdate = true;
+    },
+  };
+}
+
 // ---------- 3D warhammer (procedural) ----------
 const _texOnce = new Map();
 const once = (key, make) => (_texOnce.has(key) ? _texOnce.get(key) : (_texOnce.set(key, make()), _texOnce.get(key)));
@@ -698,6 +795,12 @@ export class SetPieces {
     const L = 2.8 * S;
     const tan = new THREE.Vector3(), side = new THREE.Vector3(), p0 = new THREE.Vector3(), q = new THREE.Vector3();
     const spine = []; // per-frame spine points (world units) for legs/ears
+    // a solid body of flame: ribbons for body, legs and ears (sparks stream off them)
+    const hexes = c.colors || ['#ffd27a', '#ff9a2e', '#ff5a1a', '#b8200e'];
+    const ribbons = { body: fireRibbon(41, hexes), legs: [0, 1, 2, 3].map(() => fireRibbon(6, [hexes[1], hexes[1], hexes[2], hexes[2]])), ears: [0, 1].map(() => fireRibbon(4, [hexes[0], hexes[0], hexes[1], hexes[1]])) };
+    const allRibbons = [ribbons.body, ...ribbons.legs, ...ribbons.ears];
+    for (const r of allRibbons) this.scene.add(r.mesh);
+    let fade = 0;
     const ferretFrame = (t, time, dt) => {
       // head follows the path; the body trails behind along the path, rippling sideways
       const head = Math.min(0.999, t);
@@ -712,7 +815,38 @@ export class SetPieces {
         p0.addScaledVector(side, wave);
         spine.push({ p: p0.clone(), side: side.clone(), tan: tan.clone(), s });
       }
-      const rate = (c.rate || 70) * dt; // particles per spine point per frame
+      // body ribbon follows the spine, as wide as the body (a little fuller for the glow)
+      ribbons.body.set(spine.map((x) => x.p), spine.map((x) => radius(x.s) * S * 2.3), spine.map((x) => x.side));
+      // legs: front pair reaching forward, hind pair stretched back, tapering paws
+      let li = 0;
+      const legRibbon = (sAt, forward, len) => {
+        const bb = spine[Math.round(sAt * 40)];
+        for (const sgn of [-1, 1]) {
+          const pts = [], ws = [], sds = [];
+          for (let j = 0; j < 6; j++) {
+            const f = j / 5;
+            pts.push(bb.p.clone().addScaledVector(bb.side, sgn * (0.12 + 0.5 * f) * S).addScaledVector(bb.tan, forward * 0.55 * f * S * len).add(new THREE.Vector3(0, -0.05 * f, 0)));
+            ws.push(0.2 * S * (1 - f * 0.5));
+            sds.push(bb.tan);
+          }
+          ribbons.legs[li++].set(pts, ws, sds);
+        }
+      };
+      legRibbon(0.2, 1, 1);
+      legRibbon(0.62, -1, 1.2);
+      const hd = spine[3];
+      ribbons.ears.forEach((ear, k) => {
+        const sgn = k ? 1 : -1, pts = [], ws = [], sds = [];
+        for (let j = 0; j < 4; j++) {
+          const f = j / 3;
+          pts.push(hd.p.clone().addScaledVector(hd.side, sgn * (0.2 + 0.18 * f) * S).addScaledVector(hd.tan, -0.3 * f * S).add(new THREE.Vector3(0, 0.05, 0)));
+          ws.push(0.16 * S * (1 - f * 0.85));
+          sds.push(hd.tan);
+        }
+        ear.set(pts, ws, sds);
+      });
+      for (const r of allRibbons) { r.mesh.material.uniforms.uOpacity.value = fade; r.mesh.material.uniforms.uTime.value = time; }
+      const rate = (c.rate || 22) * dt; // particles per spine point per frame
       for (const { p, side: sd, tan: tg, s } of spine) {
         const r = radius(s) * S;
         let n = rate * (0.5 + r * 2.2); n = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0);
@@ -722,7 +856,7 @@ export class SetPieces {
           P.glow.spawn({
             x: p.x + sd.x * Math.cos(a) * d, y: p.y + Math.sin(a) * d * 0.8, z: p.z + sd.z * Math.cos(a) * d,
             vx: -tg.x * 0.9 + rand(-0.3, 0.3), vy: rand(0.2, 0.9), vz: -tg.z * 0.9 + rand(-0.3, 0.3),
-            color: col, size: (0.09 + r * 0.32) * rand(0.7, 1.15), life: rand(0.12, 0.24) * (s > 0.7 ? 1.4 : 1), gravity: 1.2, drag: 2, twinkle: 0.3,
+            color: col, size: (0.07 + r * 0.22) * rand(0.7, 1.15), life: rand(0.12, 0.24) * (s > 0.7 ? 1.4 : 1), gravity: 1.2, drag: 2, twinkle: 0.3,
           });
         }
       }
@@ -738,8 +872,6 @@ export class SetPieces {
           }
         }
       };
-      limb(0.2, 1, 1);
-      limb(0.62, -1, 1.2);
       // ears and two white-hot eyes
       const h = spine[2];
       for (const sgn of [-1, 1]) {
@@ -760,8 +892,9 @@ export class SetPieces {
     let time = 0;
     this.task(0, dur, (p, dt) => {
       time += dt;
+      fade = Math.min(1, p / 0.06) * (p > 0.96 ? 1 - (p - 0.96) / 0.04 : 1);
       ferretFrame(ease.inOut(p) * 0.85 + p * 0.15, time, dt);
-    });
+    }, () => allRibbons.forEach((r) => this.remove(r.mesh)));
     // the dive: explodes into a fire burst
     this.at(dur, () => {
       this.shake(0.5, 0.45);
@@ -855,18 +988,22 @@ export class SetPieces {
       r.userData.sg = sg;
       return r;
     });
-    // red wax seal with the gold gryphon
+    // a real wax seal: irregular blob of glossy red wax, raised rim, the gryphon pressed in; drawn above the page
+    const sealTex = waxSealTexture(c.emblem);
     const seal = new THREE.Group();
-    const wax = new THREE.Mesh(new THREE.CircleGeometry(0.42, 40), new THREE.MeshBasicMaterial({ color: '#9e1f17', transparent: true, depthWrite: false, opacity: 0 }));
-    const mark = new THREE.Mesh(new THREE.CircleGeometry(0.34, 40), new THREE.MeshBasicMaterial({ map: c.emblem ? tintedTexture(c.emblem, gold) : null, color: '#ffffff', transparent: true, depthWrite: false, opacity: 0 }));
-    mark.position.z = 0.005;
-    seal.add(wax, mark);
-    seal.material = { set opacity(v) { wax.material.opacity = v * 0.95; mark.material.opacity = v; } };
+    const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.5, 40), new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, depthWrite: false, depthTest: false, opacity: 0 }));
+    shadow.position.set(0.05, -0.06, 0.01);
+    const wax = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 1.05), new THREE.MeshBasicMaterial({ map: sealTex, transparent: true, depthWrite: false, depthTest: false, opacity: 0 }));
+    wax.position.z = 0.03;
+    shadow.renderOrder = 9;
+    wax.renderOrder = 10;
+    seal.add(shadow, wax);
+    seal.material = { set opacity(v) { wax.material.opacity = v; shadow.material.opacity = v * 0.35; } };
     page.add(seal);
     const top = 210, step = (ch - top - 90) / names.length;
     seal.position.set(W * 0.2, (0.5 - (top + victim * step - 14) / ch) * H, 0.02); // over the struck line's sum
-    const T = { unroll: 0.45, write: 1.1, strike: 0.35, burn: 0.9 };
-    const t1 = T.unroll, t2 = t1 + T.write, t3 = t2 + T.strike, t4 = t3 + 0.55;
+    const T = { unroll: 0.45, write: 1.1, strike: 0.35, burn: 1.1 };
+    const t1 = T.unroll, t2 = t1 + T.write, t3 = t2 + T.strike, t4 = t3 + 1.0; // hold on the sealed page
     this.flash(pos, gold, 30, 0.4);
     this.task(0, T.unroll, (p) => {
       const r = ease.out(p);
@@ -888,7 +1025,7 @@ export class SetPieces {
     // burn away, shedding embers
     this.task(t4, T.burn, (p) => {
       mat.uniforms.uBurn.value = ease.inOut(p) * 1.05;
-      seal.material.opacity = 1 - p;
+      seal.material.opacity = p < 0.75 ? 1 : 1 - (p - 0.75) / 0.25; // the seal outlasts the page
       for (let i = 0; i < 10; i++) {
         const x = rand(-W / 2, W / 2), z = rand(-H / 2, H / 2);
         const wp = page.localToWorld(new THREE.Vector3(x, z, 0));
