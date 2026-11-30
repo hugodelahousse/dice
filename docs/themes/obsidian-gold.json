@@ -9,5 +9,12 @@
   "outlineWidth": 0.05,
   "edge": "none",
   "material": "pristine",
-  "font": { "family": "Cinzel", "weight": 700, "url": "https://fonts.googleapis.com/css2?family=Cinzel:wght@700&display=swap" }
+  "font": {
+    "family": "Cinzel",
+    "weight": 700,
+    "url": "https://fonts.googleapis.com/css2?family=Cinzel:wght@700&display=swap"
+  },
+  "engrave": {
+    "depth": 1.8
+  }
 }

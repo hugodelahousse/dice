@@ -66,5 +66,8 @@
         "#ffcf5c"
       ]
     }
+  },
+  "engrave": {
+    "depth": 1.8
   }
 }

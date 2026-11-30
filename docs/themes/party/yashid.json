@@ -35,6 +35,9 @@
       "count": 14
     }
   },
+  "engrave": {
+    "depth": 1.8
+  },
   "category": "Puck offs",
   "edge": "none",
   "labels": {

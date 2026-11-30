@@ -8,5 +8,11 @@
   "outline": "none",
   "edge": "none",
   "material": "plastic",
-  "font": { "family": "Georgia", "weight": "bold" }
+  "font": {
+    "family": "Georgia",
+    "weight": "bold"
+  },
+  "engrave": {
+    "depth": 1.8
+  }
 }

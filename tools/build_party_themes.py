@@ -59,6 +59,7 @@ for t in THEMES:
     tinted = re.sub(r'fill="#000000"', f'fill="{t.get("emblemColor", t["foreground"])}"', logo)
     open(os.path.join(PARTY, 'assets', f"{t['char']}-nat20.svg"), 'w').write(tinted)
     theme = {k: v for k, v in t.items() if k not in ('char', 'stage', 'emblemColor', 'pocket')}
+    theme.setdefault('engrave', {'depth': 1.8})  # carved numerals across the board (Dice So Nice: enable bump mapping)
     theme.update({'category': 'Puck offs', 'edge': 'none',
                   'labels': {'d20': {'20': {'src': f"assets/{t['char']}-nat20.svg", **({'pocket': True} if t.get('pocket') else {})}}},
                   'stageBackground': t['stage']})
