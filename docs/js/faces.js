@@ -121,13 +121,13 @@ function fontPx(theme, type, size) {
  * Draws one label (text or image) centred at (x,y) with rotation, onto ctx.
  * mode: 'color' (normal), 'mask' (white glyph for emissive maps)
  */
-function drawLabel(ctx, theme, assets, type, value, x, y, rot, px, mode) {
+function drawLabel(ctx, theme, assets, type, value, x, y, rot, px, mode, imagePx = px * 1.6) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(rot);
   const img = labelImageFor(assets, type, value);
   if (img && img.img) {
-    const s = px * 1.9 * img.scale;
+    const s = imagePx * img.scale;
     if (mode === 'mask') {
       // silhouette of the image
       const tmp = makeCanvas(Math.ceil(s));
@@ -136,6 +136,7 @@ function drawLabel(ctx, theme, assets, type, value, x, y, rot, px, mode) {
       tctx.globalCompositeOperation = 'source-in';
       tctx.fillStyle = '#fff';
       tctx.fillRect(0, 0, s, s);
+      ctx.globalAlpha = 0.3; // images glow softly so their detail stays readable
       ctx.drawImage(tmp, -s / 2, -s / 2, s, s);
     } else {
       ctx.drawImage(img.img, -s / 2, -s / 2, s, s);
@@ -200,14 +201,15 @@ export function renderFace(theme, assets, dieGeo, type, faceIndex, size = 512) {
   }
   const px = fontPx(theme, type, size);
   const labels = faceLabels(dieGeo, type, faceIndex);
-  for (const l of labels) drawLabel(ctx, theme, assets, type, l.value, l.x * size, l.y * size, l.rot, px, 'color');
+  const ipx = SHAPES[shapeOf(type)].imageScale * size;
+  for (const l of labels) drawLabel(ctx, theme, assets, type, l.value, l.x * size, l.y * size, l.rot, px, 'color', ipx);
   let emissive = null;
   if (theme.emissive) {
     emissive = makeCanvas(size);
     const e = emissive.getContext('2d');
     e.fillStyle = '#000';
     e.fillRect(0, 0, size, size);
-    for (const l of labels) drawLabel(e, theme, assets, type, l.value, l.x * size, l.y * size, l.rot, px, 'mask');
+    for (const l of labels) drawLabel(e, theme, assets, type, l.value, l.x * size, l.y * size, l.rot, px, 'mask', ipx);
   }
   return { map, emissive };
 }
@@ -221,7 +223,8 @@ export function renderLabelImage(theme, assets, dieGeo, type, faceIndex, size = 
   const ctx = c.getContext('2d');
   if (mode === 'mask') { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, size, size); }
   const px = fontPx(theme, type, size);
-  for (const l of faceLabels(dieGeo, type, faceIndex)) drawLabel(ctx, theme, assets, type, l.value, l.x * size, l.y * size, l.rot, px, mode);
+  const ipx = SHAPES[shapeOf(type)].imageScale * size;
+  for (const l of faceLabels(dieGeo, type, faceIndex)) drawLabel(ctx, theme, assets, type, l.value, l.x * size, l.y * size, l.rot, px, mode, ipx);
   return c;
 }
 

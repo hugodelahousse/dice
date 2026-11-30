@@ -247,6 +247,7 @@ async function start() {
     state.pool = {};
     for (const d of diceParam.split(',')) state.pool[d] = (state.pool[d] || 0) + 1;
   }
+  if (params.get('show')) scene.showValue = +params.get('show');
   if (params.get('spin') === '0') { scene.spin = false; $('#spin').checked = false; }
   await loadThemeIndex();
   if (params.get('themeUrl')) {

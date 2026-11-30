@@ -1,7 +1,11 @@
 #!/usr/bin/env node
 // Screenshot dice with the real renderer.
 // Usage: node tools/preview.mjs --theme docs/themes/foo.json [--dice d20,d6] [--out out.png]
-//        [--mode preview|roll] [--width 1200 --height 800] [--spin 0] [--bg]
+//        [--mode preview|roll] [--topdown] [--show 1] [--closeup 0.6]
+//        [--width 1200 --height 800] [--scale 2] [--ui 1]
+//   --themeId <id>   use a theme registered in docs/themes/index.json instead of --theme
+//   --show <n>       face value turned toward the camera in preview mode (default: highest)
+//   --closeup <k>    multiply camera distance by k (<1 = closer)
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -37,6 +41,7 @@ if (args.theme) {
 }
 if (args.themeId) q.set('theme', args.themeId);
 if (args.dice) q.set('dice', args.dice);
+if (args.show) q.set('show', args.show);
 const width = +(args.width || 1200), height = +(args.height || 800);
 const browser = await playwright.chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: +(args.scale || 1) });

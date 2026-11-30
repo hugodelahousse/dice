@@ -109,6 +109,7 @@ function assignValues(shape, faces, verts) {
     });
     return;
   }
+  if (shape === 'd8' || shape === 'd12' || shape === 'd20') return assignSpread(faces);
   // general: walk faces sorted by "height" so low numbers cluster near the bottom
   const remaining = [...faces].sort((a, b) => a.normal.y - b.normal.y || angleXZ(a.center) - angleXZ(b.center));
   let lo = 1, hi = n;
@@ -124,6 +125,42 @@ function assignValues(shape, faces, verts) {
     }
   }
 }
+// Opposite faces sum to n+1 and neighbouring faces get spread-out values (like real dice):
+// deterministic random search maximising the smallest neighbour difference, then the total.
+function assignSpread(faces) {
+  const n = faces.length;
+  const pairs = [];
+  const seen = new Set();
+  for (const f of faces) {
+    if (seen.has(f)) continue;
+    const o = closestOpposite(f, faces);
+    seen.add(f); seen.add(o);
+    pairs.push([faces.indexOf(f), faces.indexOf(o)]);
+  }
+  const adj = [];
+  faces.forEach((f, i) => faces.forEach((g, j) => {
+    if (j > i && f.verts.filter((v) => g.verts.includes(v)).length >= 2) adj.push([i, j]);
+  }));
+  let seed = 1234567;
+  const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+  let best = null, bestScore = -Infinity;
+  const vals = new Array(n);
+  for (let iter = 0; iter < 4000; iter++) {
+    const order = pairs.map((p, k) => [rnd(), k]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+    order.forEach((k, rank) => {
+      const [a, b] = pairs[k];
+      const lo = rank + 1, hi = n - rank;
+      if (rnd() < 0.5) { vals[a] = lo; vals[b] = hi; } else { vals[a] = hi; vals[b] = lo; }
+    });
+    let minD = Infinity, sum = 0;
+    for (const [i, j] of adj) { const d = Math.abs(vals[i] - vals[j]); minD = Math.min(minD, d); sum += d; }
+    // also keep high numbers from clustering around a vertex
+    const score = minD * 1000 + sum;
+    if (score > bestScore) { bestScore = score; best = [...vals]; }
+  }
+  faces.forEach((f, i) => (f.value = best[i]));
+}
+
 function angleXZ(c) { return Math.atan2(c.z, c.x); }
 function closestOpposite(f, faces) {
   let best = null, bd = Infinity;
@@ -139,12 +176,13 @@ function closestOpposite(f, faces) {
 // radius: circumscribed radius in world units; labelScale: label height relative to face texture
 // labelOffset: label center shift along the face "up" axis (fraction of face radius, negative = down)
 export const SHAPES = {
-  d4: { radius: 1.45, labelScale: 0.25, chamfer: 0.05 },
-  d6: { radius: 1.25, labelScale: 0.5, chamfer: 0.09 },
-  d8: { radius: 1.15, labelScale: 0.36, labelOffset: -0.08, chamfer: 0.07 },
-  d10: { radius: 1.1, labelScale: 0.36, labelOffset: -0.2, chamfer: 0.06 },
-  d12: { radius: 1.2, labelScale: 0.4, chamfer: 0.07 },
-  d20: { radius: 1.25, labelScale: 0.34, labelOffset: -0.08, chamfer: 0.06 },
+  // imageScale: size of custom label images relative to the face texture
+  d4: { radius: 1.45, labelScale: 0.25, imageScale: 0.3, chamfer: 0.05 },
+  d6: { radius: 1.25, labelScale: 0.5, imageScale: 0.62, chamfer: 0.09 },
+  d8: { radius: 1.15, labelScale: 0.36, imageScale: 0.46, labelOffset: -0.08, chamfer: 0.07 },
+  d10: { radius: 1.1, labelScale: 0.36, imageScale: 0.42, labelOffset: -0.2, chamfer: 0.06 },
+  d12: { radius: 1.2, labelScale: 0.4, imageScale: 0.6, chamfer: 0.07 },
+  d20: { radius: 1.25, labelScale: 0.34, imageScale: 0.46, labelOffset: -0.08, chamfer: 0.06 },
 };
 
 const cache = new Map();
@@ -211,6 +249,7 @@ export function getDieGeometry(shape) {
     faces: faces.map((f) => ({
       value: f.value,
       normal: f.normal.clone(),
+      up: f.frame.up.clone(),
       labelCenter: f.labelCenter,
       cornerLabels: f.cornerLabels,
     })),
@@ -338,12 +377,18 @@ export function readTopValue(dieGeo, quaternion) {
 }
 
 /** Quaternion that puts the face with `value` facing the given direction (default +Z, toward camera). */
-export function quaternionShowing(dieGeo, value, dir = new THREE.Vector3(0, 0, 1)) {
+export function quaternionShowing(dieGeo, value, dir = new THREE.Vector3(0, 0, 1), screenUp = null) {
   if (dieGeo.shape === 'd4') {
     const i = dieGeo.vertexValues.indexOf(value);
     const v = dieGeo.vertices[i].clone().normalize();
     return new THREE.Quaternion().setFromUnitVectors(v, dir);
   }
   const f = dieGeo.faces.find((x) => x.value === value) || dieGeo.faces[0];
-  return new THREE.Quaternion().setFromUnitVectors(f.normal, dir);
+  const q = new THREE.Quaternion().setFromUnitVectors(f.normal, dir);
+  if (!screenUp) return q;
+  // spin around the view axis so the face's label stands upright
+  const up = f.up.clone().applyQuaternion(q);
+  const want = screenUp.clone().sub(dir.clone().multiplyScalar(screenUp.dot(dir))).normalize();
+  const ang = Math.atan2(new THREE.Vector3().crossVectors(up, want).dot(dir), up.dot(want));
+  return new THREE.Quaternion().setFromAxisAngle(dir, ang).multiply(q);
 }

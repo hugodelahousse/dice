@@ -1,0 +1,19 @@
+{
+  "id": "fenwick-pocket-watch",
+  "name": "Fenwick — Pocket Watch",
+  "description": "Brushed lavender metal with a faint gear-work engraving and antique-gold numerals, for the chronurgist side. Nat 20: his weasel napping on a watch face. Nat 1: a cracked hourglass.",
+  "category": "Fenwick",
+  "foreground": "#f3d98f",
+  "background": "#a893cf",
+  "outline": "#3d2a12",
+  "outlineWidth": 0.07,
+  "edge": "#d8b86a",
+  "material": "metal",
+  "font": { "family": "Cinzel", "weight": 700, "url": "https://fonts.googleapis.com/css2?family=Cinzel:wght@700&display=swap" },
+  "fontScale": { "d100": 0.95 },
+  "texture": { "src": "assets/tex-gears.svg", "composite": "source-over", "opacity": 0.45 },
+  "labels": {
+    "d20": { "20": { "src": "assets/weasel-clock.svg", "scale": 1.1 }, "1": { "src": "assets/hourglass-cracked.svg" } }
+  },
+  "stageBackground": "#1d1a24"
+}

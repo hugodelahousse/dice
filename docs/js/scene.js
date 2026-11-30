@@ -1,14 +1,13 @@
 // Three.js scene + cannon-es physics for previewing and rolling dice.
 import * as THREE from '../vendor/three.module.js';
 import { OrbitControls } from '../vendor/OrbitControls.js';
-import { RoomEnvironment } from '../vendor/RoomEnvironment.js';
 import * as CANNON from '../vendor/cannon-es.js';
 import { getDieGeometry, readTopValue, quaternionShowing } from './geometry.js';
 import { renderFace, shapeOf, normalizeTheme, loadThemeAssets } from './faces.js';
 
 const MATERIAL_PRESETS = {
   plastic: { roughness: 0.5, metalness: 0, clearcoat: 0.15, clearcoatRoughness: 0.4 },
-  metal: { roughness: 0.32, metalness: 0.85 },
+  metal: { roughness: 0.42, metalness: 0.7 },
   glass: { roughness: 0.04, metalness: 0, clearcoat: 1, transparent: true, opacity: 0.78, transmission: 0 },
   wood: { roughness: 0.85, metalness: 0 },
   chrome: { roughness: 0.06, metalness: 1 },
@@ -16,9 +15,36 @@ const MATERIAL_PRESETS = {
   velvet: { roughness: 1, metalness: 0, sheen: 1, sheenRoughness: 0.5 },
   resin: { roughness: 0.12, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.05 },
   frosted: { roughness: 0.65, metalness: 0, transparent: true, opacity: 0.88 },
-  pristine: { roughness: 0.1, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.02 },
+  pristine: { roughness: 0.14, metalness: 0, clearcoat: 0.8, clearcoatRoughness: 0.08 },
   iridescent: { roughness: 0.22, metalness: 0.15, iridescence: 1, iridescenceIOR: 1.6, iridescenceThicknessRange: [200, 800], clearcoat: 0.6 },
 };
+
+// Dim studio with a few small softboxes, placed so flat faces looking at the camera
+// don't mirror a big bright panel (which washes labels out).
+function studioEnvironment() {
+  const env = new THREE.Scene();
+  const room = new THREE.Mesh(
+    new THREE.SphereGeometry(50, 32, 16),
+    new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      uniforms: {},
+      vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+      fragmentShader: 'varying vec3 vP; void main(){ float h = normalize(vP).y; vec3 top = vec3(0.42,0.40,0.48); vec3 bot = vec3(0.06,0.05,0.08); gl_FragColor = vec4(mix(bot, top, smoothstep(-0.3, 0.9, h)), 1.0); }',
+    })
+  );
+  env.add(room);
+  const box = (w, h, pos, intensity) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(intensity, intensity, intensity), side: THREE.DoubleSide }));
+    m.position.set(...pos);
+    m.lookAt(0, 0, 0);
+    env.add(m);
+  };
+  box(14, 14, [0, 40, -10], 2.2);    // overhead key
+  box(10, 20, [-38, 14, -14], 1.4);  // left strip
+  box(10, 20, [36, 10, -20], 1.0);   // right strip
+  box(8, 8, [10, 6, 40], 0.6);       // small fill behind camera, off-axis
+  return env;
+}
 
 export class DiceScene {
   constructor(container, { onResults, onTotalChange } = {}) {
@@ -44,15 +70,15 @@ export class DiceScene {
     const scene = (this.scene = new THREE.Scene());
     this.setBackground('#1d1a24');
     const pmrem = new THREE.PMREMGenerator(renderer);
-    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    scene.environmentIntensity = 0.45;
+    scene.environment = pmrem.fromScene(studioEnvironment(), 0.03).texture;
+    scene.environmentIntensity = 1;
 
     const camera = (this.camera = new THREE.PerspectiveCamera(38, 1, 0.1, 200));
     camera.position.set(0, 17, 11);
     camera.lookAt(0, 0, 0);
 
     const key = new THREE.DirectionalLight(0xffffff, 2.2);
-    key.position.set(-6, 16, 8);
+    key.position.set(-10, 15, -3);
     key.castShadow = true;
     key.shadow.mapSize.set(2048, 2048);
     Object.assign(key.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 50 });
@@ -176,18 +202,18 @@ export class DiceScene {
     const cols = Math.max(1, Math.min(n, Math.round(Math.sqrt(n * aspect * 1.3))));
     const rows = Math.ceil(n / cols);
     const gap = 3.2;
+    this._fitCamera(cols, rows, gap);
     this.dice.forEach((d, i) => {
       const r = Math.floor(i / cols), c = i % cols;
       const inRow = Math.min(cols, n - r * cols);
       d.home = new THREE.Vector3((c - (inRow - 1) / 2) * gap, 1.8, (r - (rows - 1) / 2) * gap);
       d.mesh.position.copy(d.home);
       // show the highest face toward the camera
-      const max = d.type === 'd100' ? 10 : d.geo.faces.length === 4 ? 4 : d.geo.faces.length;
+      const max = this.showValue && this.showValue <= (d.type === 'd100' ? 10 : d.geo.faces.length) ? this.showValue : d.type === 'd100' ? 10 : d.geo.faces.length;
       const toCam = new THREE.Vector3().subVectors(this.camera.position, d.home).normalize();
-      d.mesh.quaternion.copy(quaternionShowing(d.geo, max, toCam));
+      d.mesh.quaternion.copy(quaternionShowing(d.geo, max, toCam, new THREE.Vector3(0, 1, 0)));
       d.value = null;
     });
-    this._fitCamera(cols, rows, gap);
   }
 
   _fitCamera(cols, rows, gap) {
@@ -197,8 +223,8 @@ export class DiceScene {
     const distW = (w / 2 + 1.5) / Math.tan(fov / 2) / this.camera.aspect;
     const dist = Math.max(distH, distW, 9);
     const dir = new THREE.Vector3(0, 0.84, 0.54).normalize();
-    this.camera.position.copy(dir.multiplyScalar(dist)).add(new THREE.Vector3(0, 1.2, 0));
-    this.controls.target.set(0, 1.2, 0);
+    this.camera.position.copy(dir.multiplyScalar(dist)).add(new THREE.Vector3(0, 1.8, 0));
+    this.controls.target.set(0, 1.8, 0);
     this.controls.update();
   }
 

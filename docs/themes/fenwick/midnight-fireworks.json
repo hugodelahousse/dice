@@ -1,0 +1,20 @@
+{
+  "id": "fenwick-midnight-fireworks",
+  "name": "Fenwick — Midnight Fireworks",
+  "description": "The night sky of a festival: deep indigo with pastel lavender, gold and pink bursts. Glowing gold numerals; the nat 20 is his weasel inside a ring of sparks.",
+  "category": "Fenwick",
+  "foreground": "#ffe3a1",
+  "background": "#221a40",
+  "outline": "#0f0b1f",
+  "outlineWidth": 0.05,
+  "edge": "#8f7ccc",
+  "material": "pristine",
+  "font": { "family": "Marcellus SC", "weight": 400, "url": "https://fonts.googleapis.com/css2?family=Marcellus+SC&display=swap" },
+  "fontScale": { "d100": 0.95 },
+  "texture": { "src": "assets/tex-fireworks.svg", "composite": "source-over", "opacity": 0.6 },
+  "labels": {
+    "d20": { "20": { "src": "assets/weasel-sparkler.svg", "scale": 1.15 }, "1": { "src": "assets/fizzle.svg" } }
+  },
+  "emissive": { "color": "#ffcf5c", "intensity": 0.55 },
+  "stageBackground": "#17131f"
+}
