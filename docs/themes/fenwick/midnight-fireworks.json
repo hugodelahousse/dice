@@ -1,7 +1,7 @@
 {
   "id": "fenwick-midnight-fireworks",
   "name": "Fenwick — Midnight Fireworks",
-  "description": "The night sky of a festival: deep indigo with pastel lavender, gold and pink bursts. Glowing gold numerals; the nat 20 is his weasel inside a ring of sparks.",
+  "description": "The night sky of a festival: deep indigo with pastel lavender, gold and pink bursts. Glowing gold numerals; a nat 20 blooms into a gold chrysanthemum firework, a nat 1 is a shell that never opened.",
   "category": "Fenwick",
   "foreground": "#ffe3a1",
   "background": "#221a40",
@@ -25,11 +25,12 @@
   "labels": {
     "d20": {
       "20": {
-        "src": "assets/weasel-sparkler.svg",
-        "scale": 1.15
+        "src": "assets/nat20-chrysanthemum.svg",
+        "scale": 1.3
       },
       "1": {
-        "src": "assets/fizzle.svg"
+        "src": "assets/nat1-spent-shell.svg",
+        "scale": 1.35
       }
     }
   },

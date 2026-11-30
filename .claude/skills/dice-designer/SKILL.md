@@ -46,11 +46,17 @@ Put everything in `docs/themes/<character>/`:
 docs/themes/<character>/<variant>.json
 docs/themes/<character>/assets/*.svg
 ```
-- **Nat-20 image**: square `viewBox="0 0 256 256"`, subject centred and inside the middle ~75% (d20 faces are
-  triangles). Make it read as a **silhouette** at 60 px. Use bold shapes and a 6–10 px dark outline or halo
-  for contrast against the body, and at most 3–4 colours. It replaces the "20" numeral, so the image itself should
-  shout "max roll", for example with a burst or halo behind the figure.
-- **Nat-1 image** (optional, adds humour): a fizzled or broken version of the motif.
+- **Art style for nat-20 / nat-1 images: emblem, not cartoon.** Draw them as refined, single-colour emblems in the
+  numeral colour, like a symbol inlaid or engraved on premium dice. Use crisp geometry, tapered rays, rings and
+  sparks, with negative-space cuts for detail.
+  **Never** use cartoon mascots: no googly eyes, thick black outlines, multi-colour fills or "sticker" looks.
+  Don't trace character portraits either, because they carry far too much detail for a die face.
+  Abstract motifs that evoke the character (their magic, title, signature item) often beat drawing the character
+  or their pet. Fenwick's final nat 20 is a gold chrysanthemum firework, and his nat 1 is a firework shell that never opened.
+- Square `viewBox="0 0 256 256"`, centred, inside the middle ~80% (d20 faces are triangles), readable at 60 px.
+- **Nat-1 image:** the same motif, failed: fizzled, unopened or cracked. It should be funny or sad, never cartoonish.
+- **Show the designs on their own first** (a contact sheet of SVGs on the die colour), 3–6 concepts, and let the
+  user pick before putting them on dice. Then present 2–3 matching nat-1 options for the chosen nat 20.
 - **Texture**: seamless all-over pattern in a 256×256 viewBox (sparkles, runes, filigree, grain, stars).
   The texture is stretched across each face's bounding square, so avoid a single central motif.
 - Hand-write SVG paths. Prefer simple primitives (circle, ellipse, path with a few curves, polygon) over
