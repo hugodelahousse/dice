@@ -38,7 +38,7 @@
     },
     "crit": {
       "preset": "hammer",
-      "hammerColor": "#f0c96a",
+      "hammerColor": "#d9a942",
       "colors": [
         "#fff1c1",
         "#ffd36b",

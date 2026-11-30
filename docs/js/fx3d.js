@@ -64,6 +64,89 @@ function artTexture(kind, color = '#ffffff') {
   return tex;
 }
 
+// ---------- 3D warhammer (procedural) ----------
+function stripeTexture(base, band) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const x = c.getContext('2d');
+  x.fillStyle = base; x.fillRect(0, 0, 128, 128);
+  x.strokeStyle = band; x.lineWidth = 7;
+  for (let i = -128; i < 256; i += 22) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i + 64, 128); x.stroke(); }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(3, 10);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+function sunTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const x = c.getContext('2d');
+  x.fillStyle = '#000'; x.fillRect(0, 0, 256, 256);
+  x.fillStyle = '#fff'; x.strokeStyle = '#fff';
+  for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * Math.PI * 2, r1 = i % 2 ? 92 : 118;
+    x.beginPath();
+    x.moveTo(128 + 44 * Math.cos(a - 0.09), 128 + 44 * Math.sin(a - 0.09));
+    x.lineTo(128 + r1 * Math.cos(a), 128 + r1 * Math.sin(a));
+    x.lineTo(128 + 44 * Math.cos(a + 0.09), 128 + 44 * Math.sin(a + 0.09));
+    x.fill();
+  }
+  x.beginPath(); x.arc(128, 128, 36, 0, Math.PI * 2); x.fill();
+  x.lineWidth = 6; x.beginPath(); x.arc(128, 128, 124, 0, Math.PI * 2); x.stroke();
+  return new THREE.CanvasTexture(c);
+}
+
+/** Warhammer, grip at the origin, haft along +Y, head's striking axis along Z. Returns { group, length }. */
+function buildWarhammer({ gold = '#d9a942', leather = '#7a1616' } = {}) {
+  const g = new THREE.Group();
+  const goldMat = new THREE.MeshPhysicalMaterial({ color: gold, metalness: 1, roughness: 0.28, clearcoat: 0.3, clearcoatRoughness: 0.2 });
+  const darkGold = new THREE.MeshPhysicalMaterial({ color: new THREE.Color(gold).multiplyScalar(0.7), metalness: 1, roughness: 0.4 });
+  const wrapMat = new THREE.MeshStandardMaterial({ map: stripeTexture(leather, '#3a0808'), roughness: 0.75, metalness: 0 });
+  const L = 4.4; // haft length to the head centre
+  const add = (geo, mat, y = 0, rotX = 0) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.y = y;
+    m.rotation.x = rotX;
+    m.castShadow = true;
+    g.add(m);
+    return m;
+  };
+  // haft: leather grip, gold bands, pommel
+  add(new THREE.CylinderGeometry(0.13, 0.15, L - 0.3, 24), wrapMat, (L - 0.3) / 2);
+  for (const y of [0.05, 1.3, 2.6, L - 0.62]) add(new THREE.CylinderGeometry(0.19, 0.19, 0.14, 24), goldMat, y);
+  add(new THREE.SphereGeometry(0.24, 24, 16), goldMat, -0.12);
+  add(new THREE.ConeGeometry(0.16, 0.3, 24), goldMat, -0.38, Math.PI);
+  // socket collar
+  add(new THREE.CylinderGeometry(0.24, 0.3, 0.45, 32), darkGold, L - 0.42);
+  // head: bevelled block along Z with flared striking faces
+  const shape = new THREE.Shape();
+  const w = 0.62, h = 0.62, r = 0.12;
+  shape.moveTo(-w + r, -h); shape.lineTo(w - r, -h); shape.quadraticCurveTo(w, -h, w, -h + r);
+  shape.lineTo(w, h - r); shape.quadraticCurveTo(w, h, w - r, h); shape.lineTo(-w + r, h);
+  shape.quadraticCurveTo(-w, h, -w, h - r); shape.lineTo(-w, -h + r); shape.quadraticCurveTo(-w, -h, -w + r, -h);
+  const head = new THREE.ExtrudeGeometry(shape, { depth: 2.1, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.06, bevelSegments: 3 });
+  head.translate(0, 0, -1.05);
+  add(head, goldMat, L);
+  for (const z of [-1.18, 1.18]) {
+    const face = add(new THREE.CylinderGeometry(0.78, 0.7, 0.22, 8), darkGold, L, Math.PI / 2);
+    face.position.z = z;
+    face.rotation.y = Math.PI / 8;
+  }
+  // engraved sunburst on both broad sides (bump-mapped gold plates)
+  const sun = sunTexture();
+  for (const side of [-1, 1]) {
+    const plate = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 1.15),
+      new THREE.MeshPhysicalMaterial({ color: gold, metalness: 1, roughness: 0.22, bumpMap: sun, bumpScale: 3, emissive: new THREE.Color('#5a3a00'), emissiveMap: sun, emissiveIntensity: 0.5 }));
+    plate.position.set(side * 0.69, L, 0);
+    plate.rotation.y = side * Math.PI / 2;
+    g.add(plate);
+  }
+  // top spike
+  add(new THREE.ConeGeometry(0.2, 0.7, 6), goldMat, L + 0.95);
+  return { group: g, length: L };
+}
+
 const ease = {
   in: (t) => t * t * t,
   out: (t) => 1 - Math.pow(1 - t, 3),
@@ -193,37 +276,62 @@ export class SetPieces {
 
   // ===================== set pieces =====================
 
-  // Marxim: a warhammer swings down and slams the die.
+  // Marxim: a gold warhammer swings overhead like a spiritual weapon and slams the die.
   _hammer(pos, c) {
-    const color = c.hammerColor || '#f0c96a';
+    const color = c.hammerColor || '#d9a942';
     const glow = c.colors?.[0] || '#fff1c1';
-    const h = this.sprite('hammer', color, { size: 3.6, order: 8, depthTest: false });
-    const impact = 0.42;
-    const top = new THREE.Vector3(pos.x + 2.2, pos.y + 8, pos.z + 0.6);
-    const hit = new THREE.Vector3(pos.x + 0.15, pos.y + 2.1, pos.z + 0.3);
-    h.material.opacity = 0;
-    // wind-up then strike: rotate from raised (+110°) to straight down while falling
-    this.task(0, impact, (p) => {
-      const e = ease.in(p);
-      h.position.lerpVectors(top, hit, e);
-      h.material.rotation = (1 - e) * 1.9;
-      h.material.opacity = Math.min(1, p * 5);
+    const built = buildWarhammer({ gold: color, leather: c.leatherColor || '#7a1616' });
+    const group = built.group, k = c.hammerScale || 0.8, L = built.length * k;
+    group.scale.setScalar(k);
+    this.scene.add(group);
+    const mats = [];
+    group.traverse((o) => { if (o.material) { o.material.transparent = true; mats.push(o.material); } });
+    const setOpacity = (v) => mats.forEach((m) => (m.opacity = v));
+    // final pose: haft horizontal, head resting on the die, grip floating to the camera's right
+    const target = new THREE.Vector3(pos.x, pos.y + 1.15, pos.z);
+    const h = new THREE.Vector3(1, 0, 0.35).normalize();
+    const pivot = target.clone().addScaledVector(h, L);
+    const dirFinal = h.clone().negate();
+    const axis = new THREE.Vector3().crossVectors(dirFinal, new THREE.Vector3(0, 1, 0)).normalize();
+    // basis: local Y -> haft direction, local X -> swing axis, local Z -> striking axis
+    const basis = new THREE.Matrix4().makeBasis(axis, dirFinal, new THREE.Vector3().crossVectors(axis, dirFinal));
+    const qFinal = new THREE.Quaternion().setFromRotationMatrix(basis);
+    // which way round lifts the head?
+    const test = new THREE.Vector3(0, L, 0).applyQuaternion(new THREE.Quaternion().setFromAxisAngle(axis, 1).multiply(qFinal));
+    const sign = test.y > 0 ? 1 : -1;
+    const pose = (theta) => {
+      group.position.copy(pivot);
+      group.quaternion.copy(new THREE.Quaternion().setFromAxisAngle(axis, sign * theta).multiply(qFinal));
+    };
+    const raised = 2.2, windup = 0.28, swing = 0.22, impact = windup + swing;
+    pose(raised * 0.7);
+    setOpacity(0);
+    // wind-up: rise from behind, gathering
+    this.task(0, windup, (p) => { pose(raised * (0.7 + 0.3 * ease.out(p))); setOpacity(Math.min(1, p * 3)); });
+    // strike: accelerate down, leave a trail of radiant sparks from the head
+    const headPos = new THREE.Vector3();
+    this.task(windup, swing, (p) => {
+      pose(raised * (1 - ease.in(p)));
+      headPos.set(0, L, 0).applyQuaternion(group.quaternion).add(group.position);
+      this.particles.play('sparks', headPos, { colors: [glow, '#ffffff'], rate: 900, size: 0.16, life: 0.25, speed: 0.6, gravity: 0 }, { dt: 1 / 60, speed: 20, radius: 0.5 });
     });
     this.at(impact, () => {
-      this.shake(0.55, 0.5);
-      this.flash(pos, glow, 120, 0.6);
-      this.shockwave(pos, glow, { to: 8, dur: 0.7 });
+      this.shake(0.6, 0.5);
+      this.flash(pos, glow, 140, 0.6);
+      this.shockwave(pos, glow, { to: 8.5, dur: 0.7 });
       this.shockwave(pos, color, { to: 4.5, dur: 0.45, width: 0.3 });
-      this.particles.play('smite', pos, { colors: c.colors || ['#fff1c1', '#ffd36b', '#ffffff'], count: 160, speed: 11 });
-      this.particles.play('burst', { x: pos.x, y: 0.2, z: pos.z }, { colors: [color, '#ffffff'], count: 40, speed: 9, life: 0.6 }, { strength: 1.6 });
+      this.particles.play('smite', pos, { colors: c.colors || ['#fff1c1', '#ffd36b', '#ffffff'], count: 170, speed: 11 });
+      this.particles.play('burst', { x: pos.x, y: 0.2, z: pos.z }, { colors: [glow, '#ffffff'], count: 40, speed: 9, life: 0.6 }, { strength: 1.6 });
       this.particles.play('dust', pos, { colors: ['#9c8f7a', '#6f6555'], count: 14, size: 0.7 }, { strength: 1.5 });
     });
-    // recoil and fade
-    this.task(impact, 0.6, (p) => {
-      h.position.set(hit.x, hit.y + Math.sin(p * Math.PI) * 0.5 + p * 0.3, hit.z);
-      h.material.rotation = -0.15 * Math.sin(p * Math.PI);
-      h.material.opacity = 1 - ease.in(p);
-    }, () => this.remove(h));
+    // rebound a little, hold, then fade away
+    this.task(impact, 0.9, (p) => {
+      pose(0.18 * Math.sin(Math.min(1, p * 2.2) * Math.PI) * (1 - p));
+      setOpacity(p < 0.55 ? 1 : 1 - ease.in((p - 0.55) / 0.45));
+    }, () => {
+      this.scene.remove(group);
+      group.traverse((o) => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose?.(); });
+    });
   }
 
   // Yashid: a towering aura of holy light.

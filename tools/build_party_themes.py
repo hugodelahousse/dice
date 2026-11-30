@@ -32,7 +32,7 @@ THEMES = [
          font=font('Cinzel'), texture={'src': 'assets/tex-sunrays.svg', 'opacity': 0.14},
          effects={'trail': {'preset': 'sparks', 'colors': ['#ffcf5c', '#ff7a3c'], 'rate': 35, 'size': 0.14, 'gravity': 1.5},
                   'impact': {'preset': 'burst', 'colors': ['#ffd98a', '#fff1c1'], 'count': 10, 'threshold': 8},
-                  'crit': {'preset': 'hammer', 'hammerColor': '#f0c96a', 'colors': ['#fff1c1', '#ffd36b', '#ffffff']},
+                  'crit': {'preset': 'hammer', 'hammerColor': '#d9a942', 'colors': ['#fff1c1', '#ffd36b', '#ffffff']},
                   'fumble': {'preset': 'fizzle', 'colors': ['#7b6b62', '#4f4540'], 'sparkColors': ['#ff7a3c']}},
          stage='#1d1a24'),
     dict(id='elandar-wind', char='elandar', name='Elandar — Wind of Sacador', title='Wind of Sacador',
