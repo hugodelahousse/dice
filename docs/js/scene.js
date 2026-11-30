@@ -48,6 +48,11 @@ function studioEnvironment() {
   return env;
 }
 
+// Dice So Nice's world is in meters with a 16 mm d6 edge. Our physics and effects use larger "units"
+// (d6 edge = 2·1.25/√3); everything of ours sits in a group scaled by S, while dice roots and the camera
+// live directly in meter space, so Dice So Nice special effects run unmodified.
+export const S = 0.016 / ((2 * 1.25) / Math.sqrt(3));
+
 export class DiceScene {
   constructor(container, { onResults } = {}) {
     this.container = container;
@@ -72,32 +77,37 @@ export class DiceScene {
 
     const scene = (this.scene = new THREE.Scene());
     this.setBackground('#1d1a24');
+    const units = (this.units = new THREE.Group());
+    units.scale.setScalar(S);
+    scene.add(units);
     // environment reflections are built after the dice first appear (see _ensureEnvironment):
     // compiling the PMREM shaders is the slowest part of start-up on phones.
     scene.environmentIntensity = 1;
 
-    const camera = (this.camera = new THREE.PerspectiveCamera(38, 1, 0.1, 200));
-    camera.position.set(0, 17, 11);
+    const camera = (this.camera = new THREE.PerspectiveCamera(38, 1, 0.1 * S, 200 * S));
+    camera.position.set(0, 17 * S, 11 * S);
     camera.lookAt(0, 0, 0);
 
     const key = new THREE.DirectionalLight(0xffffff, 2.2);
     key.position.set(-10, 15, -3);
     key.castShadow = true;
     key.shadow.mapSize.set(1024, 1024);
-    Object.assign(key.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 50 });
+    // the shadow camera works in world (meter) space
+    Object.assign(key.shadow.camera, { left: -16 * S, right: 16 * S, top: 16 * S, bottom: -16 * S, near: 1 * S, far: 50 * S });
     key.shadow.bias = -0.0005;
     key.shadow.radius = 4;
-    scene.add(key);
-    scene.add(new THREE.HemisphereLight(0xffffff, 0x302840, 0.6));
+    units.add(key);
+    units.add(key.target);
+    units.add(new THREE.HemisphereLight(0xffffff, 0x302840, 0.6));
 
     const floorMat = (this.floorMat = new THREE.ShadowMaterial({ opacity: 0.35 }));
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), floorMat);
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
-    scene.add(floor);
+    units.add(floor);
 
-    this.particles = new ParticleSystem(scene);
-    this.fx = new SetPieces(scene, camera, this.particles, renderer);
+    this.particles = new ParticleSystem(units);
+    this.fx = new SetPieces(units, camera, this.particles, renderer, S);
 
     const controls = (this.controls = new OrbitControls(camera, renderer.domElement));
     controls.enableDamping = true;
@@ -105,8 +115,8 @@ export class DiceScene {
     controls.enableRotate = false;
     controls.enablePan = false;
     controls.maxPolarAngle = Math.PI * 0.47;
-    controls.minDistance = 5;
-    controls.maxDistance = 45;
+    controls.minDistance = 5 * S;
+    controls.maxDistance = 45 * S;
     controls.target.set(0, 0, 0);
     controls.addEventListener('change', () => (this.dirty = true));
 
@@ -223,7 +233,7 @@ export class DiceScene {
   // ---------- dice management ----------
   /** spec: array of die types, e.g. ['d20','d6','d100','d10'] (d100 automatically paired) */
   setDice(types) {
-    for (const d of this.dice) { this.scene.remove(d.mesh); this.world.removeBody(d.body); }
+    for (const d of this.dice) { this.scene.remove(d.root); this.world.removeBody(d.body); }
     this.dice = [];
     types.forEach((type) => this._addDie(type));
     this.layoutPreview();
@@ -236,7 +246,11 @@ export class DiceScene {
     const mesh = new THREE.Mesh();
     mesh.castShadow = true;
     mesh.receiveShadow = true;
-    this.scene.add(mesh);
+    // Dice So Nice structure: a root group positioned in meters, holding the die mesh
+    const root = new THREE.Group();
+    root.scale.setScalar(S);
+    root.add(mesh);
+    this.scene.add(root);
     const poly = new CANNON.ConvexPolyhedron({
       vertices: geo.physics.vertices.map((v) => new CANNON.Vec3(v[0], v[1], v[2])),
       faces: geo.physics.faces,
@@ -244,11 +258,24 @@ export class DiceScene {
     const body = new CANNON.Body({ mass: 1, material: this.diceMat, shape: poly, sleepSpeedLimit: 0.25, sleepTimeLimit: 0.15 });
     body.linearDamping = 0.12;
     body.angularDamping = 0.12;
-    const die = { type, shape, geo, mesh, body, value: null, group };
+    const die = { type, shape, geo, mesh, root, body, value: null, group, pos: new THREE.Vector3() };
+    mesh.shape = shape; // Dice So Nice effects read dicemesh.shape / dicemesh.options
+    mesh.options = { secret: false };
     mesh.userData.die = die;
     this._applyLook(die);
     this.dice.push(die);
     return die;
+  }
+
+  /** Place a die: position in units (physics space), quaternion in world space. */
+  _place(d, posUnits, quat) {
+    if (posUnits) { d.pos.copy(posUnits); d.root.position.copy(posUnits).multiplyScalar(S); }
+    if (quat) d.root.quaternion.copy(quat);
+  }
+
+  /** Camera position in units (our layout maths), from the meter-space camera. */
+  _camUnits() {
+    return this.camera.position.clone().divideScalar(S);
   }
 
   layoutPreview() {
@@ -266,11 +293,11 @@ export class DiceScene {
       const r = Math.floor(i / cols), c = i % cols;
       const inRow = Math.min(cols, n - r * cols);
       d.home = new THREE.Vector3((c - (inRow - 1) / 2) * gap, 1.8, (r - (rows - 1) / 2) * gap);
-      d.mesh.position.copy(d.home);
+      this._place(d, d.home);
       // show the highest face toward the camera
       const max = this.showValue && this.showValue <= (d.type === 'd100' ? 10 : d.geo.faces.length) ? this.showValue : d.type === 'd100' ? 10 : d.geo.faces.length;
-      const toCam = new THREE.Vector3().subVectors(this.camera.position, d.home).normalize();
-      d.mesh.quaternion.copy(quaternionShowing(d.geo, max, toCam, new THREE.Vector3(0, 1, 0)));
+      const toCam = new THREE.Vector3().subVectors(this._camUnits(), d.home).normalize();
+      this._place(d, null, quaternionShowing(d.geo, max, toCam, new THREE.Vector3(0, 1, 0)));
       d.value = null;
     });
   }
@@ -282,8 +309,8 @@ export class DiceScene {
     const distW = (w / 2 + 1.5) / Math.tan(fov / 2) / this.camera.aspect;
     const dist = Math.max(distH, distW, 9);
     const dir = new THREE.Vector3(0, 0.84, 0.54).normalize();
-    this.camera.position.copy(dir.multiplyScalar(dist)).add(new THREE.Vector3(0, 1.8, 0));
-    this.controls.target.set(0, 1.8, 0);
+    this.camera.position.copy(dir.multiplyScalar(dist)).add(new THREE.Vector3(0, 1.8, 0)).multiplyScalar(S);
+    this.controls.target.set(0, 1.8 * S, 0);
     this.controls.update();
   }
 
@@ -294,7 +321,7 @@ export class DiceScene {
     for (const [x, y] of [[-0.88, -0.8], [0.88, -0.8], [-0.88, 0.62], [0.88, 0.62]]) {
       this.raycaster.setFromCamera(new THREE.Vector2(x, y), this.camera);
       const p = new THREE.Vector3();
-      if (this.raycaster.ray.intersectPlane(plane, p)) pts.push(p);
+      if (this.raycaster.ray.intersectPlane(plane, p)) pts.push(p.divideScalar(S));
     }
     if (pts.length < 4) return { minX: -10, maxX: 10, minZ: -8, maxZ: 8 };
     // use the narrower (far) width so dice stay in view
@@ -400,7 +427,7 @@ export class DiceScene {
         const ang = axis.length() * 0.012;
         if (ang > 0) {
           const q = new THREE.Quaternion().setFromAxisAngle(axis.normalize(), ang);
-          drag.die.mesh.quaternion.premultiply(q);
+          drag.die.root.quaternion.premultiply(q);
         }
         drag.die.userInteracted = performance.now();
         this.dirty = true;
@@ -445,7 +472,8 @@ export class DiceScene {
     if (!this.walls.length) this._buildWalls();
     this.raycaster.setFromCamera(ndc, this.camera);
     const p = new THREE.Vector3();
-    this.raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -drag.height), p);
+    this.raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -drag.height * S), p);
+    p.divideScalar(S);
     const b = this.bounds;
     p.x = THREE.MathUtils.clamp(p.x, b.minX + 1.2, b.maxX - 1.2);
     p.z = THREE.MathUtils.clamp(p.z, b.minZ + 1.2, b.maxZ - 1.2);
@@ -460,7 +488,8 @@ export class DiceScene {
     const w = this.container.clientWidth || 1, h = this.container.clientHeight || 1;
     this.renderer.setSize(w, h, false);
     // particle size is in world units: convert to pixels at distance 1
-    this.particles.setScale((h * this.renderer.getPixelRatio()) / (2 * Math.tan((this.camera.fov * Math.PI) / 360)));
+    // (sizes are in units, the view is in meters)
+    this.particles.setScale((S * h * this.renderer.getPixelRatio()) / (2 * Math.tan((this.camera.fov * Math.PI) / 360)));
     this.renderer.domElement.style.width = '100%';
     this.renderer.domElement.style.height = '100%';
     this.dirty = true;
@@ -502,7 +531,7 @@ export class DiceScene {
   }
 
   /** Play one effect slot (a config or a list of layered configs) — set pieces or particle presets. */
-  _playEffect(kind, cfg, pos, extra = {}) {
+  _playEffect(kind, cfg, pos, die, extra = {}) {
     const defaults = { crit: 'firework', fumble: 'fizzle' };
     for (const layer of Array.isArray(cfg) ? cfg : [cfg]) {
       const preset = layer.preset || defaults[kind];
@@ -516,7 +545,7 @@ export class DiceScene {
       const cfg = this._fx(kind);
       if (!cfg) continue;
       const rule = Array.isArray(cfg) ? cfg[0] : cfg;
-      for (const d of this.dice) if (this._matches(rule, d, fallback)) this._playEffect(kind, cfg, d.mesh.position);
+      for (const d of this.dice) if (this._matches(rule, d, fallback)) this._playEffect(kind, cfg, d.pos, d);
     }
   }
 
@@ -527,8 +556,7 @@ export class DiceScene {
     const want = (Array.isArray(cfg) ? cfg[0] : cfg).dice || ['d20'];
     const d = this.dice.find((x) => want.includes(x.type)) || this.dice[0];
     if (!d) return false;
-    const p = d.mesh.position;
-    this._playEffect(kind, cfg, p, { strength: 1.2 });
+    this._playEffect(kind, cfg, d.pos, d, { strength: 1.2 });
     return true;
   }
 
@@ -547,21 +575,20 @@ export class DiceScene {
       this.world.step(1 / 120, dt, 8);
       for (const d of this.dice) {
         if (!d.body.world) continue;
-        d.mesh.position.copy(d.body.position);
-        d.mesh.quaternion.copy(d.body.quaternion);
+        this._place(d, d.body.position, d.body.quaternion);
       }
       if (this.rolling) this._checkSettled(dt);
     } else if (this.spin) {
       const now = performance.now();
       for (const d of this.dice) {
         if (d.userInteracted && now - d.userInteracted < 2500) continue;
-        d.mesh.rotateOnWorldAxis(new THREE.Vector3(0, 1, 0), dt * 0.5);
+        d.root.rotateOnWorldAxis(new THREE.Vector3(0, 1, 0), dt * 0.5);
       }
     }
     this.particles.update(dt);
     this.fx.update(dt);
     // screen shake: nudge the camera only for this frame's render
-    const shake = this.fx.shakeOffset();
+    const shake = this.fx.shakeOffset().clone().multiplyScalar(S);
     this.camera.position.add(shake);
     this.renderer.render(this.scene, this.camera);
     this.camera.position.sub(shake);
@@ -590,9 +617,9 @@ export class DiceScene {
           all = false;
           continue;
         }
-        d.value = readTopValue(d.geo, d.mesh.quaternion);
+        d.value = readTopValue(d.geo, d.root.quaternion);
       } else all = false;
-      if (performance.now() - this.rollStart > 7000) { d.value = readTopValue(d.geo, d.mesh.quaternion); }
+      if (performance.now() - this.rollStart > 7000) { d.value = readTopValue(d.geo, d.root.quaternion); }
     }
     if (all || performance.now() - this.rollStart > 7000) {
       this.rolling = false;
@@ -603,7 +630,7 @@ export class DiceScene {
 
   _topAlignment(d) {
     let best = -1;
-    for (const f of d.geo.faces) best = Math.max(best, f.normal.clone().applyQuaternion(d.mesh.quaternion).y);
+    for (const f of d.geo.faces) best = Math.max(best, f.normal.clone().applyQuaternion(d.root.quaternion).y);
     return best;
   }
 

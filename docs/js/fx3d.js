@@ -275,7 +275,8 @@ const BEAM_FRAG = `uniform vec3 uColor; uniform float uAlpha; uniform float uTim
   }`;
 
 export class SetPieces {
-  constructor(scene, camera, particles, renderer) {
+  constructor(scene, camera, particles, renderer, worldScale = 1) {
+    this.worldScale = worldScale; // meters per unit of the group we draw into (lights work in world space)
     this.scene = scene;
     this.camera = camera;
     this.particles = particles;
@@ -319,7 +320,10 @@ export class SetPieces {
 
   /** brief point light that lights up the dice and table */
   flash(pos, color, intensity = 60, dur = 0.5, distance = 18) {
-    const light = new THREE.PointLight(color, 0, distance, 1.6);
+    // range and falloff are evaluated in world space: convert from units
+    const k = this.worldScale;
+    intensity *= Math.pow(k, 1.6);
+    const light = new THREE.PointLight(color, 0, distance * k, 1.6);
     light.position.set(pos.x, pos.y + 2.5, pos.z);
     this.scene.add(light);
     this.task(0, dur, (p) => (light.intensity = intensity * (p < 0.12 ? p / 0.12 : Math.pow(1 - (p - 0.12) / 0.88, 2))),
