@@ -38,20 +38,50 @@
   },
   "stageBackground": "#17131f",
   "effects": {
-    "crit": {
-      "preset": "firework",
-      "dice": [
-        "d20"
-      ],
-      "value": "max",
-      "colors": [
-        "#ffcf5c",
-        "#ff8fb8",
-        "#cdb8ff",
-        "#ffffff"
-      ],
-      "shells": 3
-    },
+    "crit": [
+      {
+        "preset": "firework",
+        "dice": [
+          "d20"
+        ],
+        "value": "max",
+        "colors": [
+          "#ffcf5c",
+          "#ff8fb8",
+          "#cdb8ff",
+          "#ffffff",
+          "#8fe3ff"
+        ],
+        "shells": 7,
+        "interval": 230,
+        "styles": [
+          "peony",
+          "ring",
+          "crossette",
+          "willow",
+          "peony",
+          "crossette",
+          "peony"
+        ],
+        "crackle": true,
+        "finale": true,
+        "count": 50,
+        "speed": 4.2,
+        "height": 2.6,
+        "size": 0.2
+      },
+      {
+        "preset": "burst",
+        "colors": [
+          "#ffcf5c",
+          "#fff3c4",
+          "#ff8fb8"
+        ],
+        "count": 40,
+        "speed": 6,
+        "life": 0.7
+      }
+    ],
     "fumble": {
       "preset": "fizzle",
       "dice": [

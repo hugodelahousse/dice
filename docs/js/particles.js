@@ -257,15 +257,19 @@ export class ParticleSystem {
         const colors = shuffle(c.colors).slice(0, 2);
         // rockets rise and also travel "up the screen", so they read as shooting upward even from a top-down camera
         const up = this.screenUp || { x: 0, z: 0 };
-        const lift = c.height * rand(0.6, 0.9);
-        const target = new THREE.Vector3(pos.x + rand(-2, 2) + up.x * lift, c.height * rand(0.8, 1.15), pos.z + rand(-1.5, 1) + up.z * lift);
+        // bursts spread around and just above the die (wider for big shows), staying in frame from overhead
+        const spread = shells > 3 ? 2.6 : 1.8;
+        const lift = rand(0.8, 1.8);
+        const side = { x: -up.z, z: up.x };
+        const sx = rand(-spread, spread);
+        const target = new THREE.Vector3(pos.x + side.x * sx + up.x * lift, c.height * rand(0.8, 1.1), pos.z + side.z * sx + up.z * lift);
         const t = 0.55; // rocket flight time
         const g = -4;
         const rocket = {
           x: pos.x, y: pos.y + 0.6, z: pos.z,
           vx: (target.x - pos.x) / t, vy: (target.y - pos.y - 0.5 * g * t * t) / t, vz: (target.z - pos.z) / t,
           color: this._c.set('#fff2c4').clone(), size: c.size * 1.4, life: t, gravity: g, drag: 0,
-          onDeath: (x, y, z) => this._shell({ x, y, z }, c, colors),
+          onDeath: (x, y, z) => this._shell({ x, y, z }, c, colors, c.styles ? c.styles[s % c.styles.length] : 'peony', s === shells - 1 && c.finale),
         };
         this.glow.spawn(rocket);
         // rocket tail
@@ -280,28 +284,61 @@ export class ParticleSystem {
             });
           }, tt * 1000);
         }
-      }, s * 380);
+      }, s * (c.interval || 380));
     }
   }
 
-  _shell(p, c, colors) {
-    const n = c.count;
-    for (let i = 0; i < n; i++) {
-      const [dx, dy, dz] = randomDir();
-      const sp = c.speed * rand(0.9, 1);
-      const col = this.color(colors);
-      // a star and a short trail of embers behind it, so bursts read as streaks
-      for (let k = 0; k < 3; k++) {
+  _shell(p, c, colors, style = 'peony', finale = false) {
+    const big = finale ? 1.35 : 1;
+    const n = Math.round(c.count * big);
+    const star = (x, y, z, vx, vy, vz, col, size, life, extra = {}) => {
+      for (let k = 0; k < 3; k++) { // star + short ember trail so bursts read as streaks
         const f = 1 - k * 0.12;
-        this.glow.spawn({
-          x: p.x, y: p.y, z: p.z, vx: dx * sp * f, vy: dy * sp * f, vz: dz * sp * f,
-          color: col, size: c.size * (k ? 0.55 : 1) * rand(0.8, 1.1), life: c.life * rand(0.75, 1.05) * (k ? 0.7 : 1),
-          gravity: -3, drag: 2, twinkle: k ? 0.9 : 0.35,
+        this.glow.spawn({ x, y, z, vx: vx * f, vy: vy * f, vz: vz * f, color: col, size: size * (k ? 0.55 : 1), life: life * (k ? 0.7 : 1),
+          gravity: -3, drag: 2, twinkle: k ? 0.9 : 0.35, ...extra });
+      }
+    };
+    const up = this.screenUp || { x: 0, z: -1 };
+    for (let i = 0; i < n; i++) {
+      let [dx, dy, dz] = randomDir();
+      if (style === 'ring') { // a flat ring facing the camera (in the table plane from top-down)
+        const a = (i / n) * Math.PI * 2;
+        dx = Math.cos(a); dz = Math.sin(a); dy = rand(-0.08, 0.08);
+      }
+      const sp = c.speed * big * rand(0.9, 1);
+      const col = this.color(colors);
+      const life = c.life * rand(0.75, 1.05);
+      if (style === 'willow') {
+        // long-lived gold stars that droop and leave trails
+        star(p.x, p.y, p.z, dx * sp * 0.7, dy * sp * 0.7, dz * sp * 0.7, this._c.set('#ffd27a').clone(), c.size * 0.8, life * 1.7, { gravity: -2.2, drag: 1.2, twinkle: 0.6 });
+      } else if (style === 'crossette' && i % 3 === 0) {
+        // fewer, heavier stars that split into four mid-flight
+        star(p.x, p.y, p.z, dx * sp, dy * sp, dz * sp, col, c.size * 1.2, 0.45, {
+          onDeath: (x, y, z) => {
+            for (let q = 0; q < 4; q++) {
+              const a = (q / 4) * Math.PI * 2 + rand(0, 1);
+              star(x, y, z, Math.cos(a) * sp * 0.45, rand(-1, 1) * sp * 0.2, Math.sin(a) * sp * 0.45, col, c.size * 0.8, life * 0.6);
+            }
+          },
         });
+      } else if (style !== 'crossette') {
+        star(p.x, p.y, p.z, dx * sp, dy * sp, dz * sp, col, c.size * rand(0.8, 1.1), life);
       }
     }
+    // crackle: glittering pops scattered through the burst a moment later
+    if (c.crackle || finale) {
+      setTimeout(() => {
+        for (let i = 0; i < 25 * big; i++) {
+          const [dx, dy, dz] = randomDir();
+          const r = c.speed * big * rand(0.3, 0.75) * 0.35;
+          this.glow.spawn({ x: p.x + dx * r, y: p.y + dy * r, z: p.z + dz * r, color: this._c.set('#ffffff').clone(), size: c.size * rand(0.5, 0.9),
+            life: rand(0.08, 0.25), gravity: 0, drag: 0, twinkle: 1 });
+        }
+      }, 380);
+    }
     // bright flash at the centre
-    this.glow.spawn({ x: p.x, y: p.y, z: p.z, color: this.color(colors), size: c.size * 6, life: 0.14, gravity: 0, drag: 0 });
+    this.glow.spawn({ x: p.x, y: p.y, z: p.z, color: this.color(colors), size: c.size * (finale ? 4.5 : 3), life: 0.12, gravity: 0, drag: 0 });
+    void up;
   }
 
   // A sad puff of smoke with a couple of dying sparks (fumbles).

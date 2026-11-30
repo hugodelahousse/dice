@@ -534,8 +534,8 @@ export class SetPieces {
       return m;
     };
     // pillar of light
-    const pillarGeo = new THREE.CylinderGeometry(1.7, 2.1, 18, 64, 1, true);
-    pillarGeo.translate(0, 9, 0);
+    const pillarGeo = new THREE.CylinderGeometry(0.8, 1.0, 6, 64, 1, true);
+    pillarGeo.translate(0, 3, 0);
     const pillar = mk(pillarGeo, 1);
     pillar.position.set(pos.x, 0, pos.z);
     // dome
@@ -554,7 +554,7 @@ export class SetPieces {
     halo.position.set(pos.x, pos.y + 1, pos.z - 0.5);
 
     const total = 2.8;
-    this.flash(pos, color, 90, 2.4, 26);
+    this.flash(pos, color, 30, 1.6);
     this.shake(0.12, 0.4);
     this.task(0, total, (p, dt) => {
       const rise = ease.out(clamp01(p / 0.18));
@@ -562,19 +562,19 @@ export class SetPieces {
       pillar.scale.set(rise, rise, rise);
       pillar.material.uniforms.uAlpha.value = 0.9 * fade;
       pillar.material.uniforms.uTime.value += dt;
-      const d = 0.5 + 4.5 * ease.out(clamp01(p / 0.35));
+      const d = 0.3 + 1.6 * ease.out(clamp01(p / 0.35));
       dome.scale.set(d, d * 0.9, d);
       dome.material.uniforms.uAlpha.value = 0.75 * fade;
-      const s = 7.5 * ease.out(clamp01(p / 0.3));
+      const s = 3.2 * ease.out(clamp01(p / 0.3));
       sigil.scale.set(s, s, s);
       sigil.rotation.z += dt * 0.5;
       sigilMat.opacity = 0.95 * fade;
-      const hs = 9 * ease.out(clamp01(p / 0.25));
+      const hs = 3 * ease.out(clamp01(p / 0.25));
       halo.scale.set(hs, hs, 1);
-      halo.material.opacity = 0.55 * fade;
+      halo.material.opacity = 0.35 * fade;
     }, () => [pillar, dome, sigil, halo].forEach((o) => this.remove(o)));
-    this.particles.play('halo', pos, { colors: c.colors || ['#ffd98a', '#fff6dc', '#ffffff'], rings: 6, count: 80, speed: 3.2, life: 2 });
-    for (let k = 0; k < 4; k++) this.at(0.15 + k * 0.35, () => this.particles.play('motes', pos, { colors: ['#ffe7a6', '#ffffff'], count: 60, speed: 2.4, life: 2.2 }));
+    this.particles.play('halo', pos, { colors: c.colors || ['#ffd98a', '#fff6dc', '#ffffff'], rings: 4, count: 60, speed: 2.2, life: 1.6, size: 0.13 });
+    for (let k = 0; k < 4; k++) this.at(0.15 + k * 0.35, () => this.particles.play('motes', pos, { colors: ['#ffe7a6', '#ffffff'], count: 35, speed: 1.6, life: 1.8 }));
   }
 
   // Elandar: a flurry of spectral 3D fists from every direction, then a final blow.
@@ -641,26 +641,28 @@ export class SetPieces {
     this.task(0, total, (p) => {
       const rise = ease.out(clamp01(p / 0.4));
       const fade = 1 - ease.in(clamp01((p - 0.7) / 0.3));
-      moon.position.set(pos.x + 0.8, pos.y + 1.2 + 2.2 * rise, pos.z - 2.2);
-      const ms = 3.6 * rise;
+      // rise "up the screen" from behind the die, low over the table (the camera looks straight down)
+      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion).setY(0).normalize();
+      moon.position.set(pos.x + up.x * (0.6 + 1.8 * rise), pos.y + 0.6, pos.z + up.z * (0.6 + 1.8 * rise));
+      const ms = 2.2 * rise;
       moon.scale.set(ms, ms, 1);
       moon.material.opacity = fade;
       moon.material.rotation = 0.4 - 0.3 * rise;
       glow.position.copy(moon.position);
-      const gs = 8 * rise;
+      const gs = 4 * rise;
       glow.scale.set(gs, gs, 1);
-      glow.material.opacity = 0.5 * fade;
+      glow.material.opacity = 0.35 * fade;
       // dim the world, then restore
       const dim = p < 0.15 ? p / 0.15 : p > 0.75 ? 1 - (p - 0.75) / 0.25 : 1;
       this.renderer.toneMappingExposure = base * (1 - 0.45 * dim);
     }, () => { this.renderer.toneMappingExposure = base; this.remove(moon); this.remove(glow); });
-    this.particles.play('nova', pos, { colors: c.colors || ['#e8e4ff', '#b9a6ff', '#ffffff'], count: 220, speed: 4.5, size: 0.24 });
+    this.particles.play('nova', pos, { colors: c.colors || ['#e8e4ff', '#b9a6ff', '#ffffff'], count: 160, speed: 3, size: 0.2 });
     // starfall
     for (let k = 0; k < 6; k++) {
       this.at(0.2 + k * 0.25, () => {
         for (let i = 0; i < 14; i++) {
           this.particles.glow.spawn({
-            x: pos.x + rand(-7, 7), y: rand(7, 11), z: pos.z + rand(-5, 3),
+            x: pos.x + rand(-4.5, 4.5), y: rand(2, 3.5), z: pos.z + rand(-3, 3),
             vx: rand(-0.6, 0.6), vy: rand(-5, -3), vz: rand(-0.3, 0.3),
             color: new THREE.Color(Math.random() < 0.5 ? '#ffffff' : moonColor), size: rand(0.18, 0.32),
             life: rand(1.2, 1.8), gravity: -1, drag: 0.2, twinkle: 0.8,

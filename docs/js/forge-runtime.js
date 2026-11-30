@@ -84,7 +84,7 @@ export class ForgeStage {
     this.particles.setScale((k * h) / (2 * Math.tan((fov * Math.PI) / 360)));
     if (box.camera) this.particles.setScreenUp(box.camera);
     // share Dice So Nice's "rendering the glow pass" flag so particles tone down inside bloom
-    const gb = globalThis.game?.dice3d?.uniforms?.globalBloom || box.globalBloom;
+    const gb = (this.globalBloom = globalThis.game?.dice3d?.uniforms?.globalBloom || box.globalBloom);
     if (gb) for (const pool of [this.particles.glow, this.particles.smoke]) pool.material.uniforms.uBloom = gb;
     // draw the light effects over the dice: Dice So Nice's top-down view otherwise hides bursts behind the die
     this.units.renderOrder = 1000;
@@ -105,9 +105,31 @@ export class ForgeStage {
   /** Advance one frame. Returns true when the effect has finished. */
   update() {
     // glows (points, sprites, additive meshes) ignore depth so the die never hides them; ghost 3D models keep it
+    const gb = this.globalBloom;
     this.units.traverse((o) => {
       if (o.userData.fg || !o.material) return;
       o.userData.fg = true;
+      // In Dice So Nice's glow pass (globalBloom = 1) everything we draw would bloom into a white blob: draw it
+      // nearly invisible there (particles handle this in their own shader).
+      if (gb && !o.isPoints) {
+        o.onBeforeRender = () => {
+          if (gb.value < 0.5) return;
+          const m = o.material;
+          o.userData.saved = [m.opacity, m.uniforms?.uOpacity?.value, m.uniforms?.uAlpha?.value];
+          m.opacity *= 0.08;
+          if (m.uniforms?.uOpacity) m.uniforms.uOpacity.value *= 0.08;
+          if (m.uniforms?.uAlpha) m.uniforms.uAlpha.value *= 0.08;
+        };
+        o.onAfterRender = () => {
+          const sv = o.userData.saved;
+          if (!sv) return;
+          const m = o.material;
+          m.opacity = sv[0];
+          if (m.uniforms?.uOpacity) m.uniforms.uOpacity.value = sv[1];
+          if (m.uniforms?.uAlpha) m.uniforms.uAlpha.value = sv[2];
+          o.userData.saved = null;
+        };
+      }
       const m = o.material;
       if (!m.uniforms?.uOpacity && (o.isPoints || o.isSprite || m.transparent)) m.depthTest = false;
     });
