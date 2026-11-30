@@ -66,6 +66,29 @@ function artTexture(kind, color = '#ffffff') {
   return tex;
 }
 
+/** An image (e.g. an emblem SVG) recoloured to a single colour, as a texture. */
+function tintedTexture(url, color) {
+  const key = 'url:' + url + color;
+  if (texCache.has(key)) return texCache.get(key);
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 512;
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+  img.onload = () => {
+    const x = canvas.getContext('2d');
+    x.drawImage(img, 0, 0, 512, 512);
+    x.globalCompositeOperation = 'source-in';
+    x.fillStyle = color;
+    x.fillRect(0, 0, 512, 512);
+    tex.needsUpdate = true;
+  };
+  img.src = url;
+  texCache.set(key, tex);
+  return tex;
+}
+
 // ---------- 3D warhammer (procedural) ----------
 const _texOnce = new Map();
 const once = (key, make) => (_texOnce.has(key) ? _texOnce.get(key) : (_texOnce.set(key, make()), _texOnce.get(key)));
@@ -647,6 +670,190 @@ export class SetPieces {
       });
     }
     this.flash(pos, '#b9a6ff', 50, 1.6);
+  }
+
+  // ---- helpers shared by the DM set pieces
+  _ghost(geo, color, opacity = 1) {
+    const m = new THREE.Mesh(geo, ghostMaterial(color));
+    m.material.uniforms.uOpacity.value = opacity;
+    m.material.side = THREE.FrontSide;
+    m.material.depthWrite = true;
+    m.renderOrder = 7;
+    return m;
+  }
+
+  _dim(amount, dur, hold = 0.6) {
+    const r = this.renderer, base = r.toneMappingExposure;
+    this.task(0, dur, (p) => {
+      const d = p < 0.15 ? p / 0.15 : p > hold ? 1 - (p - hold) / (1 - hold) : 1;
+      r.toneMappingExposure = base * (1 - amount * d);
+    }, () => (r.toneMappingExposure = base));
+  }
+
+  _disposeGroup(g) {
+    this.scene.remove(g);
+    g.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); });
+  }
+
+  // DM idea 1 — The Gryphon wakes: a huge ghostly eye opens above the table, searches, then glares.
+  _gryphonEye(pos, c) {
+    const gold = c.color || '#f3c95a';
+    const eye = new THREE.Group();
+    // almond outline: two arcs (upper/lower lid) as tubes
+    const lid = (up) => {
+      const pts = [];
+      for (let i = 0; i <= 40; i++) { const t = i / 40; pts.push(new THREE.Vector3((t - 0.5) * 7, (up ? 1 : -1) * Math.sin(Math.PI * t) * 1.9, 0)); }
+      return this._ghost(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 60, 0.13, 8), gold);
+    };
+    const upper = lid(true), lower = lid(false);
+    const iris = this._ghost(new THREE.RingGeometry(0.75, 1.7, 64), gold, 0.75);
+    const ringLines = new THREE.Mesh(new THREE.RingGeometry(1.7, 1.82, 64), lightBlend(new THREE.MeshBasicMaterial({ color: gold, transparent: true, depthWrite: false })));
+    const pupil = new THREE.Mesh(new THREE.CircleGeometry(1, 48), new THREE.MeshBasicMaterial({ color: '#120a02', transparent: true, opacity: 0.85, depthWrite: false }));
+    const irisGroup = new THREE.Group();
+    irisGroup.add(iris, ringLines, pupil);
+    pupil.position.z = 0.02;
+    pupil.scale.set(0.3, 1.4, 1);
+    // rays in the iris
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      const ray = this._ghost(new THREE.BoxGeometry(0.06, 0.7, 0.02), gold, 0.6);
+      ray.position.set(Math.cos(a) * 1.22, Math.sin(a) * 1.22, 0.01);
+      ray.rotation.z = a - Math.PI / 2;
+      irisGroup.add(ray);
+    }
+    // the iris is clipped to the almond by scaling with the lids' opening
+    eye.add(upper, lower, irisGroup);
+    eye.position.set(pos.x, pos.y + 4.2, pos.z - 0.5);
+    eye.quaternion.copy(this.camera.quaternion); // face the camera
+    this.scene.add(eye);
+    const glow = this.sprite('glow', gold, { additive: true, size: 1, order: 5, depthTest: false });
+    glow.position.copy(eye.position);
+    this._dim(0.55, 3.2, 0.75);
+    this.shake(0.08, 0.5);
+    this.task(0, 3.2, (p) => {
+      const open = ease.out(Math.min(1, p / 0.18)) * (p > 0.85 ? 1 - (p - 0.85) / 0.15 : 1);
+      upper.scale.y = lower.scale.y = Math.max(0.02, open);
+      irisGroup.scale.set(1, Math.max(0.02, Math.min(1, open * 1.05)), 1);
+      // search left, right, then lock on and narrow
+      const look = p < 0.25 ? 0 : p < 0.55 ? Math.sin((p - 0.25) / 0.3 * Math.PI * 2) * 1.6 : 0;
+      irisGroup.position.x = look;
+      const narrow = p > 0.55 ? Math.max(0.1, 0.3 - (p - 0.55) * 0.8) : 0.3;
+      pupil.scale.set(narrow, 1.4, 1);
+      const gs = 14 * open;
+      glow.scale.set(gs, gs * 0.6, 1);
+      glow.material.opacity = 0.35 * open;
+    }, () => { this._disposeGroup(eye); this.remove(glow); });
+    this.at(1.9, () => { this.shake(0.25, 0.4); this.flash(pos, gold, 60, 0.5); });
+    this.at(0.2, () => this.particles.play('motes', pos, { colors: [gold, '#fff1c1'], count: 50, speed: 0.6, life: 3 }));
+  }
+
+  // DM idea 2 — The Debt Comes Due: a gryphon-stamped gold coin flips up, slams down, chains lash out.
+  _debt(pos, c) {
+    const gold = c.color || '#f3c95a';
+    const coin = new THREE.Group();
+    const body = this._ghost(new THREE.CylinderGeometry(1.5, 1.5, 0.22, 64), gold);
+    const rim = this._ghost(new THREE.TorusGeometry(1.5, 0.09, 10, 64), gold);
+    rim.rotation.x = Math.PI / 2;
+    coin.add(body, rim);
+    if (c.emblem) {
+      for (const side of [1, -1]) {
+        const face = new THREE.Mesh(new THREE.CircleGeometry(1.25, 48), lightBlend(new THREE.MeshBasicMaterial({ map: tintedTexture(c.emblem, '#fff2c8'), transparent: true, depthWrite: false })));
+        face.rotation.x = -side * Math.PI / 2;
+        face.position.y = side * 0.13;
+        coin.add(face);
+      }
+    }
+    const top = new THREE.Vector3(pos.x, pos.y + 5.5, pos.z);
+    const hit = new THREE.Vector3(pos.x, pos.y + 1.25, pos.z);
+    coin.position.copy(hit);
+    this.scene.add(coin);
+    const up = 0.55, hang = 0.35, down = 0.18, impact = up + hang + down;
+    this.task(0, up, (p) => {
+      coin.position.lerpVectors(hit, top, ease.out(p));
+      coin.rotation.x = p * Math.PI * 4;
+    });
+    this.task(up, hang, (p) => {
+      coin.position.copy(top).add(new THREE.Vector3(0, Math.sin(p * Math.PI) * 0.2, 0));
+      coin.rotation.x = Math.PI * 4 + p * Math.PI * 2 * (1 - p * 0.5);
+    });
+    this.task(up + hang, down, (p) => {
+      coin.position.lerpVectors(top, hit, ease.in(p));
+      coin.rotation.x = Math.PI * 5.5 + p * Math.PI * 0.5; // lands flat, face up
+    });
+    this.at(impact, () => {
+      this.shake(0.55, 0.55);
+      this.flash(pos, gold, 90, 0.6);
+      this.shockwave(pos, gold, { to: 8, dur: 0.7, width: 0.05 });
+      this.particles.play('burst', { x: pos.x, y: 0.3, z: pos.z }, { colors: [gold, '#fff1c1'], count: 40, speed: 8, life: 0.6 }, { strength: 1.5 });
+      this.particles.play('dust', pos, { colors: ['#9c8f7a', '#6f6555'], count: 10 }, { strength: 1.2 });
+      // chains lashing out across the table
+      for (let k = 0; k < 4; k++) {
+        const ang = (k / 4) * Math.PI * 2 + 0.4;
+        const dir = new THREE.Vector3(Math.cos(ang), 0, Math.sin(ang));
+        for (let i = 0; i < 9; i++) {
+          this.at(0.03 + i * 0.045, () => {
+            const link = this._ghost(new THREE.TorusGeometry(0.32, 0.075, 8, 20), gold);
+            link.scale.set(1, 0.62, 1);
+            link.position.copy(pos).setY(0.25).addScaledVector(dir, 1.8 + i * 0.5);
+            link.lookAt(link.position.clone().add(dir));
+            link.rotateZ(i % 2 ? Math.PI / 2 : 0);
+            this.scene.add(link);
+            this.task(0.9 - i * 0.045, 0.5, (p) => (link.material.uniforms.uOpacity.value = 1 - p), () => { this.scene.remove(link); link.geometry.dispose(); link.material.dispose(); });
+          });
+        }
+      }
+    });
+    this.task(impact + 0.9, 0.5, (p) => coin.traverse((o) => { if (o.material?.uniforms) o.material.uniforms.uOpacity.value = 1 - p; else if (o.material) o.material.opacity = 1 - p; }),
+      () => this._disposeGroup(coin));
+  }
+
+  // DM idea 3 — The Bell Tolls: the light drains, a ghostly bell swings and tolls three times, gold ash falls.
+  _bell(pos, c) {
+    const gold = c.color || '#f3c95a';
+    const prof = [];
+    const pts = [[0.0, 2.6], [0.35, 2.55], [0.55, 2.3], [0.7, 1.8], [0.85, 1.1], [1.1, 0.5], [1.55, 0.1], [1.7, 0.0], [1.62, 0.05]];
+    for (const [x, y] of pts) prof.push(new THREE.Vector2(x, y));
+    const bell = new THREE.Group();
+    const shell = this._ghost(new THREE.LatheGeometry(prof, 48), gold);
+    shell.material.side = THREE.DoubleSide;
+    const lip = this._ghost(new THREE.TorusGeometry(1.66, 0.07, 8, 48), gold);
+    lip.rotation.x = Math.PI / 2;
+    const crown = this._ghost(new THREE.TorusGeometry(0.28, 0.08, 8, 24), gold);
+    crown.position.y = 2.8;
+    const clapper = this._ghost(new THREE.SphereGeometry(0.25, 16, 12), gold);
+    clapper.position.y = 0.25;
+    bell.add(shell, lip, crown, clapper);
+    const pivot = new THREE.Group();
+    pivot.position.set(pos.x, pos.y + 6.5, pos.z - 0.3);
+    bell.position.y = -2.9;
+    pivot.add(bell);
+    this.scene.add(pivot);
+    this._dim(0.6, 3.6, 0.8);
+    this.task(0, 3.6, (p) => {
+      const appear = Math.min(1, p / 0.12), vanish = p > 0.85 ? 1 - (p - 0.85) / 0.15 : 1;
+      pivot.scale.setScalar(0.9 + 0.1 * appear);
+      pivot.rotation.z = Math.sin(p * Math.PI * 6) * 0.35 * (1 - p * 0.5);
+      bell.traverse((o) => { if (o.material?.uniforms) o.material.uniforms.uOpacity.value = appear * vanish; });
+    }, () => this._disposeGroup(pivot));
+    for (let i = 0; i < 3; i++) {
+      this.at(0.35 + i * 0.95, () => {
+        this.shake(0.18 + i * 0.08, 0.4);
+        this.flash({ x: pos.x, y: pos.y + 3, z: pos.z }, gold, 50 + i * 15, 0.5);
+        this.shockwave(pos, gold, { to: 6 + i * 1.5, dur: 1, width: 0.04 });
+      });
+    }
+    for (let k = 0; k < 8; k++) {
+      this.at(0.2 + k * 0.35, () => {
+        for (let i = 0; i < 16; i++) {
+          this.particles.glow.spawn({
+            x: pos.x + rand(-6, 6), y: rand(6, 9), z: pos.z + rand(-4, 3),
+            vx: rand(-0.3, 0.3), vy: rand(-2, -1.2), vz: rand(-0.3, 0.3),
+            color: new THREE.Color(Math.random() < 0.6 ? gold : '#8a7a5c'), size: rand(0.1, 0.22),
+            life: rand(2, 3), gravity: -0.2, drag: 0.3, twinkle: 0.5,
+          });
+        }
+      });
+    }
   }
 
   // DM: a fountain of spinning gold coins.
