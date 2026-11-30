@@ -5,6 +5,7 @@ import * as CANNON from '../vendor/cannon-es.js';
 import { getDieGeometry, getRenderGeometry, readTopValue, quaternionShowing } from './geometry.js';
 import { ParticleSystem } from './particles.js';
 import { SetPieces } from './fx3d.js';
+import { ForgeStage, warmUp } from './forge-runtime.js';
 import { MATERIAL_PRESETS } from './materials.js';
 import { renderAtlas, bodyOpacity, isTranslucent, shapeOf, normalizeTheme, loadThemeAssets } from './faces.js';
 
@@ -559,10 +560,14 @@ export class DiceScene {
   /** Play one effect slot (a config or a list of layered configs) — set pieces or particle presets. */
   _playEffect(kind, cfg, pos, die, extra = {}) {
     const defaults = { crit: 'firework', fumble: 'fizzle' };
-    for (const layer of Array.isArray(cfg) ? cfg : [cfg]) {
-      const preset = layer.preset || defaults[kind];
-      if (preset === 'dsn-sfx') { this.playSFX(layer.id, die, layer.options); continue; }
-      if (!this.fx.play(preset, pos, layer)) this.particles.play(preset, pos, layer, extra);
+    const layers = Array.isArray(cfg) ? cfg : [cfg];
+    const sfx = layers.filter((l) => l.preset === 'dsn-sfx');
+    for (const l of sfx) this.playSFX(l.id, die, l.options);
+    const ours = layers.filter((l) => l.preset !== 'dsn-sfx');
+    // same runner as the exported Foundry module, so the preview matches what players see
+    if (ours.length && die) {
+      this._dsnBox ||= { scene: this.scene, camera: this.camera, renderer: this.renderer, dicefactory: { baseScale: Math.hypot(innerWidth, innerHeight) / 13 }, volume: 0.5, muteSoundSecretRolls: false };
+      (this.stages ||= []).push(new ForgeStage(this._dsnBox, die.mesh, ours.length === 1 ? ours[0] : ours, kind));
     }
     this.dirty = true;
   }
@@ -594,7 +599,7 @@ export class DiceScene {
 
   _tick() {
     const dt = Math.min(this.clock.getDelta(), 1 / 15);
-    const animating = this.sfxQueue.length > 0 || this.particles.active || this.fx.active || (this.dice.length && ((this.mode === 'roll' && (this.rolling || this.dragging)) || (this.mode === 'preview' && this.spin)));
+    const animating = this.sfxQueue.length > 0 || (this.stages?.length > 0) || this.particles.active || this.fx.active || (this.dice.length && ((this.mode === 'roll' && (this.rolling || this.dragging)) || (this.mode === 'preview' && this.spin)));
     const camMoved = this.controls.update();
     if (!animating && !camMoved && !this.dirty) return; // idle: nothing to draw
     this.dirty = false;
@@ -616,6 +621,7 @@ export class DiceScene {
     this.particles.update(dt);
     this.fx.update(dt);
     if (globalThis.game?.dice3d?.uniforms) game.dice3d.uniforms.time.value += dt;
+    for (const st of [...(this.stages || [])]) if (st.update()) { st.dispose(); this.stages.splice(this.stages.indexOf(st), 1); }
     for (const inst of [...this.sfxQueue]) {
       if (inst.destroyed) { this.sfxQueue.splice(this.sfxQueue.indexOf(inst), 1); continue; }
       try { inst.render(); } catch (e) { console.error(e); inst.destroyed = true; }

@@ -72,8 +72,11 @@ export class ForgeStage {
     const R = { d2: 1.2, d4: 1.45, d6: 1.25, d8: 1.15, d10: 1.1, d12: 1.2, d14: 1.2, d16: 1.2, d20: 1.25, d24: 1.25, d30: 1.3 };
     const size = new THREE.Box3().setFromObject(dicemesh).getSize(new THREE.Vector3());
     const half = Math.max(size.x, size.y, size.z) / 2;
-    const k = half > 0 && Number.isFinite(half) ? half / (0.88 * (R[dicemesh.shape] || 1.25)) : S;
-    this.k = k;
+    let k = half > 0 && Number.isFinite(half) ? half / (0.88 * (R[dicemesh.shape] || 1.25)) : S;
+    // per-effect size: theme effect configs can set "scale" (1 = default), scaled around the die
+    const first = Array.isArray(cfg) ? cfg[0] : cfg;
+    const m = Number(first?.scale) > 0 ? Number(first.scale) : 1;
+    this.k = k = k * m;
     this.units = new THREE.Group();
     this.units.scale.setScalar(k);
     box.scene.add(this.units);
