@@ -15,6 +15,7 @@ const RUNTIME_FILES = {
   'scripts/vendor/utils/SkeletonUtils.js': '../vendor/export-three/utils/SkeletonUtils.js',
   'scripts/vendor/LICENSE-three.txt': '../vendor/export-three/LICENSE',
   'scripts/models/fist.glb': '../models/fist.glb',
+  'scripts/models/ferret.glb': '../models/ferret.glb',
 };
 
 /** Which d20 results trigger a slot ('max' -> 20, 'min' -> 1, or a list). */

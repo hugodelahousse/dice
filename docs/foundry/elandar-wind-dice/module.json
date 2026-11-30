@@ -2,7 +2,7 @@
   "id": "elandar-wind-dice",
   "title": "Elandar (Dice So Nice!)",
   "description": "Matte olive with autumn leaves caught in the wind. Bone numerals; his emblem on the 20.",
-  "version": "2026.11.30.2335",
+  "version": "2026.11.30.2353",
   "authors": [
     {
       "name": "Dice Forge"
@@ -13,7 +13,7 @@
     "verified": "14"
   },
   "esmodules": [
-    "scripts/rt-2026-11-30-2335/dice.js"
+    "scripts/rt-2026-11-30-2353/dice.js"
   ],
   "styles": [
     "styles/fonts.css"

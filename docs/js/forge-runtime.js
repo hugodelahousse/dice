@@ -2,13 +2,13 @@
 // Dice So Nice works in meters; our effects work in "units" (d6 edge 1.443), so they live in a group scaled to meters.
 import * as THREE from '../vendor/three.module.js';
 import { ParticleSystem } from './particles.js';
-import { SetPieces, loadFistGeometry, warmUpGroup, warmTextures } from './fx3d.js';
+import { SetPieces, loadFistGeometry, loadFerretGeometry, warmUpGroup, warmTextures } from './fx3d.js';
 
 export const S = 0.016 / ((2 * 1.25) / Math.sqrt(3)); // meters per unit
 const DEFAULTS = { crit: 'firework', fumble: 'fizzle' };
 
 export async function preload() {
-  await loadFistGeometry();
+  await Promise.all([loadFistGeometry(), loadFerretGeometry()]);
 }
 
 /**

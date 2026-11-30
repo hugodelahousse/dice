@@ -87,6 +87,13 @@ for (const id of ids) {
 await browser.close();
 server.close();
 let failed = 0;
+// Effects draw inside a scaled group, so three.js world positions are not effect positions: effect code must use
+// SetPieces.local() instead of getWorldPosition / localToWorld (this put sparks in the wrong place once).
+{
+  const src = fs.readFileSync(path.join(root, 'docs/js/fx3d.js'), 'utf8').split('\n');
+  const bad = src.map((l, i) => [i + 1, l]).filter(([, l]) => /\.(getWorldPosition|localToWorld|getWorldQuaternion)\(/.test(l) && !l.trim().startsWith('*') && !l.trim().startsWith('//'));
+  results.push({ ok: !bad.length, label: 'effect coordinate space', errors: bad.map(([n]) => `fx3d.js:${n} uses a world position; use this.local(object, point)`) });
+}
 for (const r of results) {
   if (!r.ok) failed++;
   console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.label.padEnd(30)} theme="${r.theme ?? ''}" effects=[${(r.effects || []).join(', ')}]${r.errors?.length ? '\n      errors: ' + r.errors.join(' | ') : ''}`);
