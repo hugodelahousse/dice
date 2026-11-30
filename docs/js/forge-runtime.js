@@ -42,8 +42,12 @@ export class ForgeStage {
   constructor(box, dicemesh, cfg, kind = 'crit') {
     adoptHostPrototypes(box, dicemesh);
     this.box = box;
-    // follow the player's dice size: Dice So Nice's baseScale is the d6 edge in meters (0.016 by default)
-    const k = S * ((box.dicefactory?.baseScale || 0.016) / 0.016);
+    // Size everything from the die itself. (Dice So Nice's baseScale is a screen-size factor, ~170 at 1080p,
+    // not the die size, so it can't be used for this.) Our dice have a circumradius of ~R units for each shape.
+    const R = { d2: 1.2, d4: 1.45, d6: 1.25, d8: 1.15, d10: 1.1, d12: 1.2, d14: 1.2, d16: 1.2, d20: 1.25, d24: 1.25, d30: 1.3 };
+    const size = new THREE.Box3().setFromObject(dicemesh).getSize(new THREE.Vector3());
+    const half = Math.max(size.x, size.y, size.z) / 2;
+    const k = half > 0 && Number.isFinite(half) ? half / (0.88 * (R[dicemesh.shape] || 1.25)) : S;
     this.k = k;
     this.units = new THREE.Group();
     this.units.scale.setScalar(k);

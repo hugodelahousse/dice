@@ -242,7 +242,7 @@ export class DiceScene {
   async playSFX(id, die, options = {}) {
     const cls = this.sfx[id];
     if (!cls || !die) return false;
-    this._dsnBox ||= { scene: this.scene, camera: this.camera, renderer: this.renderer, dicefactory: { baseScale: 0.016 },
+    this._dsnBox ||= { scene: this.scene, camera: this.camera, renderer: this.renderer, dicefactory: { baseScale: Math.hypot(innerWidth, innerHeight) / 13 }, // like Dice So Nice 6: a screen-size factor
       volume: 0.5, muteSoundSecretRolls: false };
     try {
       const inst = new cls(this._dsnBox, die.mesh, options);
