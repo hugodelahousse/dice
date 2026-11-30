@@ -35,21 +35,24 @@ const VERT = /* glsl */ `
 const FRAG_GLOW = /* glsl */ `
   varying float vAlpha;
   varying vec3 vColor;
+  uniform float uBloom; // 1 while Dice So Nice renders its glow pass: stay dim there so bloom doesn't wash out
   void main() {
     float d = length(gl_PointCoord - 0.5) * 2.0;
     if (d > 1.0) discard;
     float core = smoothstep(0.45, 0.0, d);
     float halo = pow(1.0 - d, 2.0);
     vec3 col = mix(vColor, vec3(1.0), core * 0.35);
-    gl_FragColor = vec4(col * (halo + core * 0.6) * vAlpha, 1.0);
+    gl_FragColor = vec4(col * (halo + core * 0.6) * vAlpha * (1.0 - 0.8 * uBloom), 1.0);
   }`;
 
 const FRAG_SMOKE = /* glsl */ `
   varying float vAlpha;
   varying vec3 vColor;
+  uniform float uBloom;
   void main() {
     float d = length(gl_PointCoord - 0.5) * 2.0;
     if (d > 1.0) discard;
+    if (uBloom > 0.5) discard; // smoke never glows
     gl_FragColor = vec4(vColor, vAlpha * smoothstep(1.0, 0.15, d) * 0.8);
   }`;
 
@@ -72,7 +75,7 @@ class Pool {
     g.setAttribute('alpha', new THREE.BufferAttribute(this.alpha, 1).setUsage(THREE.DynamicDrawUsage));
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4);
     this.material = new THREE.ShaderMaterial({
-      uniforms: { uScale: { value: 600 } },
+      uniforms: { uScale: { value: 600 }, uBloom: { value: 0 } },
       vertexShader: VERT,
       fragmentShader: additive ? FRAG_GLOW : FRAG_SMOKE,
       transparent: true,

@@ -58,6 +58,9 @@ export class ForgeStage {
     const fov = box.camera?.fov ?? 45;
     this.particles.setScale((k * h) / (2 * Math.tan((fov * Math.PI) / 360)));
     if (box.camera) this.particles.setScreenUp(box.camera);
+    // share Dice So Nice's "rendering the glow pass" flag so particles tone down inside bloom
+    const gb = globalThis.game?.dice3d?.uniforms?.globalBloom;
+    if (gb) for (const pool of [this.particles.glow, this.particles.smoke]) pool.material.uniforms.uBloom = gb;
     // draw the light effects over the dice: Dice So Nice's top-down view otherwise hides bursts behind the die
     this.units.renderOrder = 1000;
     this.fx = new SetPieces(this.units, box.camera, this.particles, box.renderer || { toneMappingExposure: 1 }, k);
