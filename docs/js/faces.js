@@ -385,9 +385,12 @@ export function renderLabelImage(theme, assets, dieGeo, type, faceIndex, size = 
 }
 
 /** Texture image alone, for addTexture(). */
-export function renderTextureImage(assets, size = 256) {
+export function renderTextureImage(assets, size = 256, theme = null) {
   if (!assets.texture) return null;
   const c = makeCanvas(size);
-  c.getContext('2d').drawImage(assets.texture, 0, 0, size, size);
+  const ctx = c.getContext('2d');
+  // Dice So Nice has no texture opacity: bake the theme's opacity into the image (body opacity too)
+  ctx.globalAlpha = (theme?.texture?.opacity ?? 1) * (theme ? bodyOpacity(theme) : 1);
+  ctx.drawImage(assets.texture, 0, 0, size, size);
   return c;
 }

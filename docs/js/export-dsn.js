@@ -62,7 +62,7 @@ function buildSet(root, base, theme, assets, setId, labelMode, folder) {
   const name = theme.name || setId;
   const dir = folder ? `${folder}/` : '';
   let texture = null;
-  const texCanvas = renderTextureImage(assets, 256);
+  const texCanvas = renderTextureImage(assets, 256, theme);
   if (texCanvas) {
     const path = `${dir}textures/texture.png`;
     root.file(path, png(texCanvas), B64);
@@ -214,6 +214,8 @@ Hooks.once('diceSoNiceReady', async (dice3d) => {
   }
   // players who already customised their effects pick them in Dice So Nice's settings
   if (SET_DEFAULTS && defaults.length) dice3d.addSFXDefaults(defaults);
+  // recommended by Dice So Nice: load the images now so the first roll with a set doesn't stall
+  for (const set of SETS) await dice3d.preloadPresets?.(set.id);
 });
 `;
 }
