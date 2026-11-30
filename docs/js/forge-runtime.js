@@ -42,19 +42,22 @@ export class ForgeStage {
   constructor(box, dicemesh, cfg, kind = 'crit') {
     adoptHostPrototypes(box, dicemesh);
     this.box = box;
+    // follow the player's dice size: Dice So Nice's baseScale is the d6 edge in meters (0.016 by default)
+    const k = S * ((box.dicefactory?.baseScale || 0.016) / 0.016);
+    this.k = k;
     this.units = new THREE.Group();
-    this.units.scale.setScalar(S);
+    this.units.scale.setScalar(k);
     box.scene.add(this.units);
     this.particles = new ParticleSystem(this.units);
     const canvas = box.renderer?.domElement;
     const h = canvas?.height || window.innerHeight * (window.devicePixelRatio || 1);
     const fov = box.camera?.fov ?? 45;
-    this.particles.setScale((S * h) / (2 * Math.tan((fov * Math.PI) / 360)));
-    this.fx = new SetPieces(this.units, box.camera, this.particles, box.renderer || { toneMappingExposure: 1 }, S);
+    this.particles.setScale((k * h) / (2 * Math.tan((fov * Math.PI) / 360)));
+    this.fx = new SetPieces(this.units, box.camera, this.particles, box.renderer || { toneMappingExposure: 1 }, k);
     // where the die is, in units
     const root = dicemesh.parent || dicemesh;
     root.updateMatrixWorld?.(true);
-    const pos = new THREE.Vector3().setFromMatrixPosition(root.matrixWorld).divideScalar(S);
+    const pos = new THREE.Vector3().setFromMatrixPosition(root.matrixWorld).divideScalar(k);
     for (const layer of Array.isArray(cfg) ? cfg : [cfg]) {
       const preset = layer.preset || DEFAULTS[kind];
       if (!this.fx.play(preset, pos, layer)) this.particles.play(preset, pos, layer, { strength: 1.2 });
@@ -75,7 +78,7 @@ export class ForgeStage {
     const cam = this.box.camera;
     if (cam) {
       cam.position.sub(this.shake);
-      this.shake.copy(this.fx.shakeOffset()).multiplyScalar(S);
+      this.shake.copy(this.fx.shakeOffset()).multiplyScalar(this.k);
       cam.position.add(this.shake);
     }
     return now - this.start > 200 && !this.fx.active && !this.particles.active;
