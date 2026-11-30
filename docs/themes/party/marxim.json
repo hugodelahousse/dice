@@ -1,0 +1,69 @@
+{
+  "id": "marxim-oath",
+  "name": "Marxim — Oath of Ilmater",
+  "description": "Crimson of his tabard with a gold sunburst engraving. Gold numerals; his emblem on the 20.",
+  "foreground": "#f0c96a",
+  "background": "#6e1414",
+  "outline": "#2a0606",
+  "outlineWidth": 0.06,
+  "material": "resin",
+  "font": {
+    "family": "Cinzel",
+    "weight": 700,
+    "url": "https://fonts.googleapis.com/css2?family=Cinzel:wght@700&display=swap"
+  },
+  "texture": {
+    "src": "assets/tex-sunrays.svg",
+    "opacity": 0.35
+  },
+  "effects": {
+    "trail": {
+      "preset": "sparks",
+      "colors": [
+        "#ffcf5c",
+        "#ff7a3c"
+      ],
+      "rate": 35,
+      "size": 0.14,
+      "gravity": 1.5
+    },
+    "impact": {
+      "preset": "burst",
+      "colors": [
+        "#ffd98a",
+        "#fff1c1"
+      ],
+      "count": 10,
+      "threshold": 8
+    },
+    "crit": {
+      "preset": "smite",
+      "colors": [
+        "#fff1c1",
+        "#ffd36b",
+        "#ffffff"
+      ]
+    },
+    "fumble": {
+      "preset": "fizzle",
+      "colors": [
+        "#7b6b62",
+        "#4f4540"
+      ],
+      "sparkColors": [
+        "#ff7a3c"
+      ]
+    }
+  },
+  "category": "Puck offs",
+  "edge": "none",
+  "labels": {
+    "d20": {
+      "20": {
+        "src": "assets/marxim-nat20.svg",
+        "scale": 1.3
+      }
+    }
+  },
+  "stageBackground": "#1d1a24"
+}

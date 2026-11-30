@@ -1,0 +1,68 @@
+{
+  "id": "elandar-wind",
+  "name": "Elandar — Wind of Sacador",
+  "description": "Matte olive with autumn leaves caught in the wind. Bone numerals; his emblem on the 20.",
+  "foreground": "#eadfc4",
+  "background": "#3e4630",
+  "outline": "#1b2014",
+  "outlineWidth": 0.05,
+  "material": "stone",
+  "font": {
+    "family": "Marcellus",
+    "weight": 400,
+    "url": "https://fonts.googleapis.com/css2?family=Marcellus:wght@400&display=swap"
+  },
+  "texture": {
+    "src": "assets/tex-leaves.svg",
+    "opacity": 0.55
+  },
+  "effects": {
+    "trail": {
+      "preset": "sparks",
+      "colors": [
+        "#d9822b",
+        "#b5541c",
+        "#e8c070"
+      ],
+      "rate": 22,
+      "size": 0.2,
+      "gravity": -1
+    },
+    "impact": {
+      "preset": "dust",
+      "colors": [
+        "#8a7a5c",
+        "#6b5e47"
+      ],
+      "threshold": 7
+    },
+    "crit": {
+      "preset": "swirl",
+      "colors": [
+        "#d9822b",
+        "#b5541c",
+        "#e8c070",
+        "#eadfc4"
+      ]
+    },
+    "fumble": {
+      "preset": "dust",
+      "colors": [
+        "#8a7a5c",
+        "#6b5e47"
+      ],
+      "count": 16
+    }
+  },
+  "category": "Puck offs",
+  "edge": "none",
+  "labels": {
+    "d20": {
+      "20": {
+        "src": "assets/elandar-nat20.svg",
+        "scale": 1.3
+      }
+    }
+  },
+  "stageBackground": "#1a1c16"
+}

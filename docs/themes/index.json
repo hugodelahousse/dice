@@ -19,20 +19,44 @@
   },
   {
     "id": "fenwick-chronoburst",
-    "name": "Fenwick \u2014 Chronoburst",
+    "name": "Fenwick — Chronoburst",
     "file": "fenwick/chronoburst.json",
     "group": "Fenwick"
   },
   {
     "id": "fenwick-midnight-fireworks",
-    "name": "Fenwick \u2014 Midnight Fireworks",
+    "name": "Fenwick — Midnight Fireworks",
     "file": "fenwick/midnight-fireworks.json",
     "group": "Fenwick"
   },
   {
     "id": "fenwick-pocket-watch",
-    "name": "Fenwick \u2014 Pocket Watch",
+    "name": "Fenwick — Pocket Watch",
     "file": "fenwick/pocket-watch.json",
     "group": "Fenwick"
+  },
+  {
+    "id": "legoless-night-veil",
+    "name": "Legoless — Night Veil",
+    "file": "party/legoless.json",
+    "group": "Puck offs"
+  },
+  {
+    "id": "yashid-illumination",
+    "name": "Yashid — Illumination",
+    "file": "party/yashid.json",
+    "group": "Puck offs"
+  },
+  {
+    "id": "marxim-oath",
+    "name": "Marxim — Oath of Ilmater",
+    "file": "party/marxim.json",
+    "group": "Puck offs"
+  },
+  {
+    "id": "elandar-wind",
+    "name": "Elandar — Wind of Sacador",
+    "file": "party/elandar.json",
+    "group": "Puck offs"
   }
 ]

@@ -1,0 +1,74 @@
+{
+  "id": "legoless-night-veil",
+  "name": "Legoless — Night Veil",
+  "description": "Translucent midnight shot through with stars, like her cape. Silver-lavender numerals; her own emblem on the 20.",
+  "foreground": "#e2ddff",
+  "background": "#1a1636",
+  "outline": "#0b0918",
+  "outlineWidth": 0.05,
+  "material": "pristine",
+  "opacity": 0.72,
+  "font": {
+    "family": "Cormorant Garamond",
+    "weight": 700,
+    "url": "https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@700&display=swap"
+  },
+  "texture": {
+    "src": "assets/tex-starfield.svg",
+    "opacity": 0.9
+  },
+  "emissive": {
+    "color": "#b9a6ff",
+    "intensity": 0.35
+  },
+  "effects": {
+    "trail": {
+      "preset": "sparks",
+      "colors": [
+        "#e2ddff",
+        "#b9a6ff",
+        "#ffffff"
+      ],
+      "rate": 40,
+      "size": 0.14
+    },
+    "crit": [
+      {
+        "preset": "nova",
+        "colors": [
+          "#e8e4ff",
+          "#b9a6ff",
+          "#ffffff"
+        ]
+      },
+      {
+        "preset": "motes",
+        "colors": [
+          "#b9a6ff",
+          "#ffffff"
+        ]
+      }
+    ],
+    "fumble": {
+      "preset": "fizzle",
+      "colors": [
+        "#6f6890",
+        "#4a4566"
+      ],
+      "sparkColors": [
+        "#b9a6ff"
+      ]
+    }
+  },
+  "category": "Puck offs",
+  "edge": "none",
+  "labels": {
+    "d20": {
+      "20": {
+        "src": "assets/legoless-nat20.svg",
+        "scale": 1.3
+      }
+    }
+  },
+  "stageBackground": "#110f1c"
+}
