@@ -147,12 +147,15 @@ function drawLabel(ctx, theme, assets, type, value, x, y, rot, px, mode, imagePx
   const text = labelText(type, value);
   ctx.font = `${theme.font.weight} ${px}px "${theme.font.family}", Georgia, serif`;
   ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
+  // measure against the same baseline we draw with, so the glyph box is centred exactly
+  ctx.textBaseline = 'alphabetic';
   const m = ctx.measureText(text);
   // visually centre using actual glyph bounds
   const asc = m.actualBoundingBoxAscent || px * 0.7, desc = m.actualBoundingBoxDescent || 0;
   ctx.textBaseline = 'alphabetic';
-  const baseY = (asc - desc) / 2;
+  const underline = theme.underline69 && (text === '6' || text === '9') && type !== 'd4';
+  // with an underline, centre the digit+bar group a little (bar sits below the digit)
+  const baseY = (asc - desc) / 2 - (underline ? px * 0.06 : 0);
   const fg = mode === 'mask' ? '#fff' : theme.foreground;
   const hasOutline = theme.outline && theme.outline !== 'none';
   if (hasOutline && mode !== 'mask') {
@@ -163,7 +166,6 @@ function drawLabel(ctx, theme, assets, type, value, x, y, rot, px, mode, imagePx
   }
   ctx.fillStyle = fg;
   ctx.fillText(text, 0, baseY);
-  const underline = theme.underline69 && (text === '6' || text === '9') && type !== 'd4';
   if (underline) {
     const w = m.width * 0.8, h = Math.max(2, px * 0.07);
     const uy = baseY + desc + px * 0.08;
@@ -211,6 +213,60 @@ export function renderFace(theme, assets, dieGeo, type, faceIndex, size = 512) {
     e.fillRect(0, 0, size, size);
     for (const l of labels) drawLabel(e, theme, assets, type, l.value, l.x * size, l.y * size, l.rot, px, 'mask', ipx);
   }
+  return { map, emissive };
+}
+
+/** Grid layout of a die's faces inside one atlas texture (shared with geometry UVs). */
+import { atlasLayout as _layout } from './geometry.js';
+
+/**
+ * Render every face of a die into one atlas canvas (one draw call per die instead of one per face).
+ * Returns { map: canvas, emissive: canvas|null }
+ */
+export function renderAtlas(theme, assets, dieGeo, type, cell = 256) {
+  const n = dieGeo.faces.length;
+  const { cols, rows } = _layout(n);
+  const map = makeCanvas(1);
+  map.width = cols * cell;
+  map.height = rows * cell;
+  const ctx = map.getContext('2d');
+  let emissive = null, ectx = null;
+  if (theme.emissive) {
+    emissive = makeCanvas(1);
+    emissive.width = map.width;
+    emissive.height = map.height;
+    ectx = emissive.getContext('2d');
+    ectx.fillStyle = '#000';
+    ectx.fillRect(0, 0, emissive.width, emissive.height);
+  }
+  const px = fontPx(theme, type, cell);
+  const ipx = SHAPES[shapeOf(type)].imageScale * cell;
+  dieGeo.faces.forEach((f, i) => {
+    const x0 = (i % cols) * cell, y0 = Math.floor(i / cols) * cell;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x0, y0, cell, cell);
+    ctx.clip();
+    ctx.translate(x0, y0);
+    ctx.fillStyle = faceBackground(theme, f.value);
+    ctx.fillRect(0, 0, cell, cell);
+    if (assets.texture) {
+      ctx.save();
+      ctx.globalAlpha = theme.texture.opacity ?? 1;
+      ctx.globalCompositeOperation = theme.texture.composite || 'source-over';
+      ctx.drawImage(assets.texture, 0, 0, cell, cell);
+      ctx.restore();
+    }
+    const labels = faceLabels(dieGeo, type, i);
+    for (const l of labels) drawLabel(ctx, theme, assets, type, l.value, l.x * cell, l.y * cell, l.rot, px, 'color', ipx);
+    ctx.restore();
+    if (ectx) {
+      ectx.save();
+      ectx.translate(x0, y0);
+      for (const l of labels) drawLabel(ectx, theme, assets, type, l.value, l.x * cell, l.y * cell, l.rot, px, 'mask', ipx);
+      ectx.restore();
+    }
+  });
   return { map, emissive };
 }
 

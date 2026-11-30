@@ -3,7 +3,7 @@
 Preview, roll and export custom 3D dice: d4, d6, d8, d10, d12, d20 and percentile (d100 + d10).
 
 - **Visualizer** (`docs/`, served by GitHub Pages): three.js + cannon-es, no build step.
-  - Drag a die to spin it, drag empty space to orbit, pinch or scroll to zoom.
+  - Fixed camera: drag a die to spin it, pinch or scroll to zoom.
   - **Roll** throws every die in the pool with physics. In roll mode you can also grab a die and flick it.
   - URL parameters: `?theme=<id>`, `?themeUrl=<path to theme json>`, `?dice=d20,d20,d%`, `?mode=roll`, `?ui=0`, `?spin=0`.
 - **Export to Foundry VTT – Dice So Nice!**: *Download Dice So Nice! module* produces a ready-to-install

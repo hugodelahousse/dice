@@ -178,19 +178,27 @@ function closestOpposite(f, faces) {
 export const SHAPES = {
   // imageScale: size of custom label images relative to the face texture
   d4: { radius: 1.45, labelScale: 0.25, imageScale: 0.3, chamfer: 0.05 },
-  d6: { radius: 1.25, labelScale: 0.5, imageScale: 0.62, chamfer: 0.09 },
+  d6: { radius: 1.25, labelScale: 0.44, imageScale: 0.62, chamfer: 0.09 },
   d8: { radius: 1.15, labelScale: 0.36, imageScale: 0.46, labelOffset: -0.08, chamfer: 0.07 },
-  d10: { radius: 1.1, labelScale: 0.36, imageScale: 0.42, labelOffset: -0.2, chamfer: 0.06 },
+  d10: { radius: 1.1, labelScale: 0.31, imageScale: 0.4, labelOffset: 0.2, chamfer: 0.06 },
   d12: { radius: 1.2, labelScale: 0.4, imageScale: 0.6, chamfer: 0.07 },
   d20: { radius: 1.25, labelScale: 0.34, imageScale: 0.46, labelOffset: -0.08, chamfer: 0.06 },
 };
 
 const cache = new Map();
 
+/** Face cells in the per-die texture atlas. */
+export function atlasLayout(n) {
+  const cols = Math.ceil(Math.sqrt(n));
+  return { cols, rows: Math.ceil(n / cols) };
+}
+// Faces sample only the middle of their atlas cell, so mipmaps don't bleed in neighbours.
+const CELL_INSET = 0.94;
+
 /**
  * Returns {faces, vertices, renderGeometry, physics:{vertices, faces}, shape}.
  * faces[i] = {value, normal (local), uvFrame}
- * renderGeometry groups: 0..faces-1 = faces, faces = edge material.
+ * renderGeometry groups: 0 = faces (atlas texture), 1 = edges.
  */
 export function getDieGeometry(shape) {
   if (cache.has(shape)) return cache.get(shape);
@@ -264,16 +272,19 @@ export function getDieGeometry(shape) {
   return result;
 }
 
-function uvFor(face, p) {
+function uvFor(face, p, index, layout) {
   const d = new THREE.Vector3().subVectors(p, face.center);
   const { up, right, R } = face.frame;
-  return [0.5 + d.dot(right) / (2 * R), 0.5 + d.dot(up) / (2 * R)];
+  const u = 0.5 + (d.dot(right) / (2 * R)) * CELL_INSET;
+  const v = 0.5 + (d.dot(up) / (2 * R)) * CELL_INSET;
+  const col = index % layout.cols, row = Math.floor(index / layout.cols);
+  return [(col + u) / layout.cols, 1 - (row + 1 - v) / layout.rows];
 }
 
 // Chamfered mesh: faces inset in-plane, edges and corners bridged with smooth normals.
 function buildChamfered(verts, faces, inset) {
   const pos = [], nrm = [], uv = [];
-  const groups = [];
+  const layout = atlasLayout(faces.length);
   const insetPts = faces.map((f) =>
     f.verts.map((m) => {
       const p = verts[m];
@@ -285,16 +296,14 @@ function buildChamfered(verts, faces, inset) {
   );
   // face triangles
   faces.forEach((f, fi) => {
-    const start = pos.length / 3;
     const pts = insetPts[fi];
     for (let i = 1; i < pts.length - 1; i++) {
       for (const p of [pts[0], pts[i], pts[i + 1]]) { // CCW around outward normal
         pos.push(p.x, p.y, p.z);
         nrm.push(f.normal.x, f.normal.y, f.normal.z);
-        uv.push(...uvFor(f, p));
+        uv.push(...uvFor(f, p, fi, layout));
       }
     }
-    groups.push([start, pos.length / 3 - start, fi]);
   });
   // edges + corners -> material index faces.length
   const edgeStart = pos.length / 3;
@@ -346,13 +355,14 @@ function buildChamfered(verts, faces, inset) {
     });
     for (let i = 1; i < around.length - 1; i++) tri(around[0].p, around[0].n, around[i].p, around[i].n, around[i + 1].p, around[i + 1].n);
   });
-  groups.push([edgeStart, pos.length / 3 - edgeStart, faces.length]);
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  groups.forEach(([s, c, mi]) => geo.addGroup(s, c, mi));
+  // two groups: all faces (atlas material 0) and the rounded edges (material 1)
+  geo.addGroup(0, edgeStart, 0);
+  geo.addGroup(edgeStart, pos.length / 3 - edgeStart, 1);
   geo.computeBoundingSphere();
   return geo;
 }

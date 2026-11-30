@@ -3,7 +3,7 @@ import * as THREE from '../vendor/three.module.js';
 import { OrbitControls } from '../vendor/OrbitControls.js';
 import * as CANNON from '../vendor/cannon-es.js';
 import { getDieGeometry, readTopValue, quaternionShowing } from './geometry.js';
-import { renderFace, shapeOf, normalizeTheme, loadThemeAssets } from './faces.js';
+import { renderAtlas, shapeOf, normalizeTheme, loadThemeAssets } from './faces.js';
 
 const MATERIAL_PRESETS = {
   plastic: { roughness: 0.5, metalness: 0, clearcoat: 0.15, clearcoatRoughness: 0.4 },
@@ -56,21 +56,22 @@ export class DiceScene {
     this.theme = normalizeTheme({});
     this.assets = { texture: null, labels: {} };
     this.matCache = new Map();
-    this.textureSize = Math.min(512, (window.devicePixelRatio || 1) > 1.5 && window.innerWidth < 700 ? 256 : 512);
+    // atlas cell size per face: smaller on phones
+    this.textureSize = Math.min(window.innerWidth, window.innerHeight) < 700 ? 256 : 384;
     this.highlight = null;
 
     const renderer = (this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true }));
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.05;
     container.appendChild(renderer.domElement);
 
     const scene = (this.scene = new THREE.Scene());
     this.setBackground('#1d1a24');
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    scene.environment = pmrem.fromScene(studioEnvironment(), 0.03).texture;
+    // environment reflections are built after the dice first appear (see _ensureEnvironment):
+    // compiling the PMREM shaders is the slowest part of start-up on phones.
     scene.environmentIntensity = 1;
 
     const camera = (this.camera = new THREE.PerspectiveCamera(38, 1, 0.1, 200));
@@ -80,7 +81,7 @@ export class DiceScene {
     const key = new THREE.DirectionalLight(0xffffff, 2.2);
     key.position.set(-10, 15, -3);
     key.castShadow = true;
-    key.shadow.mapSize.set(2048, 2048);
+    key.shadow.mapSize.set(1024, 1024);
     Object.assign(key.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 50 });
     key.shadow.bias = -0.0005;
     key.shadow.radius = 4;
@@ -95,10 +96,14 @@ export class DiceScene {
 
     const controls = (this.controls = new OrbitControls(camera, renderer.domElement));
     controls.enableDamping = true;
+    // fixed viewpoint: no orbiting or panning, zoom only
+    controls.enableRotate = false;
+    controls.enablePan = false;
     controls.maxPolarAngle = Math.PI * 0.47;
     controls.minDistance = 5;
     controls.maxDistance = 45;
     controls.target.set(0, 0, 0);
+    controls.addEventListener('change', () => (this.dirty = true));
 
     // physics
     const world = (this.world = new CANNON.World({ gravity: new CANNON.Vec3(0, -60, 0) }));
@@ -106,8 +111,8 @@ export class DiceScene {
     world.broadphase = new CANNON.SAPBroadphase(world);
     this.diceMat = new CANNON.Material('dice');
     this.wallMat = new CANNON.Material('wall');
-    world.addContactMaterial(new CANNON.ContactMaterial(this.diceMat, this.wallMat, { friction: 0.25, restitution: 0.45 }));
-    world.addContactMaterial(new CANNON.ContactMaterial(this.diceMat, this.diceMat, { friction: 0.1, restitution: 0.4 }));
+    world.addContactMaterial(new CANNON.ContactMaterial(this.diceMat, this.wallMat, { friction: 0.45, restitution: 0.35 }));
+    world.addContactMaterial(new CANNON.ContactMaterial(this.diceMat, this.diceMat, { friction: 0.15, restitution: 0.3 }));
     const ground = new CANNON.Body({ mass: 0, material: this.wallMat, shape: new CANNON.Plane() });
     ground.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
     world.addBody(ground);
@@ -123,6 +128,7 @@ export class DiceScene {
 
   setBackground(color) {
     this.scene.background = new THREE.Color(color);
+    this.dirty = true;
   }
 
   // ---------- theme ----------
@@ -136,6 +142,7 @@ export class DiceScene {
     }
     this.matCache.clear();
     for (const d of this.dice) d.mesh.material = this._materialsFor(d.type);
+    this.dirty = true;
   }
 
   _materialsFor(type) {
@@ -143,21 +150,20 @@ export class DiceScene {
     const shape = shapeOf(type);
     const geo = getDieGeometry(shape);
     const preset = MATERIAL_PRESETS[this.theme.material] || MATERIAL_PRESETS.plastic;
-    const mats = geo.faces.map((f, i) => {
-      const { map, emissive } = renderFace(this.theme, this.assets, geo, type, i, this.textureSize);
-      const tex = new THREE.CanvasTexture(map);
-      tex.colorSpace = THREE.SRGBColorSpace;
-      tex.anisotropy = 4;
-      const m = new THREE.MeshPhysicalMaterial({ ...preset, map: tex });
-      if (emissive) {
-        const et = new THREE.CanvasTexture(emissive);
-        et.colorSpace = THREE.SRGBColorSpace;
-        m.emissiveMap = et;
-        m.emissive = new THREE.Color(this.theme.emissive.color || '#ffffff');
-        m.emissiveIntensity = this.theme.emissive.intensity ?? 1;
-      }
-      return m;
-    });
+    // one atlas texture per die type -> 2 draw calls per die (faces + edges)
+    const { map, emissive } = renderAtlas(this.theme, this.assets, geo, type, this.textureSize);
+    const tex = new THREE.CanvasTexture(map);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    const m = new THREE.MeshPhysicalMaterial({ ...preset, map: tex });
+    if (emissive) {
+      const et = new THREE.CanvasTexture(emissive);
+      et.colorSpace = THREE.SRGBColorSpace;
+      m.emissiveMap = et;
+      m.emissive = new THREE.Color(this.theme.emissive.color || '#ffffff');
+      m.emissiveIntensity = this.theme.emissive.intensity ?? 1;
+    }
+    const mats = [m];
     const edgeColor = this.theme.edge && this.theme.edge !== 'none' ? this.theme.edge : (Array.isArray(this.theme.background) ? this.theme.background[0] : this.theme.background);
     mats.push(new THREE.MeshPhysicalMaterial({ ...preset, color: new THREE.Color(edgeColor) }));
     this.matCache.set(type, mats);
@@ -171,6 +177,7 @@ export class DiceScene {
     this.dice = [];
     types.forEach((type) => this._addDie(type));
     this.layoutPreview();
+    this._ensureEnvironment();
   }
 
   _addDie(type, group) {
@@ -184,7 +191,7 @@ export class DiceScene {
       vertices: geo.physics.vertices.map((v) => new CANNON.Vec3(v[0], v[1], v[2])),
       faces: geo.physics.faces,
     });
-    const body = new CANNON.Body({ mass: 1, material: this.diceMat, shape: poly, sleepSpeedLimit: 0.15, sleepTimeLimit: 0.25 });
+    const body = new CANNON.Body({ mass: 1, material: this.diceMat, shape: poly, sleepSpeedLimit: 0.25, sleepTimeLimit: 0.15 });
     body.linearDamping = 0.12;
     body.angularDamping = 0.12;
     const die = { type, shape, geo, mesh, body, value: null, group };
@@ -195,6 +202,7 @@ export class DiceScene {
 
   layoutPreview() {
     this.mode = 'preview';
+    this.dirty = true;
     for (const d of this.dice) if (d.body.world) this.world.removeBody(d.body);
     const n = this.dice.length;
     if (!n) return;
@@ -293,6 +301,7 @@ export class DiceScene {
     });
     this.rolling = true;
     this.rollStart = performance.now();
+    this.rollWorldStart = this.world.time;
   }
 
   // ---------- pointer interaction ----------
@@ -323,6 +332,7 @@ export class DiceScene {
         body.velocity.setZero();
         body.angularVelocity.set((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6);
         drag = { die, kind: 'throw', samples: [], height: 4 };
+        this.dragging = true;
         die.value = null;
         this._moveThrow(drag, ndc);
       }
@@ -342,6 +352,7 @@ export class DiceScene {
           drag.die.mesh.quaternion.premultiply(q);
         }
         drag.die.userInteracted = performance.now();
+        this.dirty = true;
       } else {
         this._moveThrow(drag, toNdc(e));
       }
@@ -373,6 +384,7 @@ export class DiceScene {
         this.rollStart = performance.now();
       }
       drag = null;
+      this.dragging = false;
     };
     el.addEventListener('pointerup', end);
     el.addEventListener('pointercancel', end);
@@ -398,14 +410,38 @@ export class DiceScene {
     this.renderer.setSize(w, h, false);
     this.renderer.domElement.style.width = '100%';
     this.renderer.domElement.style.height = '100%';
+    this.dirty = true;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     if (this.mode === 'preview' && this.dice.length) this.layoutPreview();
     else if (this.mode === 'roll') this._buildWalls();
   }
 
+  _ensureEnvironment() {
+    if (this._envQueued) return;
+    this._envQueued = true;
+    const build = () => {
+      const pmrem = new THREE.PMREMGenerator(this.renderer);
+      // small cubemap: the studio is soft gradients + softboxes, so 64px is plenty
+      this.scene.environment = pmrem.fromScene(studioEnvironment(), 0, 0.1, 100, { size: 64 }).texture;
+      pmrem.dispose();
+      this.dirty = true;
+    };
+    // after the first frame with dice has been presented
+    requestAnimationFrame(() => setTimeout(build, 30));
+  }
+
+  /** Request a redraw (the loop only renders when something moves or changed). */
+  invalidate() {
+    this.dirty = true;
+  }
+
   _tick() {
-    const dt = Math.min(this.clock.getDelta(), 1 / 20);
+    const dt = Math.min(this.clock.getDelta(), 1 / 15);
+    const animating = this.dice.length && ((this.mode === 'roll' && (this.rolling || this.dragging)) || (this.mode === 'preview' && this.spin));
+    const camMoved = this.controls.update();
+    if (!animating && !camMoved && !this.dirty) return; // idle: nothing to draw
+    this.dirty = false;
     if (this.mode === 'roll') {
       this.world.step(1 / 120, dt, 8);
       for (const d of this.dice) {
@@ -421,7 +457,6 @@ export class DiceScene {
         d.mesh.rotateOnWorldAxis(new THREE.Vector3(0, 1, 0), dt * 0.5);
       }
     }
-    this.controls.update();
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -431,9 +466,14 @@ export class DiceScene {
       const b = d.body;
       if (!b.world) continue;
       if (b.type === CANNON.Body.KINEMATIC) { all = false; continue; }
-      const still = b.sleepState === CANNON.Body.SLEEPING || (b.velocity.length() < 0.08 && b.angularVelocity.length() < 0.08);
+      const v = b.velocity.length(), w = b.angularVelocity.length();
+      // "rolling resistance": once a die has slowed down, bleed off the last wobbles quickly
+      const slow = v < 2.5 && b.position.y < d.geo.radius * 1.2;
+      b.linearDamping = slow ? 0.6 : 0.12;
+      b.angularDamping = slow ? 0.75 : 0.12;
+      const still = b.sleepState === CANNON.Body.SLEEPING || (v < 0.25 && w < 0.4);
       if (still) d.settleTime = (d.settleTime || 0) + dt; else d.settleTime = 0;
-      if (d.settleTime > 0.25) {
+      if (d.settleTime > 0.15) {
         // cocked die? nudge it
         if (d.shape !== 'd4' && this._topAlignment(d) < 0.96) {
           b.wakeUp();
@@ -445,9 +485,9 @@ export class DiceScene {
         }
         d.value = readTopValue(d.geo, d.mesh.quaternion);
       } else all = false;
-      if (performance.now() - this.rollStart > 12000) { d.value = readTopValue(d.geo, d.mesh.quaternion); }
+      if (performance.now() - this.rollStart > 7000) { d.value = readTopValue(d.geo, d.mesh.quaternion); }
     }
-    if (all || performance.now() - this.rollStart > 12000) {
+    if (all || performance.now() - this.rollStart > 7000) {
       this.rolling = false;
       this.onResults(this.results());
     }

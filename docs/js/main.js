@@ -12,6 +12,8 @@ const POOL_TYPES = [
 ];
 const FULL_SET = { d4: 1, d6: 1, d8: 1, d10: 1, d12: 1, d20: 1, 'd%': 1 };
 
+const DEFAULT_THEME_ID = 'fenwick-midnight-fireworks';
+
 const state = {
   pool: { ...FULL_SET },
   theme: null,
@@ -254,7 +256,7 @@ async function start() {
     const url = new URL(params.get('themeUrl'), location.href).href;
     await useTheme(await (await fetch(url, { cache: 'no-cache' })).json(), url);
   } else {
-    await selectTheme(params.get('theme') || state.themes[0]?.id);
+    await selectTheme(params.get('theme') || DEFAULT_THEME_ID);
   }
   applyPool();
   if (params.get('mode') === 'roll') setTimeout(() => scene.roll(), 300);

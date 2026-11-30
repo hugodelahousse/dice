@@ -7,16 +7,17 @@
   <meta name="description" content="Preview, roll and export custom 3D dice (d4–d20, percentile) for Foundry VTT Dice So Nice!" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap" />
+  <link rel="modulepreload" href="vendor/three.core.js" />
+  <link rel="modulepreload" href="vendor/three.module.js" />
+  <link rel="modulepreload" href="vendor/cannon-es.js" />
   <link rel="stylesheet" href="css/style.css" />
-  <script src="vendor/jszip.min.js" defer></script>
 </head>
 <body>
   <div id="app">
     <main id="stage">
       <div id="canvas-host"></div>
       <div id="results" aria-live="polite"></div>
-      <div id="hint">Drag a die to spin it · drag empty space to orbit · pinch / scroll to zoom</div>
+      <div id="hint">Drag a die to spin it · pinch / scroll to zoom</div>
       <div class="stage-actions">
         <button id="btn-preview" class="ghost" title="Line the dice up for inspection">Preview</button>
         <button id="btn-roll" class="primary">Roll</button>

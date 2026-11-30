@@ -21,6 +21,16 @@ function valuesInOrder(type) {
  * options.labelMode: 'image' (exact match with the preview) | 'text' (font based, lighter)
  */
 export async function buildDsnModule(theme, assets, options = {}) {
+  if (!window.JSZip) {
+    // loaded on demand: only needed when exporting
+    await new Promise((resolve, reject) => {
+      const sc = document.createElement('script');
+      sc.src = new URL('../vendor/jszip.min.js', import.meta.url).href;
+      sc.onload = resolve;
+      sc.onerror = () => reject(new Error('Could not load JSZip'));
+      document.head.appendChild(sc);
+    });
+  }
   const JSZip = window.JSZip;
   const id = options.moduleId || slug(theme.id || theme.name) + '-dice';
   const name = theme.name || id;

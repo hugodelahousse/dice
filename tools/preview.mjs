@@ -51,7 +51,9 @@ await page.goto(`http://localhost:${port}/index.html?${q}`);
 await page.waitForSelector('body[data-ready="1"]', { timeout: 30000 });
 if (args.mode === 'roll') {
   await page.evaluate(() => window.diceScene.roll());
+  const tRoll = Date.now();
   await page.waitForFunction(() => !window.diceScene.rolling, null, { timeout: 20000 });
+  console.log('roll settled in', Date.now() - tRoll, 'ms; simulated', await page.evaluate(() => (window.diceScene.world.time - window.diceScene.rollWorldStart).toFixed(2)), 's');
   const res = await page.evaluate(() => window.diceScene.results());
   console.log('results', JSON.stringify(res));
 }
