@@ -36,7 +36,8 @@
   "labels": {
     "d20": {
       "20": {
-        "src": "../party/assets/legoless-nat20.svg"
+        "src": "../party/assets/legoless-nat20.svg",
+        "tint": true
       }
     }
   },

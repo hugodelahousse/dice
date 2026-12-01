@@ -93,7 +93,7 @@ export async function loadThemeAssets(theme, baseUrl) {
     assets.labels[type] = {};
     for (const [val, spec] of Object.entries(map)) {
       const img = await loadImage(spec, baseUrl);
-      assets.labels[type][val] = { img, scale: spec.scale || 1, behind: !!spec.behindNumeral, pocket: spec.pocket || null, glow: spec.glow ?? 1, reach: artworkReach(img) };
+      assets.labels[type][val] = { img, scale: spec.scale || 1, behind: !!spec.behindNumeral, pocket: spec.pocket || null, glow: spec.glow ?? 1, tint: spec.tint || null, reach: artworkReach(img) };
     }
   }
   if (theme.font?.url && typeof document !== 'undefined') {
@@ -202,6 +202,9 @@ function drawLabel(ctx, theme, assets, type, value, x, y, rot, px, mode, imagePx
       ctx.drawImage(silhouette(img.img, s, '#fff'), -s / 2, -s / 2, s, s);
     } else if (mode === 'bump') {
       ctx.drawImage(silhouette(img.img, s, img.pocket ? '#ffffff' : '#000000'), -s / 2, -s / 2, s, s);
+    } else if (img.tint) {
+      // one-colour emblem in the numerals' colour ("tint": true) or a given one
+      ctx.drawImage(silhouette(img.img, s, img.tint === true ? theme.foreground : img.tint), -s / 2, -s / 2, s, s);
     } else {
       ctx.drawImage(img.img, -s / 2, -s / 2, s, s);
     }
