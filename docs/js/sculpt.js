@@ -471,6 +471,25 @@ const BODY_SAMPLES = {
       float fade = smoothstep(1.05, 0.15, r);
       float haze = fbm(q * 1.7 + uTime * 0.1);
       return uC3 * 0.35 + uC2 * haze * 0.3 + uC0 * bands * fade * (0.28 + 1.4 * env) + uC1 * env * fade * 0.25; }`,
+  fracture: `
+    vec3 h3(vec3 p){ return fract(sin(vec3(dot(p, vec3(127.1, 311.7, 74.7)), dot(p, vec3(269.5, 183.3, 246.1)), dot(p, vec3(113.5, 271.9, 124.6)))) * 43758.5453); }
+    vec3 sampleK(vec3 q){
+      // a crystal that cracks from the inside: a blast deep inside, fracture planes racing out from it, then slowly
+      // healing, until it cracks again somewhere else (one cycle every 4 s)
+      float P = 4.0; float k = floor(uTime / P); float a = uTime - k * P;
+      vec3 hit = (h3(vec3(k, 2.0, 7.0)) - 0.5) * 0.9;
+      float grow = 1.8 * smoothstep(0.0, 0.35, a), heal = 1.0 - smoothstep(0.9, 2.6, a);
+      vec3 p = q * 1.5 + k * 3.7; vec3 i = floor(p), f = fract(p); float d1 = 8.0, d2 = 8.0;
+      for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) {
+        vec3 g = vec3(float(x), float(y), float(z)); vec3 r = g + h3(i + g) - f; float d = dot(r, r);
+        if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d; }
+      float wall = 1.0 - smoothstep(0.0, 0.025, sqrt(d2) - sqrt(d1));
+      float dist = length(q - hit);
+      float front = smoothstep(grow, grow - 0.25, dist);
+      float flick = 0.75 + 0.25 * fn(vec3(q * 9.0 + uTime * 6.0));
+      float blast = exp(-a * 7.0) * 1.6 / (1.0 + 40.0 * dist * dist);
+      float body = fbm(q * 1.8 + uTime * 0.05);
+      return uC3 * (0.45 + 0.45 * body) + uC2 * body * body * 0.3 + uC0 * wall * front * heal * flick * 2.6 + uC1 * blast; }`,
   void: `vec3 sampleK(vec3 q){
       float tq = floor(uTime * 7.0) / 7.0;
       float veins = pow(ridge(q * 2.2 + vec3(tq * 0.8, -tq * 0.5, tq * 0.3)), 18.0);
@@ -479,7 +498,7 @@ const BODY_SAMPLES = {
 };
 function body(poly, o, geometry) {
   const kind = BODY_SAMPLES[o.element] ? o.element : 'fire';
-  const defaults = { fire: ['#fff4c8', '#ffb53b', '#ff5a14', '#6a1006'], lightning: ['#f2f8ff', '#a8c8ff', '#3b5fd6', '#0a1640'], light: ['#fffaf0', '#ffe6a8', '#f6d690', '#c9a35a'], storm: ['#eaf4ff', '#9fc4ff', '#5a6a8a', '#1a2233'], sound: ['#e9f3ff', '#8fb8ff', '#3c4f86', '#0b1024'], void: ['#e6b8ff', '#c24dff', '#5a2a9c', '#0a0410'] }[kind];
+  const defaults = { fire: ['#fff4c8', '#ffb53b', '#ff5a14', '#6a1006'], lightning: ['#f2f8ff', '#a8c8ff', '#3b5fd6', '#0a1640'], light: ['#fffaf0', '#ffe6a8', '#f6d690', '#c9a35a'], storm: ['#eaf4ff', '#9fc4ff', '#5a6a8a', '#1a2233'], sound: ['#e9f3ff', '#8fb8ff', '#3c4f86', '#0b1024'], fracture: ['#f4f8ff', '#ffffff', '#8a96aa', '#3a4250'], void: ['#e6b8ff', '#c24dff', '#5a2a9c', '#0a0410'] }[kind];
   const cols = (o.colors || defaults).map((c) => new THREE.Color(c));
   const size = o.size ?? 0.975, R = poly.R * size;
   const mat = shaderMaterial({
@@ -738,7 +757,7 @@ function radiance(poly, o) {
   const beamMat = lightBlend(shaderMaterial({
     uniforms: { uColor: { value: color }, uAlpha: { value: o.intensity ?? 0.9 } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-    fragmentShader: 'uniform vec3 uColor; uniform float uAlpha; varying vec2 vUv; void main(){ float across = 1.0 - abs(vUv.x * 2.0 - 1.0); float a = pow(across, 2.0) * pow(1.0 - vUv.y, 1.6) * smoothstep(0.0, 0.12, vUv.y); gl_FragColor = vec4(uColor * 1.8, a * uAlpha); }',
+    fragmentShader: 'uniform vec3 uColor; uniform float uAlpha; varying vec2 vUv; void main(){ float across = 1.0 - abs(vUv.x * 2.0 - 1.0); float a = smoothstep(0.0, 1.0, across) * pow(1.0 - vUv.y, 2.2) * smoothstep(0.0, 0.2, vUv.y); gl_FragColor = vec4(uColor * 1.5, a * uAlpha); }',
     transparent: true, depthWrite: false, side: THREE.DoubleSide,
   }));
   const geo = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
@@ -746,7 +765,7 @@ function radiance(poly, o) {
   const fan = new THREE.Group(); lv.add(fan);
   for (let i = 0; i < n; i++) {
     const m = new THREE.Mesh(geo, beamMat);
-    m.userData = { a: (i / n) * Math.PI * 2, w: R * (0.25 + Math.random() * 0.25), l: R * (1.5 + Math.random() * 1.2), ph: Math.random() * 6 };
+    m.userData = { a: (i / n) * Math.PI * 2 + Math.random() * 0.3, w: R * (o.width ?? 0.8) * (0.8 + Math.random() * 0.5), l: R * (1.0 + Math.random() * 0.7), ph: Math.random() * 6 };
     m.renderOrder = 8; m.frustumCulled = false; m.layers.enableAll(); fan.add(m); beams.push(m);
   }
   const glow = new THREE.Sprite(lightBlend(new THREE.SpriteMaterial({ map: glowTexture(), color: color.clone().multiplyScalar(1.2), transparent: true, depthWrite: false, depthTest: false, opacity: 0.55 })));
@@ -823,7 +842,7 @@ function plasma(poly, o) {
     const out = [], L = from.distanceTo(to);
     d.subVectors(to, from).normalize();
     u.set(0, 1, 0).cross(d); if (u.lengthSq() < 1e-4) u.set(1, 0, 0).cross(d); u.normalize(); w.crossVectors(d, u);
-    const crack = Math.floor(t * 18);
+    const crack = Math.floor(t * (o.crackle || 30));
     for (let j = 0; j <= n; j++) {
       const s = j / n, env = Math.pow(Math.sin(Math.PI * s), 0.8) * amp * L;
       const ju = (n1(s * 3 + t * 0.9 + seed) - 0.5) + 0.45 * (n1(s * 11 + crack * 3.1 + seed * 7) - 0.5);
@@ -841,9 +860,10 @@ function plasma(poly, o) {
       // each filament's end wanders slowly over the inside of the faces
       const dir = bases[i].clone().add(new THREE.Vector3(n1(t * 0.35 + i * 7) - 0.5, n1(t * 0.3 + i * 13) - 0.5, n1(t * 0.32 + i * 3) - 0.5).multiplyScalar(1.6)).normalize();
       const end = dir.clone().multiplyScalar(wall(dir)), start = dir.clone().multiplyScalar(coreR);
-      const main = path(start, end, SEG, 0.22, i * 17.3, t);
-      const live = n1(t * 2.5 + i * 5) > 0.18; // now and then a filament drops out
-      const wid = live ? width * (0.8 + 0.4 * n1(t * 9 + i)) : 0;
+      const main = path(start, end, SEG, 0.3, i * 17.3, t * 1.6);
+      const live = n1(t * 6 + i * 5) > 0.25; // filaments snap out and back
+      const surge = n1(t * 3.1) > 0.82 ? 1.8 : 1; // now and then the whole globe surges
+      const wid = live ? width * surge * (0.55 + 0.9 * n1(t * 40 + i * 3)) : 0;
       strand(main, wid);
       const fp = main[Math.round(SEG * 0.62)];
       for (const sg of [-1, 1]) {
@@ -972,9 +992,9 @@ function crackle(poly, o) {
   let last = null, lastBoom = -1, next = 0;
   const pop = (strong) => {
     const p = pops.find((x) => x.age > x.life) || pops[0];
-    const inside = Math.random() < 0.55, dir = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
-    p.p.copy(dir).multiplyScalar(inside ? poly.inr * (0.15 + 0.55 * Math.random()) : R * (1.15 + 0.7 * Math.random()));
-    p.age = 0; p.life = 0.3 + Math.random() * 0.2; p.size = R * (strong ? 0.2 : 0.09 + 0.07 * Math.random());
+    const inside = o.inside || Math.random() < 0.55, dir = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
+    p.p.copy(dir).multiplyScalar(inside ? poly.inr * (0.1 + 0.6 * Math.random()) : R * (1.15 + 0.7 * Math.random()));
+    p.age = 0; p.life = 0.3 + Math.random() * 0.2; p.size = R * (strong ? 0.2 : 0.09 + 0.07 * Math.random()) * (o.inside ? 0.55 : 1);
     p.dirs = Array.from({ length: RAYS }, () => ({ d: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(), l: 0.5 + Math.random() }));
   };
   cores.onBeforeRender = () => {

@@ -34,7 +34,17 @@
     },
     {
       "kind": "plasma",
-      "color": "#b48cff"
+      "color": "#b48cff",
+      "filaments": 11,
+      "crackle": 40
+    },
+    {
+      "kind": "lightning",
+      "surface": true,
+      "color": "#e6d8ff",
+      "bolts": 2,
+      "thickness": 0.008,
+      "intensity": 5
     }
   ],
   "effects": {
