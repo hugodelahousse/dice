@@ -120,18 +120,21 @@ function glowTexture() {
   return (glowTex = new THREE.CanvasTexture(c));
 }
 function firework(poly, o) {
-  const period = o.period || 30, first = o.first ?? 0.6, stars = o.stars || 64, rise = 0.9, life = o.life || 6;
+  // shells launch every `period` seconds and each takes `life` to bloom and burn out, so several overlap
+  const period = o.period || 4, first = o.first ?? 0.4, stars = o.stars || 56, rise = 1.1, life = o.life || 10;
+  const shells = Math.ceil((rise + life) / period);
+  const per = stars + 1, N = shells * per; // per shell: its stars, then the rising spark
   const palette = (o.colors || ['#ffc46b', '#cdb8ff', '#ff8a6a']).map((c) => new THREE.Color(c));
   const ember = new THREE.Color('#ff5a1a'), white = new THREE.Color('#fff6e0');
-  const Rmax = poly.inr * 0.8, th = poly.R * (o.thickness ?? 0.013);
+  const Rmax = poly.inr * 0.8, th = poly.R * (o.thickness ?? 0.011);
   // trails: a thin streak behind every star (instanced), dim at its tail
   const geo = new THREE.CylinderGeometry(1, 1, 1, 5, 4, true).translate(0, 0.5, 0);
   const col = new Float32Array(geo.attributes.position.count * 3);
   for (let i = 0; i < geo.attributes.position.count; i++) { const t = geo.attributes.position.getY(i), v = 0.05 + 0.95 * t * t * t; col.set([v, v, v], i * 3); }
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  const trails = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true }), stars + 1);
+  const trails = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true }), N);
   // flares: glowing heads, drawn over everything as pure light
-  const pos = new Float32Array((stars + 1) * 3), fcol = new Float32Array((stars + 1) * 3);
+  const pos = new Float32Array(N * 3), fcol = new Float32Array(N * 3);
   const pg = new THREE.BufferGeometry();
   pg.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
   pg.setAttribute('color', new THREE.BufferAttribute(fcol, 3).setUsage(THREE.DynamicDrawUsage));
@@ -143,70 +146,76 @@ function firework(poly, o) {
   const dirs = [], speeds = [];
   for (let i = 0; i < stars; i++) {
     const y = 1 - (2 * (i + 0.5)) / stars, rad = Math.sqrt(1 - y * y), a = i * 2.399963;
-    dirs.push(new THREE.Vector3(Math.cos(a) * rad, y, Math.sin(a) * rad)); speeds.push(0.85 + 0.3 * ((i * 7919) % 97) / 97);
+    dirs.push(new THREE.Vector3(Math.cos(a) * rad, y, Math.sin(a) * rad)); speeds.push(0.8 + 0.35 * ((i * 7919) % 97) / 97);
   }
   const M = new THREE.Matrix4(), q = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
   const down = new THREE.Vector3(), inv = new THREE.Matrix4(), head = new THREE.Vector3(), tail = new THREE.Vector3(), c = new THREE.Color();
+  const spin = new THREE.Quaternion(), d = new THREE.Vector3(), e = new THREE.Euler();
   let created = null; // the first time the die is actually drawn
-  let spin = new THREE.Quaternion(), burstIndex = -1, color = palette[0];
-  // where a star is t seconds after the burst: fast at first, slowing (drag), drooping under gravity
-  const at = (out, d, sp, t) => {
-    const r = Rmax * sp * (1 - Math.exp(-0.9 * t)) / (1 - Math.exp(-0.9 * life * 0.75));
-    return out.copy(d).multiplyScalar(r).addScaledVector(down, Rmax * 0.22 * t * t / (life * life));
+  // where a star is t seconds after the burst: quick at first, drifting slower and slower, drooping under gravity
+  const at = (out, dir, sp, t) => {
+    const r = Rmax * sp * (1 - Math.exp(-0.42 * t)) / (1 - Math.exp(-0.42 * life * 0.8));
+    return out.copy(dir).multiplyScalar(r).addScaledVector(down, Rmax * 0.28 * t * t / (life * life));
   };
   const hide = (i) => { M.makeScale(0, 0, 0); trails.setMatrixAt(i, M); pos.set([0, 0, 0], i * 3); fcol.set([0, 0, 0], i * 3); };
   trails.onBeforeRender = (renderer, scene, camera) => {
     created ??= performance.now() / 1000;
     const now = performance.now() / 1000 - created - first;
-    const k = Math.floor(now / period), t = now - k * period;
-    if (k !== burstIndex && k >= 0) { // a fresh shell: new angle, next colour
-      burstIndex = k;
-      spin.setFromEuler(new THREE.Euler(k * 1.7, k * 2.9, k * 0.6));
-      color = palette[k % palette.length];
-    }
     // gravity points at the world's floor, seen from inside the die
     inv.copy(group.matrixWorld).invert();
     down.set(0, -1, 0).transformDirection(inv);
     const ws = group.matrixWorld.getMaxScaleOnAxis();
     // PointsMaterial sizes ignore the lens: scale by it so a flare keeps the same size on the die at any zoom
-    flares.material.size = poly.R * (o.flare ?? 0.1) * ws * (camera?.projectionMatrix?.elements[5] || 2.4);
-    if (now < 0 || t > rise + life) { for (let i = 0; i <= stars; i++) hide(i); }
-    else if (t < rise) {
-      // the shell rising from the bottom of the die, trailing sparks
-      for (let i = 0; i < stars; i++) hide(i);
-      const u = t / rise;
-      head.copy(down).multiplyScalar(-Rmax * (u * (2 - u) - 1) * 0.9); tail.copy(down).multiplyScalar(Rmax * 0.9);
-      q.setFromUnitVectors(Y, down.clone().negate()); S.set(th * 1.4, Math.max(1e-4, head.distanceTo(tail) * 0.6), th * 1.4);
-      trails.setMatrixAt(stars, M.compose(P.copy(head).addScaledVector(down, head.distanceTo(tail) * 0.6), q, S));
-      trails.setColorAt(stars, c.copy(white).multiplyScalar(1.4));
-      pos.set([head.x, head.y, head.z], stars * 3); fcol.set([0.9, 0.75, 0.5], stars * 3);
-    } else {
-      hide(stars);
+    flares.material.size = poly.R * (o.flare ?? 0.09) * ws * (camera?.projectionMatrix?.elements[5] || 2.4);
+    for (let slot = 0; slot < shells; slot++) {
+      const base = slot * per;
+      // the latest shell using this slot
+      const k = slot + shells * Math.floor((now / period - slot) / shells), t = now - k * period;
+      if (k < 0 || t < 0 || t > rise + life) { for (let i = 0; i < per; i++) hide(base + i); continue; }
+      const color = palette[k % palette.length];
+      spin.setFromEuler(e.set(k * 1.7, k * 2.9, k * 0.6));
+      const lean = new THREE.Vector3(Math.sin(k * 2.3), 0, Math.cos(k * 2.3)).multiplyScalar(0.25); // shells rise a little off-centre
+      if (t < rise) {
+        // the shell rising from the bottom of the die, trailing sparks
+        for (let i = 0; i < stars; i++) hide(base + i);
+        const u = t / rise;
+        head.copy(down).multiplyScalar(-Rmax * (u * (2 - u) - 1) * 0.85).addScaledVector(lean, Rmax * u);
+        tail.copy(down).multiplyScalar(Rmax * 0.85);
+        const len = head.distanceTo(tail) * 0.55;
+        d.subVectors(head, tail).normalize();
+        q.setFromUnitVectors(Y, d); S.set(th * 1.3, Math.max(1e-4, len), th * 1.3);
+        trails.setMatrixAt(base + stars, M.compose(P.copy(head).addScaledVector(d, -len), q, S));
+        trails.setColorAt(base + stars, c.copy(white).multiplyScalar(1.2));
+        pos.set([head.x, head.y, head.z], (base + stars) * 3); fcol.set([0.8, 0.68, 0.45], (base + stars) * 3);
+        continue;
+      }
+      hide(base + stars);
       const a = t - rise, f = a / life;
+      const centre = lean.clone().multiplyScalar(Rmax);
       // colour: white-hot at the burst, the shell's colour, then embers; a twinkle as it burns out
-      const fade = f < 0.55 ? 1 : Math.max(0, 1 - (f - 0.55) / 0.45);
+      const fade = f < 0.6 ? 1 : Math.max(0, 1 - (f - 0.6) / 0.4);
       for (let i = 0; i < stars; i++) {
-        const d = dirs[i].clone().applyQuaternion(spin);
-        at(head, d, speeds[i], a); at(tail, d, speeds[i], Math.max(0, a - 0.45));
+        d.copy(dirs[i]).applyQuaternion(spin);
+        at(head, d, speeds[i], a).add(centre); at(tail, d, speeds[i], Math.max(0, a - 0.9)).add(centre);
         const len = head.distanceTo(tail);
         if (len > 1e-5) q.setFromUnitVectors(Y, P.subVectors(head, tail).normalize());
         S.set(th * fade, Math.max(1e-4, len), th * fade);
-        trails.setMatrixAt(i, M.compose(tail, q, S));
-        c.copy(white).lerp(color, Math.min(1, a / 0.9)).lerp(ember, Math.max(0, (f - 0.5) / 0.5));
-        const tw = f > 0.6 ? 0.55 + 0.45 * Math.sin((now * 37 + i * 13.1)) : 1;
-        trails.setColorAt(i, c.clone().multiplyScalar(1.3 * fade));
-        pos.set([head.x, head.y, head.z], i * 3);
-        fcol.set([c.r * 0.75 * fade * tw, c.g * 0.75 * fade * tw, c.b * 0.75 * fade * tw], i * 3);
+        trails.setMatrixAt(base + i, M.compose(tail, q, S));
+        c.copy(white).lerp(color, Math.min(1, a / 1.2)).lerp(ember, Math.max(0, (f - 0.55) / 0.45));
+        const tw = f > 0.65 ? 0.55 + 0.45 * Math.sin(now * 37 + i * 13.1) : 1;
+        trails.setColorAt(base + i, c.clone().multiplyScalar(1.2 * fade));
+        pos.set([head.x, head.y, head.z], (base + i) * 3);
+        fcol.set([c.r * 0.7 * fade * tw, c.g * 0.7 * fade * tw, c.b * 0.7 * fade * tw], (base + i) * 3);
       }
     }
     trails.instanceMatrix.needsUpdate = true;
     if (trails.instanceColor) trails.instanceColor.needsUpdate = true;
     pg.attributes.position.needsUpdate = true; pg.attributes.color.needsUpdate = true;
   };
-  for (let i = 0; i <= stars; i++) { trails.setColorAt(i, white); hide(i); }
+  for (let i = 0; i < N; i++) { trails.setColorAt(i, white); hide(i); }
   // Dice So Nice keeps rendering only while a die has an animation mixer: present a no-op one
   group.mixer = { update() {} };
-  group.userData.restart = () => { created = null; burstIndex = -1; }; // fire again now (previews, tests)
+  group.userData.restart = () => { created = null; }; // fire again now (previews, tests)
   return group;
 }
 

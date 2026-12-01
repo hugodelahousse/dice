@@ -2,7 +2,7 @@
   "id": "fenwick-midnight-glass",
   "name": "Fenwick — Midnight Glass",
   "category": "Fenwick",
-  "description": "Violet glass with fireworks bursting inside it, over and over. Glowing gold numerals; the chrysanthemum on the 20.",
+  "description": "Violet glass with fireworks slowly blooming inside it, one after another. Glowing gold numerals; the chrysanthemum on the 20.",
   "foreground": "#fff0cf",
   "background": "#5a49a6",
   "outline": "#1a1233",
@@ -54,8 +54,7 @@
         "#ffc46b",
         "#cdb8ff",
         "#ff8a6a"
-      ],
-      "period": 30
+      ]
     }
   ],
   "effects": {
