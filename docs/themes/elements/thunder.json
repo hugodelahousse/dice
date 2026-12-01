@@ -2,7 +2,7 @@
   "id": "element-thunder",
   "name": "Thunder",
   "category": "Elements",
-  "description": "A thundercloud with a voice: it churns and flashes inside, and on every boom its skin cracks with light, the air bursts off it and a square wave of force rolls across the table (Thunderwave). Pale silver numerals.",
+  "description": "A thunderhead: storm clouds billow around a die of churning cloud, flashing from inside; every clap blows them outward with a shock ring before they gather again. Pale silver numerals.",
   "foreground": "#f2f7ff",
   "background": "#a9b8cc",
   "outline": "#0b0f17",
@@ -28,8 +28,7 @@
       "element": "storm"
     },
     {
-      "kind": "thunder",
-      "color": "#dcecff"
+      "kind": "storm"
     }
   ],
   "effects": {

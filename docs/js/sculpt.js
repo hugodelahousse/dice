@@ -607,9 +607,9 @@ function thunder(poly, o, geometry) {
 function eye(poly, o) {
   const g = new THREE.Group(), r = poly.inr * (o.size ?? 0.55);
   const mat = shaderMaterial({
-    uniforms: { uTime: { value: 0 }, uIris: { value: new THREE.Color(o.iris || '#d14dff') }, uIris2: { value: new THREE.Color(o.iris2 || '#7dff9b') }, uDilate: { value: 0.5 } },
+    uniforms: { uTime: { value: 0 }, uIris: { value: new THREE.Color(o.iris || '#d14dff') }, uIris2: { value: new THREE.Color(o.iris2 || '#7dff9b') }, uDilate: { value: 0.5 }, uOpen: { value: 0 } },
     vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-    fragmentShader: `uniform float uTime; uniform vec3 uIris; uniform vec3 uIris2; uniform float uDilate; varying vec3 vP; ${NOISE}
+    fragmentShader: `uniform float uTime; uniform vec3 uIris; uniform vec3 uIris2; uniform float uDilate; uniform float uOpen; varying vec3 vP; ${NOISE}
       float ridge(vec3 p){ return 1.0 - abs(fn(p) * 2.0 - 1.0); }
       void main(){
         vec2 v = vP.xy; float d = length(v); float front = step(0.0, vP.z);
@@ -624,17 +624,28 @@ function eye(poly, o) {
           float pupil = 1.0 - smoothstep(w, w + 0.02, abs(v.x));
           c = mix(iris, vec3(0.0), pupil * step(abs(v.y), 0.58));
         }
+        // eyelids: the void closes over it, the opening is an almond
+        float lid = uOpen * 0.8 * (1.0 - pow(v.x / 1.0, 2.0));
+        if (front < 0.5 || abs(v.y) > lid) c = vec3(0.025, 0.0, 0.045);
         gl_FragColor = vec4(c, 1.0);
       }`,
   });
   const ball = new THREE.Mesh(new THREE.SphereGeometry(r, 48, 32), mat);
   g.add(ball);
   const target = new THREE.Vector3(), cam = new THREE.Vector3(), q0 = new THREE.Quaternion();
-  let nextDart = 0, dart = new THREE.Vector3();
-  ball.onBeforeRender = (rr, sc, camera) => {
+  let nextDart = 0, dart = new THREE.Vector3(), born = null;
+  const driver = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
+  driver.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)); driver.frustumCulled = false; g.add(driver);
+  driver.onBeforeRender = (rr, sc, camera) => {
     const t = clock();
     mat.uniforms.uTime.value = t;
     mat.uniforms.uDilate.value = 0.5 + 0.5 * Math.sin(t * 0.8);
+    // closed most of the time; every `every` seconds it opens, looks around, and closes again
+    born ??= t;
+    const every = o.every || 9, u = (t - born + every - (o.first ?? 1.5)) % every, show = o.open || 2.8;
+    const open = u < 0.35 ? u / 0.35 : u < show ? 1 : u < show + 0.35 ? 1 - (u - show) / 0.35 : 0;
+    mat.uniforms.uOpen.value = open * open * (3 - 2 * open);
+    ball.visible = open > 0.005;
     cam.setFromMatrixPosition(camera.matrixWorld);
     if (t > nextDart) { nextDart = t + 1.2 + Math.random() * 2.5; const dist = cam.distanceTo(ball.getWorldPosition(target)); dart.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(Math.random() < 0.6 ? 0 : dist * 0.5); }
     q0.copy(ball.quaternion);
@@ -647,7 +658,108 @@ function eye(poly, o) {
   return g;
 }
 
-const BUILDERS = { rope, wire, core, firework, flames, lightning, vortex, rays, waves, body, corona, thunder, eye };
+// soft cloud puff (canvas), shared
+let puffTex = null;
+function puffTexture() {
+  if (puffTex) return puffTex;
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const x = c.getContext('2d');
+  for (let i = 0; i < 14; i++) {
+    const cx = 64 + (Math.random() - 0.5) * 56, cy = 60 + (Math.random() - 0.5) * 34, r = 18 + Math.random() * 24;
+    const g = x.createRadialGradient(cx, cy, 0, cx, cy, r);
+    g.addColorStop(0, 'rgba(255,255,255,0.95)'); g.addColorStop(0.6, 'rgba(255,255,255,0.6)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+  }
+  return (puffTex = new THREE.CanvasTexture(c));
+}
+/** Children of the returned group live in a level, world-aligned frame around the die (y = up), whatever its tilt. */
+function levelFrame(g) {
+  const lv = new THREE.Group(), wq = new THREE.Quaternion();
+  lv.userData.level = () => { g.getWorldQuaternion(wq); lv.quaternion.copy(wq.invert()); };
+  g.add(lv);
+  return lv;
+}
+
+/**
+ * Thunder: a thunderhead. Storm clouds billow in a ring around the die (the top face stays clear) and flash from
+ * inside; on every clap (boom… boom) they are blown outward by a shock ring, then gather again. Pair with the
+ * "storm" body, which flashes on the same clock (period 3.2 s, beats at 0 and 0.42 s).
+ */
+function storm(poly, o) {
+  const g = new THREE.Group(), lv = levelFrame(g), R = poly.R, period = 3.2, beats = [0, 0.42];
+  const base = new THREE.Color(o.color || '#4a5670'), lit = new THREE.Color(o.flash || '#f2f7ff');
+  const n = o.puffs || 34, puffs = [];
+  for (let i = 0; i < n; i++) {
+    const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffTexture(), color: base.clone(), transparent: true, depthWrite: false, opacity: 0.9 }));
+    m.userData = { a: (i / n) * Math.PI * 2 + Math.random() * 0.3, r: R * (1.0 + Math.random() * 0.75), y: R * (Math.random() * 0.6 - 0.5), s: R * (0.9 + Math.random() * 0.6), spin: (Math.random() < 0.5 ? -1 : 1) * (0.08 + Math.random() * 0.1), ph: Math.random() * 6, glow: Math.random(), shade: 0.55 + Math.random() * 0.55 };
+    m.renderOrder = 9; lv.add(m); puffs.push(m);
+  }
+  const flash = new THREE.Sprite(lightBlend(new THREE.SpriteMaterial({ map: glowTexture(), color: lit.clone(), transparent: true, depthWrite: false, depthTest: false, opacity: 0 })));
+  flash.renderOrder = 8; lv.add(flash);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.92, 1, 96), lightBlend(new THREE.MeshBasicMaterial({ color: lit.clone(), transparent: true, depthWrite: false, opacity: 0, side: THREE.DoubleSide })));
+  ring.rotation.x = -Math.PI / 2; ring.renderOrder = 10; ring.layers.enableAll(); lv.add(ring);
+  const driver = puffs[0], c = new THREE.Color();
+  driver.onBeforeRender = () => {
+    lv.userData.level();
+    const t = clock(), k = Math.floor(t / period), a = t - k * period;
+    let blow = 0, fl = 0;
+    beats.forEach((b, i) => { const s = a - b, st = i ? 0.65 : 1; if (s >= 0) { blow += st * (1 - Math.exp(-s * 9)) * Math.exp(-s * 1.4); fl += st * Math.exp(-s * 6); } });
+    for (const m of puffs) {
+      const d = m.userData, ang = d.a + t * d.spin, r = d.r * (1 + 0.55 * blow);
+      m.position.set(Math.cos(ang) * r, d.y + Math.sin(t * 0.6 + d.ph) * R * 0.05, Math.sin(ang) * r);
+      m.scale.setScalar(d.s * (1 + 0.08 * Math.sin(t * 0.9 + d.ph)) * (1 + 0.25 * blow));
+      // a flicker of lightning inside a few clouds between claps, the whole storm lit on a clap
+      const inner = d.glow > 0.7 ? Math.max(0, Math.sin(t * 7 + d.ph * 7)) ** 24 : 0;
+      m.material.color.copy(c.copy(base).multiplyScalar(d.shade).lerp(lit, Math.min(1, fl * (0.55 + 0.45 * d.glow) + inner)));
+      m.material.opacity = 0.95 * (1 - 0.4 * blow);
+    }
+    flash.scale.setScalar(R * (2.6 + 2.6 * fl)); flash.material.opacity = Math.min(1, fl * 1.2);
+    const s0 = a, u = Math.min(1, s0 / 0.9);
+    ring.scale.setScalar(R * (1.1 + 1.8 * Math.pow(u, 0.5))); ring.material.opacity = s0 < 0.9 ? (1 - u) * (1 - u) * 0.9 : 0;
+  };
+  g.mixer = { update() {} };
+  return g;
+}
+
+/** Holy radiance: beams of light fanning out across the table from the die, slowly turning, and a warm glow. */
+function radiance(poly, o) {
+  const g = new THREE.Group(), lv = levelFrame(g), R = poly.R, color = new THREE.Color(o.color || '#ffe7a8');
+  const n = o.beams || 16;
+  const beamMat = lightBlend(shaderMaterial({
+    uniforms: { uColor: { value: color }, uAlpha: { value: o.intensity ?? 0.9 } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+    fragmentShader: 'uniform vec3 uColor; uniform float uAlpha; varying vec2 vUv; void main(){ float across = 1.0 - abs(vUv.x * 2.0 - 1.0); float a = pow(across, 2.0) * pow(1.0 - vUv.y, 1.6) * smoothstep(0.0, 0.12, vUv.y); gl_FragColor = vec4(uColor * 1.8, a * uAlpha); }',
+    transparent: true, depthWrite: false, side: THREE.DoubleSide,
+  }));
+  const geo = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
+  const beams = [];
+  const fan = new THREE.Group(); lv.add(fan);
+  for (let i = 0; i < n; i++) {
+    const m = new THREE.Mesh(geo, beamMat);
+    m.userData = { a: (i / n) * Math.PI * 2, w: R * (0.25 + Math.random() * 0.25), l: R * (1.5 + Math.random() * 1.2), ph: Math.random() * 6 };
+    m.renderOrder = 8; m.frustumCulled = false; m.layers.enableAll(); fan.add(m); beams.push(m);
+  }
+  const glow = new THREE.Sprite(lightBlend(new THREE.SpriteMaterial({ map: glowTexture(), color: color.clone().multiplyScalar(1.2), transparent: true, depthWrite: false, depthTest: false, opacity: 0.55 })));
+  glow.renderOrder = 7; lv.add(glow);
+  const e = new THREE.Euler();
+  beams[0].onBeforeRender = () => {
+    lv.userData.level();
+    const t = clock();
+    fan.rotation.y = t * 0.12;
+    for (const m of beams) {
+      const d = m.userData, len = d.l * (0.8 + 0.2 * Math.sin(t * 1.1 + d.ph));
+      // lying flat, pointing outward from the die's centre
+      m.quaternion.setFromEuler(e.set(-Math.PI / 2, 0, d.a - Math.PI / 2, 'YXZ'));
+      m.quaternion.setFromEuler(e.set(0, d.a, 0)).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0)));
+      m.scale.set(d.w, len + R * 0.6, 1);
+    }
+    glow.scale.setScalar(R * (3.6 + 0.3 * Math.sin(t * 1.3))); glow.material.opacity = 0.45 + 0.1 * Math.sin(t * 1.3);
+  };
+  g.mixer = { update() {} };
+  return g;
+}
+
+const BUILDERS = { rope, wire, core, firework, flames, lightning, vortex, rays, waves, body, corona, thunder, eye, storm, radiance };
 
 /** Add a theme's sculpted pieces to a die mesh (returns the group added, or null). */
 export function decorate(mesh, sculpt) {
@@ -662,7 +774,7 @@ export function decorate(mesh, sculpt) {
 }
 
 /** Does this theme need a continuous render (animated pieces)? */
-export const isAnimated = (sculpt) => !!sculpt?.some((o) => ['firework', 'flames', 'lightning', 'vortex', 'rays', 'waves', 'body', 'corona', 'thunder', 'eye'].includes(o.kind));
+export const isAnimated = (sculpt) => !!sculpt?.some((o) => ['firework', 'flames', 'lightning', 'vortex', 'rays', 'waves', 'body', 'corona', 'thunder', 'eye', 'storm', 'radiance'].includes(o.kind));
 
 /**
  * A see-through (transmission) body would also turn its numerals to glass. Mask them out: transmission only where

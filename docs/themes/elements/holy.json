@@ -2,7 +2,7 @@
   "id": "element-holy",
   "name": "Holy",
   "category": "Elements",
-  "description": "A die made of light: radiant gold-white, rays turning slowly inside, a breathing corona. Dark gilded numerals.",
+  "description": "A die made of light: radiant gold-white, beams fanning out across the table, a warm glow around it. Dark gilded numerals.",
   "foreground": "#4a2c02",
   "background": "#fff3d6",
   "outline": "#fff8e6",
@@ -25,11 +25,17 @@
   "sculpt": [
     {
       "kind": "body",
-      "element": "light"
+      "element": "light",
+      "intensity": 1.25
     },
     {
       "kind": "corona",
-      "color": "#ffe2a0"
+      "color": "#ffe2a0",
+      "intensity": 0.6
+    },
+    {
+      "kind": "radiance",
+      "color": "#ffe7a8"
     }
   ],
   "effects": {
