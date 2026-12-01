@@ -78,9 +78,11 @@ function rope(poly, o) {
 }
 
 /** A soft light inside a translucent stone (moonstone's glow). */
-function core(poly, o) {
+function core(poly, o, geometry) {
   // side 'back': only the far half draws, a backdrop that tints the stone without hiding what's inside it
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(poly.inr * (o.size ?? 0.55), 24, 16),
+  // side 'back' follows the die's own shape, so the tint reaches into every corner
+  const geo = o.side === 'back' ? geometry.clone().scale(o.size ?? 0.97, o.size ?? 0.97, o.size ?? 0.97) : new THREE.SphereGeometry(poly.inr * (o.size ?? 0.55), 24, 16);
+  const mesh = new THREE.Mesh(geo,
     new THREE.MeshBasicMaterial({ color: new THREE.Color(o.color || '#8fb6ff').multiplyScalar(o.intensity ?? 1.2), side: o.side === 'back' ? THREE.BackSide : THREE.FrontSide }));
   if (o.squash) mesh.scale.set(1, o.squash, 1);
   if (o.glow !== false) mesh.layers.enableAll(); // glows in Dice So Nice's bloom pass
@@ -159,7 +161,7 @@ export function decorate(mesh, sculpt) {
   if (!poly.verts.length) return null;
   const group = new THREE.Group();
   group.name = 'forge-sculpt';
-  for (const o of sculpt) BUILDERS[o.kind] && group.add(BUILDERS[o.kind](poly, o));
+  for (const o of sculpt) BUILDERS[o.kind] && group.add(BUILDERS[o.kind](poly, o, mesh.geometry));
   mesh.add(group);
   return group;
 }
