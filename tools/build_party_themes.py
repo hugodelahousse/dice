@@ -27,7 +27,9 @@ THEMES = [
     dict(id='marxim-oath', char='marxim', name='Marxim',
          description="Ivory of his tabard with a whisper of sunburst. Crimson numerals and his emblem on the 20, in Ilmater's red.",
          foreground='#8e1b1b', background='#efe6d2', outline='none', material='pristine',
-         font=font('Cinzel'), texture={'src': 'assets/tex-sunrays.svg', 'opacity': 0.14},
+         font=font('Cinzel'), texture={'src': 'assets/tex-sunrays.svg', 'opacity': 0.22},
+         # radiant: a warm corona breathing around the die and soft rays of light across the table
+         sculpt=[{'kind': 'corona', 'color': '#ffcf70', 'intensity': 0.22}, {'kind': 'radiance', 'color': '#ffe2a0', 'beams': 8, 'width': 0.9, 'intensity': 0.4}],
          effects={
                   'crit': {'preset': 'hammer', 'hammerColor': '#d9a942', 'colors': ['#fff1c1', '#ffd36b', '#ffffff']},
                   'fumble': {'preset': 'fizzle', 'colors': ['#7b6b62', '#4f4540'], 'sparkColors': ['#ff7a3c']}},
