@@ -188,7 +188,7 @@ const GHOST_VERT = `varying vec3 vN; varying vec3 vV;
 const GHOST_FRAG = `uniform vec3 uColor; uniform float uOpacity;
   varying vec3 vN; varying vec3 vV;
   void main(){
-    float rim = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.0);
+    float rim = pow(max(0.0, 1.0 - abs(dot(normalize(vN), normalize(vV)))), 2.0);
     float a = (0.55 + 0.9 * rim) * uOpacity;
     // one glowing skin (the depth pre-pass hides inner layers), so it has to carry the brightness itself
     gl_FragColor = vec4(uColor * (1.25 + 1.8 * rim) * a, a);
@@ -375,7 +375,7 @@ const FLAME_FRAG = `uniform float uTime; uniform float uOpacity; uniform float u
     float f = fbm(vRest * vec3(2.6, 5.0, 5.0) + vec3(uTime * 4.0, uTime * 0.7, 0.0)); // fire streams toward the tail
     float tail = clamp(vS, 0.0, 1.0);
     if (uShell < 0.01) {
-      float heat = 0.22 + 0.6 * f + 0.55 * pow(facing, 1.3) - 0.2 * tail; // hot where it faces you, deep red where the form turns away
+      float heat = 0.22 + 0.6 * f + 0.55 * pow(max(0.0, facing), 1.3) - 0.2 * tail; // hot where it faces you, deep red where the form turns away
       gl_FragColor = vec4(ramp(heat) * uOpacity, uOpacity);
     } else {
       float a = smoothstep(0.3 + 0.3 * uShell, 0.55 + 0.3 * uShell, f + 0.12 * facing);
@@ -447,8 +447,8 @@ const BEAM_VERT = `varying vec2 vUv; varying vec3 vN; varying vec3 vV;
 const BEAM_FRAG = `uniform vec3 uColor; uniform float uAlpha; uniform float uTime; uniform float uStreaks;
   varying vec2 vUv; varying vec3 vN; varying vec3 vV;
   void main(){
-    float rim = pow(1.0 - abs(dot(vN, vV)), 1.6);
-    float fade = pow(1.0 - vUv.y, 1.4);
+    float rim = pow(max(0.0, 1.0 - abs(dot(vN, vV))), 1.6);
+    float fade = pow(max(0.0, 1.0 - vUv.y), 1.4);
     float streak = mix(1.0, 0.55 + 0.45 * sin(vUv.x * 60.0 + uTime * 3.0) * sin(vUv.y * 9.0 - uTime * 7.0), uStreaks);
     float a = (0.25 + rim) * fade * streak * uAlpha;
     gl_FragColor = vec4(uColor * a, a);
@@ -1366,51 +1366,73 @@ export class SetPieces {
     if (!quiet) boom(0.38, 0.65 * k);
   }
 
-  // Eldritch: three beams of crackling force converge on the die from beyond the table, then a rift tears open.
+  // Eldritch: the void answers. A rift tears open beneath the die and shadowy tendrils, rimmed in violet force, rise out
+  // of it, curl over the die, grip it, then sink back as the rift closes.
   _eldritchBlast(pos, c) {
-    const k = c.intensity ?? 1, quiet = !!c.quiet;
-    const up = screenUp(this.camera), color = c.color || '#c84dff';
-    if (!quiet) this._dim(0.5, 2.2, 0.7);
-    const target = pos.clone().add(new THREE.Vector3(0, 0.5, 0));
-    (quiet ? [0.05] : [-0.7, 0.05, 0.75]).forEach((ang, i) => {
-      const dir = up.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), ang);
-      const from = pos.clone().addScaledVector(dir, 11).add(new THREE.Vector3(0, 3, 0));
-      const t0 = 0.12 + i * 0.22, beam = this._boltGroup();
-      let next = 0;
-      this.task(t0, 0.5, (p) => {
-        if (this.time < next) return;
-        next = this.time + 0.045;
-        const head = from.clone().lerp(target, Math.min(1, p / 0.25));
-        this._bolt(beam, from, head, { core: '#f6dcff', glow: color, r: 0.035, forks: 2, rough: 0.1 });
-        const f = p < 0.6 ? 1 : 1 - (p - 0.6) / 0.4;
-        beam.userData.core.opacity = f; beam.userData.glow.opacity = 0.6 * f;
-      }, () => this._killBolt(beam));
-      this.at(t0 + 0.125, () => {
-        this.shake((0.3 + 0.12 * i) * (quiet ? 0.4 : 1), 0.3);
-        this.flash(pos, color, 60, 0.3);
-        this.particles.play('burst', pos, { colors: ['#f6dcff', color, '#7a2cff'], count: 45, speed: 7, life: 0.45, size: 0.16 }, { strength: 1.2 });
-      });
+    const k = c.intensity ?? 1, quiet = !!c.quiet, color = c.color || '#c84dff', T = quiet ? 0.7 : 1;
+    if (!quiet) this._dim(0.5, 2.4, 0.7);
+    const rift = new THREE.Mesh(new THREE.CircleGeometry(1, 64), new THREE.ShaderMaterial({
+      uniforms: { uTime: { value: 0 }, uAlpha: { value: 1 }, uColor: { value: new THREE.Color(color) } },
+      vertexShader: 'varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+      fragmentShader: `uniform float uTime; uniform float uAlpha; uniform vec3 uColor; varying vec2 vP; ${FX_NOISE}
+        void main(){ float r = length(vP); float a = atan(vP.y, vP.x);
+          float sw = fbm(vec3(cos(a + uTime * 1.5 + r * 4.0) * 2.0, sin(a + uTime * 1.5 + r * 4.0) * 2.0, uTime));
+          float edge = smoothstep(0.8, 0.97, r + 0.18 * (sw - 0.5));
+          vec3 col = mix(vec3(0.0, 0.0, 0.01), uColor * 0.9, edge) * (1.0 - smoothstep(0.94, 1.0, r));
+          gl_FragColor = vec4(max(col, 0.0), (1.0 - smoothstep(0.9, 1.0, r)) * uAlpha); }`,
+      transparent: true, depthWrite: false,
+    }));
+    rift.rotation.x = -Math.PI / 2; rift.position.set(pos.x, 0.05, pos.z); rift.renderOrder = -1; this.scene.add(rift);
+    const dur = 1.8 * T, R = 1.9 * k;
+    this.task(0, dur, (p, dt) => {
+      rift.material.uniforms.uTime.value += dt;
+      rift.scale.setScalar(R * (p < 0.15 ? ease.out(p / 0.15) : p > 0.8 ? 1 - ease.in((p - 0.8) / 0.2) : 1));
+    }, () => this.remove(rift));
+    // tendrils: tapered tubes along a curling path, rebuilt each frame as they reach, sway and withdraw
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { uColor: { value: new THREE.Color(color) }, uAlpha: { value: 1 } },
+      vertexShader: 'varying vec3 vN; varying vec3 vV; void main(){ vN = normalize(normalMatrix * normal); vec4 mv = modelViewMatrix * vec4(position,1.0); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
+      fragmentShader: 'uniform vec3 uColor; uniform float uAlpha; varying vec3 vN; varying vec3 vV; void main(){ float rim = pow(max(0.0, 1.0 - abs(dot(normalize(vN), normalize(vV)))), 3.5); vec3 col = mix(vec3(0.02, 0.0, 0.035), uColor * 1.6, rim); gl_FragColor = vec4(col, uAlpha); }',
+      transparent: true,
     });
-    // the rift: a tear of void under the die, violet at its lips, swirling, closing
-    this.at(quiet ? 0.32 : 0.75, () => {
-      const rift = new THREE.Mesh(new THREE.CircleGeometry(1, 64), new THREE.ShaderMaterial({
-        uniforms: { uTime: { value: 0 }, uAlpha: { value: 1 }, uColor: { value: new THREE.Color(color) } },
-        vertexShader: 'varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-        fragmentShader: `uniform float uTime; uniform float uAlpha; uniform vec3 uColor; varying vec2 vP; ${FX_NOISE}
-          void main(){ float r = length(vP); float a = atan(vP.y, vP.x);
-            float sw = fbm(vec3(cos(a + uTime * 1.5 + r * 4.0) * 2.0, sin(a + uTime * 1.5 + r * 4.0) * 2.0, uTime));
-            float edge = smoothstep(0.55, 0.95, r + 0.25 * (sw - 0.5));
-            vec3 col = mix(vec3(0.01, 0.0, 0.03), uColor * 1.1, edge) * (1.0 - smoothstep(0.92, 1.0, r));
-            float alpha = (1.0 - smoothstep(0.9, 1.0, r)) * uAlpha;
-            gl_FragColor = vec4(col, alpha); }`,
-        transparent: true, depthWrite: false,
-      }));
-      rift.rotation.x = -Math.PI / 2; rift.position.set(pos.x, 0.05, pos.z); rift.renderOrder = -1; this.scene.add(rift);
-      this.task(0, quiet ? 1.0 : 1.6, (p, dt) => {
-        rift.material.uniforms.uTime.value += dt;
-        rift.scale.setScalar(1.7 * k * (p < 0.2 ? ease.out(p / 0.2) : p > 0.75 ? 1 - ease.in((p - 0.75) / 0.25) : 1));
-      }, () => this.remove(rift));
-      this.particles.play('swirl', pos, { colors: [color, '#7a2cff', '#f0c8ff'], count: Math.round(80 * k), radius: 1.1, size: 0.14 });
+    const n = quiet ? 4 : 6, SEG = 28, tendrils = [];
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + rand(-0.3, 0.3);
+      tendrils.push({ a, curl: rand(0.6, 1.2) * (Math.random() < 0.5 ? -1 : 1), ph: rand(0, 6), h: rand(1.2, 1.9) * k, mesh: null });
+    }
+    const centre = new THREE.Vector3(pos.x, 0, pos.z);
+    this.task(0.12 * T, dur - 0.2 * T, (p) => {
+      const reach = p < 0.3 ? ease.out(p / 0.3) : p > 0.7 ? 1 - ease.in((p - 0.7) / 0.3) : 1;
+      for (const t of tendrils) {
+        if (t.mesh) { this.scene.remove(t.mesh); t.mesh.geometry.dispose(); }
+        if (reach < 0.02) { t.mesh = null; continue; }
+        const pts = [];
+        for (let j = 0; j <= 6; j++) {
+          const u = (j / 6) * reach;
+          // rise from the rift's edge, arc up and inward over the die, curling at the tip
+          const ang = t.a + t.curl * u * 1.6 + 0.15 * Math.sin(this.time * 3 + t.ph + u * 4);
+          const rad = R * 0.85 * (1 - 0.75 * Math.sin(u * Math.PI * 0.6));
+          pts.push(new THREE.Vector3(centre.x + Math.cos(ang) * rad, 0.05 + t.h * Math.sin(u * Math.PI * 0.75) * (1 + 0.6 * u), centre.z + Math.sin(ang) * rad));
+        }
+        const curve = new THREE.CatmullRomCurve3(pts);
+        const geo = new THREE.TubeGeometry(curve, SEG, 0.16 * k, 8, false);
+        // taper toward the tip
+        const P = geo.attributes.position, ctr = new THREE.Vector3(), v = new THREE.Vector3();
+        for (let s2 = 0; s2 <= SEG; s2++) {
+          curve.getPointAt(s2 / SEG, ctr);
+          const taper = Math.pow(1 - s2 / SEG, 0.8) * 0.9 + 0.1;
+          for (let r = 0; r <= 8; r++) { const idx = s2 * 9 + r; v.fromBufferAttribute(P, idx).sub(ctr).multiplyScalar(taper).add(ctr); P.setXYZ(idx, v.x, v.y, v.z); }
+        }
+        geo.computeVertexNormals();
+        t.mesh = new THREE.Mesh(geo, mat); t.mesh.renderOrder = 6; t.mesh.frustumCulled = false; this.scene.add(t.mesh);
+      }
+      mat.uniforms.uAlpha.value = Math.min(1, reach * 3);
+    }, () => { for (const t of tendrils) if (t.mesh) { this.scene.remove(t.mesh); t.mesh.geometry.dispose(); } mat.dispose(); });
+    // the grip
+    this.at(0.5 * T, () => {
+      this.shake(quiet ? 0.15 : 0.4, 0.35);
+      this.flash(pos, color, 20 * k, 0.4);
+      this.particles.play('swirl', pos, { colors: [color, '#7a2cff', '#f0c8ff'], count: Math.round(70 * k), radius: 1.1, size: 0.13 });
     });
   }
 
@@ -1433,7 +1455,7 @@ export class SetPieces {
     const rayMat = lightBlend(new THREE.ShaderMaterial({
       uniforms: { uColor: { value: new THREE.Color(gold) }, uAlpha: { value: 0 } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader: 'uniform vec3 uColor; uniform float uAlpha; varying vec2 vUv; void main(){ float across = 1.0 - abs(vUv.x * 2.0 - 1.0); float a = smoothstep(0.0, 1.0, across) * pow(1.0 - vUv.y, 1.8) * uAlpha; gl_FragColor = vec4(uColor * 1.4 * a, a); }',
+      fragmentShader: 'uniform vec3 uColor; uniform float uAlpha; varying vec2 vUv; void main(){ float across = 1.0 - abs(vUv.x * 2.0 - 1.0); float a = smoothstep(0.0, 1.0, across) * pow(max(0.0, 1.0 - vUv.y), 1.8) * uAlpha; gl_FragColor = vec4(uColor * 1.4 * a, a); }',
       transparent: true, depthWrite: false, side: THREE.DoubleSide }));
     const rg = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
     for (let i = 0; i < 9; i++) { const m = new THREE.Mesh(rg, rayMat); m.rotation.set(-Math.PI / 2, 0, (i / 9) * Math.PI * 2 + rand(-0.15, 0.15)); m.scale.set(rand(1.4, 2.0), rand(3.2, 4.6), 1); m.position.y = 0; rays.add(m); }
