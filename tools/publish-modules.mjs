@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const pw = require('playwright');
+let pw; try { pw = require('playwright'); } catch { pw = require('playwright-core'); } // playwright-core in CI
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const REPO = 'hugodelahousse/dice';
 const SITE = 'https://hugodelahousse.github.io/dice/';
@@ -60,9 +60,15 @@ const base = `http://localhost:${server.address().port}`;
 const index = JSON.parse(fs.readFileSync(path.join(root, 'docs/themes/index.json'), 'utf8'));
 const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1].split(',') : null;
 const themes = index.filter((t) => !only || only.includes(t.id));
-const browser = await pw.chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+// PW_CHANNEL=chrome uses an installed Chrome (CI) instead of Playwright's own download
+const browser = await pw.chromium.launch({ channel: process.env.PW_CHANNEL || undefined, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const published = [];
-for (const t of themes) {
+// build several themes at once (each in its own page)
+let nextTheme = 0;
+const built = [];
+await Promise.all(Array.from({ length: Math.min(4, themes.length) }, async () => { while (nextTheme < themes.length) { const n = nextTheme++; built[n] = await buildTheme(themes[n]); } }));
+published.push(...built);
+async function buildTheme(t) {
   const page = await browser.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -84,8 +90,8 @@ for (const t of themes) {
   const tmp = path.join(outDir, `${res.id}.tmp.zip`);
   fs.writeFileSync(tmp, Buffer.from(res.b64, 'base64'));
   pack(tmp, res.id);
-  published.push({ ...res, group: t.group, manifest: `${LATEST}${res.id}.json` });
-  console.log('published', res.id, version);
+  console.log('built', res.id, version);
+  return { ...res, group: t.group, manifest: `${LATEST}${res.id}.json` };
 }
 // combined pack: every party member + the DM in one module
 const BUNDLES = [{

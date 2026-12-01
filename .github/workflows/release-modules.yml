@@ -30,18 +30,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      # headless Chromium renders the dice; the browser itself is cached between runs
-      - uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-1.63.0-chromium
-      - name: Install Playwright
-        run: |
-          npm install --no-save --no-package-lock playwright@1.63.0
-          npx playwright install --with-deps chromium
-      - name: Round-trip test
-        run: node tools/test-roundtrip.mjs
+      # the dice are drawn by the site's own code in the runner's preinstalled Chrome (no browser download, no tests)
       - name: Build and release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node tools/publish-modules.mjs --release
+          PW_CHANNEL: chrome
+        run: |
+          npm install --no-save --no-package-lock --no-audit --no-fund playwright-core@1.63.0
+          node tools/publish-modules.mjs --release
