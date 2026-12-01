@@ -30,9 +30,9 @@
     },
     {
       "kind": "flames",
-      "reach": 0.35,
-      "intensity": 1.7,
-      "shells": 3
+      "reach": 0.7,
+      "intensity": 2.0,
+      "shells": 5
     }
   ],
   "effects": {

@@ -1,0 +1,46 @@
+<!doctype html><html><head><meta charset="utf-8">
+<script type="importmap">{ "imports": { "three": "/three/build/three.module.js", "three/examples/jsm/": "/three/examples/jsm/" } }</script>
+<style>html,body{margin:0;height:100%;background:linear-gradient(135deg,#3a2a1e,#6a5a4a 55%,#2a2018)} #c{position:absolute;inset:0}</style>
+</head><body><div id="c"></div>
+<script type="module">
+// Dice So Nice's real DiceScene (log depth, bloom pipeline, its three.js) rendering dice dressed by an EXPORTED pack's sculpt.js
+import * as THREE from 'three';
+const P = new URLSearchParams(location.search);
+window.game = { dice3d: { dice3dRenderers: {}, uniforms: { time: { value: 0 }, bloomStrength: { value: 1.1 }, bloomRadius: { value: 0.2 }, bloomThreshold: { value: 0 }, globalBloom: { value: 0 } } },
+  user: { getFlag: () => false }, canvas: { app: { renderer: { context: { extensions: { floatTextureLinear: true } } } } } };
+window.foundry = { utils: { mergeObject: (a, b) => Object.assign({}, a, b) } };
+const errs = []; window.errs = errs; addEventListener('error', (e) => errs.push(e.message));
+window.stage = 'const { DiceScene }';
+const { DiceScene } = await import('/dsn/engine/DiceScene.js');
+const dicefactory = { advancedGlass: false, useHighDPI: false, realisticLighting: P.get('realistic') !== '0', shadows: true, shadowQuality: 'medium', aa: 'smaa', glow: true, baseScale: 0.016, ambiance: 'foyer_1k', initializeMaterials() {} };
+const ds = new DiceScene(document.getElementById('c'), dicefactory, { rendererCacheKey: 'board', dimensions: null, scale: 100, autoscale: true });
+window.stage = 'await ds.initialize(';
+await ds.initialize(); ds.setupBloomPipeline();
+window.stage = 'const sculpt = await';
+const sculpt = await import(P.get('sculpt'));
+window.stage = 'const theme = await';
+const theme = await (await fetch(P.get('theme'))).json();
+// the die's face texture: body colour + a numeral (what Dice So Nice draws)
+const cv = document.createElement('canvas'); cv.width = cv.height = 256; const x = cv.getContext('2d');
+x.fillStyle = theme.background; x.fillRect(0, 0, 256, 256);
+x.font = '700 120px serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+if (theme.outline && theme.outline !== 'none') { x.lineWidth = 12; x.strokeStyle = theme.outline; x.strokeText('20', 128, 140); }
+x.fillStyle = theme.foreground; x.fillText('20', 128, 140);
+const map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace;
+function die(xp, zp) {
+  const root = new THREE.Group();
+  const geo = new THREE.IcosahedronGeometry(0.016 * 0.75);
+  const mat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, map, roughness: 0.4 });
+  for (const [k, v] of Object.entries(theme.surface || {})) if (k in mat) { if (typeof v === 'number') mat[k] = v; else if (typeof v === 'string' && mat[k]?.isColor) mat[k].set(v); }
+  if (theme.surface?.transmission) mat.transmissionMap = sculpt.numeralMask(map, theme.background, theme.foreground);
+  mat.transparent = true; // as Dice So Nice does
+  const mesh = new THREE.Mesh(geo, mat); mesh.layers.enableAll(); mesh.castShadow = true;
+  root.add(mesh); root.position.set(xp, 0.012, zp); root.rotation.set(0.6, 0.3, 0.2); ds.scene.add(root);
+  sculpt.decorate(mesh, theme.sculpt);
+}
+window.stage = 'die(0, 0);';
+die(0, 0); die(0.032, 0.006);
+ds.camera.position.set(0.016, 0.16, 0.0001); ds.camera.lookAt(0.016, 0, 0);
+function loop() { ds.renderScene(); requestAnimationFrame(loop); }
+loop(); window.dsKids = ds.scene.children.map((c) => c.type + ':' + c.children.length); window.ready = true;
+</script></body></html>
