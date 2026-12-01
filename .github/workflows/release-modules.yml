@@ -1,0 +1,42 @@
+# Builds the Foundry VTT (Dice So Nice!) modules and publishes them as a GitHub release.
+# Installs use https://github.com/hugodelahousse/dice/releases/latest/download/<module-id>.json as their manifest,
+# so every release reaches Foundry as an update.
+name: Release Foundry modules
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/themes/**'
+      - 'docs/js/**'
+      - 'docs/models/**'
+      - 'docs/vendor/export-three/**'
+      - 'tools/publish-modules.mjs'
+      - '.github/workflows/release-modules.yml'
+
+concurrency:
+  group: release-modules
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Playwright (headless Chromium renders the dice)
+        run: |
+          npm install --no-save --no-package-lock playwright@1.63.0
+          npx playwright install --with-deps chromium
+      - name: Round-trip test
+        run: node tools/test-roundtrip.mjs
+      - name: Build and release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tools/publish-modules.mjs --release

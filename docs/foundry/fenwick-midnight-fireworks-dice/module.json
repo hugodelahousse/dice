@@ -1,0 +1,32 @@
+{
+  "id": "fenwick-midnight-fireworks-dice",
+  "title": "Fenwick (Dice So Nice!)",
+  "description": "The night sky of a festival: deep indigo with pastel lavender, gold and pink bursts. Glowing gold numerals; a nat 20 blooms into a gold chrysanthemum firework, a nat 1 is a shell that never opened.",
+  "version": "2026.12.1.1817",
+  "authors": [
+    {
+      "name": "Dice Forge"
+    }
+  ],
+  "compatibility": {
+    "minimum": "12",
+    "verified": "14"
+  },
+  "esmodules": [
+    "scripts/rt-2026-12-1-1817/dice.js"
+  ],
+  "styles": [
+    "styles/fonts.css"
+  ],
+  "relationships": {
+    "requires": [
+      {
+        "id": "dice-so-nice",
+        "type": "module"
+      }
+    ]
+  },
+  "url": "https://hugodelahousse.github.io/dice/",
+  "manifest": "https://github.com/hugodelahousse/dice/releases/latest/download/fenwick-midnight-fireworks-dice.json",
+  "download": "https://github.com/hugodelahousse/dice/releases/latest/download/fenwick-midnight-fireworks-dice.zip"
+}

@@ -1,0 +1,32 @@
+{
+  "id": "puck-offs-dice",
+  "title": "The Puck offs \u2014 party dice (Dice So Nice!)",
+  "description": "Every Puck off in one module: Fenwick, Legoless, Yashid, Marxim, Elandar and the DM. Each player picks their own set and crit / fumble effects in Dice So Nice.",
+  "version": "2026.12.1.1817",
+  "authors": [
+    {
+      "name": "Dice Forge"
+    }
+  ],
+  "compatibility": {
+    "minimum": "12",
+    "verified": "14"
+  },
+  "esmodules": [
+    "scripts/rt-2026-12-1-1817/dice.js"
+  ],
+  "styles": [
+    "styles/fonts.css"
+  ],
+  "relationships": {
+    "requires": [
+      {
+        "id": "dice-so-nice",
+        "type": "module"
+      }
+    ]
+  },
+  "url": "https://hugodelahousse.github.io/dice/",
+  "manifest": "https://github.com/hugodelahousse/dice/releases/latest/download/puck-offs-dice.json",
+  "download": "https://github.com/hugodelahousse/dice/releases/latest/download/puck-offs-dice.zip"
+}
