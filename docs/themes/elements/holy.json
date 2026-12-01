@@ -46,9 +46,16 @@
       "preset": "divineLight",
       "color": "#ffe2a0",
       "dice": [
+        "d4",
+        "d6",
+        "d8",
+        "d10",
+        "d12",
         "d20"
       ],
-      "value": "max"
+      "value": "max",
+      "quiet": true,
+      "intensity": 0.6
     },
     "fumble": {
       "preset": "dust",
