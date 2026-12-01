@@ -2,7 +2,7 @@
   "id": "fenwick-firebrand-dice",
   "title": "Fenwick — Firebrand (Dice So Nice!)",
   "description": "Smouldering charcoal with ember sparks and glowing gold numerals. His fire-ferret on the 20; on a crit, a ferret of living flame bursts out, circles the table and dives back in.",
-  "version": "2026.12.1.32",
+  "version": "2026.12.1.38",
   "authors": [
     {
       "name": "Dice Forge"
@@ -13,7 +13,7 @@
     "verified": "14"
   },
   "esmodules": [
-    "scripts/rt-2026-12-1-32/dice.js"
+    "scripts/rt-2026-12-1-38/dice.js"
   ],
   "styles": [
     "styles/fonts.css"

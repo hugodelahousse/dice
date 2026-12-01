@@ -61,15 +61,21 @@ def ferret_sdf(p):
         for px, py, pz in [(1.48, -0.64, 0.34), (-0.72, -0.7, 0.36)]:
             for spread in (-0.07, 0, 0.07):
                 tuft((px, py, sg * pz), (px + 0.22, py - 0.06, sg * (pz + spread * 1.4)), 0.06, 0.02)
-        # soft curls licking off the plume's edge (rounded, not spiky)
-        for x, ln, out_ in [(-1.7, 0.5, 0.3), (-2.3, 0.55, 0.3), (-2.85, 0.45, 0.2)]:
-            d = smin(d, capsule(p, (x, 0.05, sg * 0.2), (x - ln, 0.3, sg * (0.2 + out_)), 0.15, 0.08), 0.14)   # curling up and out
     # dorsal crest
     for x in np.arange(2.2, -0.9, -0.3):
         d = smin(d, capsule(p, (x, 0.2, 0), (x - 0.26, 0.46, 0), 0.09, 0.04), 0.07)  # a tall soft crest down the spine
-    # the great plume: broad and flat like a feather, tapering to a soft point
-    pt = p * np.array([1, 1.15, 0.72], dtype=p.dtype)   # a full, bushy plume (only a little wider than tall)
-    tail = chain(pt, [(-1.0, 0.0, 0), (-1.5, 0.06, 0), (-2.1, 0.1, 0), (-2.8, 0.08, 0), (-3.4, 0.04, 0)], [0.2, 0.3, 0.36, 0.28, 0.07], 0.1) / 1.15
+    # the tail: a weasel's brush. Round and bushy all the way round, fullest past the middle, ending in a soft tip,
+    # with short tufts of fur lying back along it.
+    tpts = [(-1.0, 0.0, 0), (-1.5, 0.04, 0), (-2.1, 0.08, 0), (-2.7, 0.08, 0), (-3.15, 0.05, 0), (-3.45, 0.02, 0)]
+    trad = [0.2, 0.25, 0.3, 0.29, 0.2, 0.05]
+    tail = chain(p, tpts, trad, 0.12)
+    k = 0
+    for x in np.arange(-1.3, -3.1, -0.22):
+        r = np.interp(-x, [1.0, 1.5, 2.1, 2.7, 3.15], trad[:5])
+        for a in np.arange(0, 2 * np.pi, np.pi / 3) + (k % 2) * np.pi / 6:
+            cy, cz = np.cos(a), np.sin(a)
+            tail = smin(tail, capsule(p, (x, 0.06 + cy * r * 0.8, cz * r * 0.8), (x - 0.26, 0.06 + cy * (r + 0.035), cz * (r + 0.035)), 0.1, 0.06), 0.11)   # soft tufts, not spikes
+        k += 1
     return smin(d, tail, 0.1)
 
 N = (440, 140, 110)
