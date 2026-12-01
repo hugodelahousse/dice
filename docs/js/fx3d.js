@@ -375,12 +375,12 @@ const FLAME_FRAG = `uniform float uTime; uniform float uOpacity; uniform float u
     float f = fbm(vRest * vec3(2.6, 5.0, 5.0) + vec3(uTime * 4.0, uTime * 0.7, 0.0)); // fire streams toward the tail
     float tail = clamp(vS, 0.0, 1.0);
     if (uShell < 0.01) {
-      float heat = 0.5 + 0.75 * f + 0.2 * facing - 0.22 * tail;
+      float heat = 0.22 + 0.6 * f + 0.55 * pow(facing, 1.3) - 0.2 * tail; // hot where it faces you, deep red where the form turns away
       gl_FragColor = vec4(ramp(heat) * uOpacity, uOpacity);
     } else {
       float a = smoothstep(0.3 + 0.3 * uShell, 0.55 + 0.3 * uShell, f + 0.12 * facing);
       float heat = 0.72 - 0.5 * uShell + 0.45 * (f - 0.5) - 0.15 * tail;
-      a *= uOpacity * (1.0 - 0.45 * uShell);
+      a *= uOpacity * (0.75 - 0.4 * uShell);
       gl_FragColor = vec4(ramp(heat) * a, a);
     }
   }`;
@@ -854,12 +854,12 @@ export class SetPieces {
       for (const { glow, line } of cuts) {
         if (line.scale.x < 0.5) continue; // not cut yet
         line.material.opacity = Math.min(1, k * flare); glow.material.opacity = Math.min(1, 0.7 * k * flare);
+        if (t > burst) { const grow = 1 + 0.7 * ease.out(clamp01((t - burst) / 0.5)); line.scale.x = glow.scale.x = grow; } // the rays shoot outward as it bursts
       }
     }, () => { for (const { glow, line } of cuts) { this.remove(glow); this.remove(line); } this._disposeGroup(rapier); });
     this.at(burst, () => {
       this.shake(0.4, 0.4);
-      this.flash(pos, violet, 60, 0.9);
-      this.shockwave(pos, star, { to: 6, dur: 0.7, width: 0.05 });
+      this.flash(pos, violet, 35, 0.7);
       this.particles.play('nova', pos, { colors, count: 160, speed: 3, size: 0.2 });
       // starfall
       for (let k = 0; k < 5; k++) {
@@ -943,20 +943,28 @@ export class SetPieces {
         side.set(-tan.z, 0, tan.x).normalize();
         const wave = Math.sin(s * 9 - time * 8) * 0.3 * S * Math.min(1, 0.1 + s * 1.6); // serpentine
         p0.addScaledVector(side, wave);
-        spine.push({ p: p0.clone(), side: side.clone(), tan: tan.clone(), s, out: raw >= 0 ? 1 : 0 }); // out: has left the die
+        spine.push({ p: p0.clone(), side: side.clone(), tan: tan.clone(), s, tt, roll: 0, out: raw >= 0 ? 1 : 0 }); // out: has left the die
       }
-      // finale: it turns and flies straight at the viewer. Each point slides up its line of sight toward the camera
-      // (head first, the body following), so it swells until it fills the screen.
-      if (rush > 0) {
-        for (const sp of spine) {
-          const u = clamp01(rush * 1.4 - sp.s * 0.4);
-          sp.p.lerp(cam, 0.9 * u * u * u);
-        }
-        for (let k = 0; k <= SEG; k++) {
-          const a = spine[Math.max(0, k - 1)].p, b = spine[Math.min(SEG, k + 1)].p, sp = spine[k];
-          sp.tan.subVectors(a, b).normalize();
-          if (Math.abs(sp.tan.y) < 0.98) sp.side.set(-sp.tan.z, 0, sp.tan.x).normalize();
-        }
+      // Depth: the flight is a corkscrew, not a flat loop. Each point slides along its line of sight toward the viewer
+      // by a varying amount, so the body climbs and dips: near coils look bigger and pass over far ones.
+      // Finale: it turns and flies straight at the viewer (head first, the body following) until it fills the screen.
+      for (const sp of spine) {
+        const climb = 0.3 * (0.5 - 0.5 * Math.cos(sp.tt * Math.PI * 3)) + 0.035 * Math.cos(sp.s * 9 - time * 8) * Math.min(1, sp.s * 3) * sp.out;
+        const u = clamp01(rush * 1.4 - sp.s * 0.4);
+        sp.p.lerp(cam, Math.max(0, climb + (0.9 - climb) * u * u * u));
+      }
+      for (let k = 0; k <= SEG; k++) {
+        const a = spine[Math.max(0, k - 1)].p, b = spine[Math.min(SEG, k + 1)].p, sp = spine[k];
+        const prev = sp.tan.clone();
+        sp.tan.subVectors(a, b);
+        if (sp.tan.lengthSq() < 1e-10) sp.tan.copy(prev); else sp.tan.normalize();
+        if (Math.abs(sp.tan.y) < 0.98) sp.side.set(-sp.tan.z, 0, sp.tan.x).normalize();
+      }
+      // bank into the turns and twist lazily along its length, so we see its flanks, legs and antlers, not only its back
+      for (let k = 0; k <= SEG; k++) {
+        const a = spine[Math.max(0, k - 2)].tan, b = spine[Math.min(SEG, k + 2)].tan, sp = spine[k];
+        const turn = a.z * b.x - a.x * b.z; // signed curvature seen from above
+        sp.roll = Math.max(-1, Math.min(1, turn * 3.2)) + 0.45 * Math.sin(sp.s * 4.5 - time * 2.2) * Math.min(1, sp.s * 4);
       }
       if (body) {
         const sc = L / len, pa = posAttr.array, na = nrmAttr.array, ta = tanAttr.array;
@@ -964,9 +972,9 @@ export class SetPieces {
           // legs stride (diagonal pairs together), as if walking on clouds: shift leg vertices along the body
           let rx = rest[v];
           const az = Math.abs(rest[v + 2]);
-          if (rest[v + 1] < 0.03 && az > 0.2) {
-            const front = rx > 0.9 && rx < 1.8, hind = rx > -1.2 && rx < -0.4;
-            if (front || hind) rx += Math.sin(time * 9 + ((rest[v + 2] > 0) === front ? 0 : Math.PI)) * 0.28 * Math.min(1, (az - 0.2) / 0.2);
+          if (rest[v + 1] < -0.14 && az > 0.14) {
+            const front = rx > 0.9 && rx < 1.9, hind = rx > -1.3 && rx < -0.2;
+            if (front || hind) rx += Math.sin(time * 9 + ((rest[v + 2] > 0) === front ? 0 : Math.PI)) * 0.3 * Math.min(1, (-rest[v + 1] - 0.14) / 0.3);
           }
           const f = Math.min(SEG - 0.001, Math.max(0, ((x1 - rx) / len) * SEG)), i0 = Math.floor(f), w = f - i0;
           const A = spine[i0], B = spine[i0 + 1];
@@ -974,13 +982,17 @@ export class SetPieces {
           let tx = A.tan.x + (B.tan.x - A.tan.x) * w, ty = A.tan.y + (B.tan.y - A.tan.y) * w, tz = A.tan.z + (B.tan.z - A.tan.z) * w;
           const tl = Math.hypot(tx, ty, tz) || 1; tx /= tl; ty /= tl; tz /= tl;
           let sx = -tz, sz = tx; const sl = Math.hypot(sx, sz) || 1; sx /= sl; sz /= sl; // side (level)
-          const ux = -sz * ty, uy = sz * tx - sx * tz, uz = sx * ty; // up = side × tangent
+          let sy = 0, ux = -sz * ty, uy = sz * tx - sx * tz, uz = sx * ty; // up = side × tangent
+          const roll = A.roll + (B.roll - A.roll) * w, cr = Math.cos(roll), sr = Math.sin(roll); // bank / twist about the spine
+          const s0x = sx, s0z = sz;
+          sx = s0x * cr + ux * sr; sy = uy * sr; sz = s0z * cr + uz * sr;
+          ux = ux * cr - s0x * sr; uy = uy * cr; uz = uz * cr - s0z * sr;
           const grow = A.out + (B.out - A.out) * w; // still inside the die: collapsed onto the spine
           const y = rest[v + 1] * sc * grow, z = rest[v + 2] * sc * grow;
-          pa[v] = px + ux * y + sx * z; pa[v + 1] = py + uy * y; pa[v + 2] = pz + uz * y + sz * z;
+          pa[v] = px + ux * y + sx * z; pa[v + 1] = py + uy * y + sy * z; pa[v + 2] = pz + uz * y + sz * z;
           const nx = restN[v], ny = restN[v + 1], nz = restN[v + 2];
           ta[v] = tx * grow; ta[v + 1] = ty * grow; ta[v + 2] = tz * grow;
-          na[v] = tx * nx + ux * ny + sx * nz; na[v + 1] = ty * nx + uy * ny; na[v + 2] = tz * nx + uz * ny + sz * nz;
+          na[v] = tx * nx + ux * ny + sx * nz; na[v + 1] = ty * nx + uy * ny + sy * nz; na[v + 2] = tz * nx + uz * ny + sz * nz;
         }
         posAttr.needsUpdate = true; nrmAttr.needsUpdate = true; tanAttr.needsUpdate = true;
         for (const m of flames) { m.material.uniforms.uOpacity.value = fade; m.material.uniforms.uTime.value = time; }
@@ -1000,17 +1012,17 @@ export class SetPieces {
         }
       }
       // cloud steps: each paw lands on a little glowing cloud that lingers behind it
-      for (const [xm, front] of [[1.45, true], [-0.9, false]]) {
+      for (const [xm, front] of [[1.48, true], [-0.72, false]]) {
         for (const sgn of [-1, 1]) {
           const key = xm + ':' + sgn, ph = Math.sin(time * 9 + ((sgn > 0) === front ? 0 : Math.PI));
           if (ph > 0.9 && !stepped[key] && fade > 0.9) {
             stepped[key] = true;
             const b = spine[Math.round(((x1 - xm) / len) * SEG)] || spine[0];
             if (!b.out) continue;
-            q.copy(b.p).addScaledVector(b.side, sgn * 0.55 * (L / len)).addScaledVector(b.tan, 0.3 * (L / len));
+            q.copy(b.p).addScaledVector(b.side, sgn * 0.36 * (L / len)).addScaledVector(b.tan, 0.25 * (L / len));
             for (let i = 0; i < 7; i++) {
               const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * 0.22 * S;
-              P.smoke.spawn({ x: q.x + Math.cos(a) * r, y: q.y - 0.25 * S, z: q.z + Math.sin(a) * r * 0.7, vx: -b.tan.x * 0.15, vy: 0, vz: -b.tan.z * 0.15,
+              P.smoke.spawn({ x: q.x + Math.cos(a) * r, y: q.y - 0.55 * S, z: q.z + Math.sin(a) * r * 0.7, vx: -b.tan.x * 0.15, vy: 0, vz: -b.tan.z * 0.15,
                 color: new THREE.Color(i % 2 ? '#ffe9c9' : '#ffc58f'), size: rand(0.3, 0.5) * S, life: rand(0.9, 1.4), gravity: 0, drag: 1, grow: 0.25 });
             }
           } else if (ph < 0) stepped[key] = false;

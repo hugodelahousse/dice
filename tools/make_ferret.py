@@ -30,18 +30,18 @@ def chain(p, pts, radii, k=0.05):
 def ferret_sdf(p):
     """Maximillian's dragon form: a weasel-headed eastern dragon. Long serpentine body, antlers, a mane, whiskers,
     feathery tufts along the flanks and a great plumed tail."""
-    body = chain(p, [(2.25, 0.0, 0), (1.6, 0.04, 0), (0.6, 0.05, 0), (-0.4, 0.04, 0), (-1.0, 0.0, 0)], [0.2, 0.21, 0.18, 0.18, 0.17], 0.1)
-    neck = capsule(p, (2.25, 0.0, 0), (2.5, 0.04, 0), 0.19, 0.16)
-    skull = ellipsoid(p, (2.62, 0.05, 0), (0.24, 0.16, 0.2))
-    muzzle = capsule(p, (2.72, 0.02, 0), (2.95, -0.01, 0), 0.1, 0.05)
+    body = chain(p, [(2.25, 0.02, 0), (1.5, 0.0, 0), (0.6, 0.06, 0), (-0.4, 0.02, 0), (-1.0, 0.0, 0)], [0.26, 0.31, 0.25, 0.28, 0.22], 0.14)  # deep chest, haunches
+    neck = capsule(p, (2.25, 0.02, 0), (2.5, 0.08, 0), 0.25, 0.2)
+    skull = ellipsoid(p, (2.62, 0.1, 0), (0.26, 0.21, 0.22))
+    muzzle = capsule(p, (2.72, 0.05, 0), (2.97, 0.0, 0), 0.12, 0.06)
     d = smin(smin(body, neck, 0.12), smin(skull, muzzle, 0.08), 0.08)
     def tuft(a, b, r, k=0.05):
         nonlocal d
         d = smin(d, capsule(p, a, b, r, 0.012), k)
     for sg in (1, -1):
-        d = smin(d, ellipsoid(p, (2.5, 0.12, sg * 0.2), (0.09, 0.08, 0.09)), 0.035)      # round weasel ears
+        d = smin(d, ellipsoid(p, (2.5, 0.24, sg * 0.2), (0.09, 0.1, 0.08)), 0.035)      # round weasel ears
         # antlers (Chinese dragon / stag): beams rising up and back, forking upward
-        beam = chain(p, [(2.52, 0.14, sg * 0.1), (2.34, 0.42, sg * 0.2), (2.05, 0.64, sg * 0.3), (1.7, 0.76, sg * 0.34), (1.4, 0.8, sg * 0.3)], [0.07, 0.06, 0.05, 0.04, 0.015], 0.03)
+        beam = chain(p, [(2.52, 0.22, sg * 0.1), (2.34, 0.44, sg * 0.2), (2.05, 0.64, sg * 0.3), (1.7, 0.76, sg * 0.34), (1.4, 0.8, sg * 0.3)], [0.07, 0.06, 0.05, 0.04, 0.015], 0.03)
         for a, b in [((2.34, 0.42, sg * 0.2), (2.5, 0.7, sg * 0.36)), ((2.05, 0.64, sg * 0.3), (2.08, 0.95, sg * 0.5)), ((1.75, 0.75, sg * 0.34), (1.55, 1.02, sg * 0.52)), ((2.2, 0.53, sg * 0.25), (2.0, 0.78, sg * 0.08))]:
             beam = smin(beam, capsule(p, a, b, 0.05, 0.014), 0.03)
         d = smin(d, beam, 0.04)
@@ -49,30 +49,31 @@ def ferret_sdf(p):
         d = smin(d, chain(p, [(2.84, -0.02, sg * 0.07), (2.82, 0.0, sg * 0.3), (2.62, 0.0, sg * 0.52), (2.35, 0.0, sg * 0.66), (2.05, 0.0, sg * 0.7), (1.8, 0.0, sg * 0.64)], [0.03, 0.03, 0.028, 0.026, 0.022, 0.012], 0.03), 0.02)
         # mane: a ruff of flame-like locks swept back from the cheeks and neck
         for x, z0, ln, out_ in [(2.48, 0.17, 0.42, 0.22), (2.36, 0.19, 0.5, 0.3), (2.22, 0.2, 0.52, 0.26), (2.05, 0.2, 0.46, 0.2), (1.9, 0.2, 0.4, 0.16)]:
-            tuft((x, 0.04, sg * z0), (x - ln, 0.06, sg * (z0 + out_)), 0.1)
+            tuft((x, 0.06, sg * z0), (x - ln, 0.02 + 0.5 * out_, sg * (z0 + out_)), 0.12)
+            tuft((x, -0.08, sg * z0 * 0.8), (x - ln * 0.9, -0.3 - 0.3 * out_, sg * (z0 * 0.8 + out_ * 0.5)), 0.11)  # the ruff hangs under the throat too
         # feathery tufts along the flanks
         for x in np.arange(0.8, -0.4, -0.3):
-            tuft((x, 0.0, sg * 0.14), (x - 0.3, 0.0, sg * 0.25), 0.085, 0.07)
+            tuft((x, -0.02, sg * 0.2), (x - 0.32, -0.12, sg * 0.36), 0.09, 0.07)
         # legs: front pair reaching forward, hind pair trailing, clawed paws
-        fl = chain(p, [(1.15, -0.06, sg * 0.14), (1.25, -0.12, sg * 0.38), (1.45, -0.12, sg * 0.52)], [0.14, 0.1, 0.075], 0.04)
-        hl = chain(p, [(-0.6, -0.04, sg * 0.14), (-0.68, -0.12, sg * 0.36), (-0.9, -0.12, sg * 0.48)], [0.18, 0.11, 0.075], 0.05)
+        fl = chain(p, [(1.2, -0.08, sg * 0.2), (1.28, -0.4, sg * 0.3), (1.48, -0.64, sg * 0.34)], [0.17, 0.12, 0.085], 0.05)   # legs hang down under the body
+        hl = chain(p, [(-0.62, -0.06, sg * 0.2), (-0.48, -0.36, sg * 0.34), (-0.82, -0.52, sg * 0.36), (-0.72, -0.7, sg * 0.36)], [0.22, 0.14, 0.095, 0.085], 0.05)
         d = smin(d, fl, 0.07); d = smin(d, hl, 0.08)
-        for px, pz, dx in [(1.45, 0.52, 1), (-0.9, 0.48, -1)]:
+        for px, py, pz in [(1.48, -0.64, 0.34), (-0.72, -0.7, 0.36)]:
             for spread in (-0.07, 0, 0.07):
-                tuft((px, -0.12, sg * pz), (px + dx * 0.2, -0.12, sg * (pz + spread * 1.4)), 0.05, 0.02)
+                tuft((px, py, sg * pz), (px + 0.22, py - 0.06, sg * (pz + spread * 1.4)), 0.06, 0.02)
         # soft curls licking off the plume's edge (rounded, not spiky)
         for x, ln, out_ in [(-1.7, 0.5, 0.3), (-2.3, 0.55, 0.3), (-2.85, 0.45, 0.2)]:
-            d = smin(d, capsule(p, (x, 0.0, sg * 0.2), (x - ln, 0.0, sg * (0.2 + out_)), 0.13, 0.07), 0.14)
+            d = smin(d, capsule(p, (x, 0.05, sg * 0.2), (x - ln, 0.3, sg * (0.2 + out_)), 0.15, 0.08), 0.14)   # curling up and out
     # dorsal crest
     for x in np.arange(2.2, -0.9, -0.3):
-        d = smin(d, capsule(p, (x, 0.12, 0), (x - 0.24, 0.24, 0), 0.07, 0.035), 0.06)  # soft crest
+        d = smin(d, capsule(p, (x, 0.2, 0), (x - 0.26, 0.46, 0), 0.09, 0.04), 0.07)  # a tall soft crest down the spine
     # the great plume: broad and flat like a feather, tapering to a soft point
-    pt = p * np.array([1, 1.9, 0.62], dtype=p.dtype)
-    tail = chain(pt, [(-1.0, 0.0, 0), (-1.5, 0.03, 0), (-2.1, 0.03, 0), (-2.8, 0.02, 0), (-3.4, 0.0, 0)], [0.16, 0.24, 0.3, 0.24, 0.07], 0.1) / 1.9
+    pt = p * np.array([1, 1.15, 0.72], dtype=p.dtype)   # a full, bushy plume (only a little wider than tall)
+    tail = chain(pt, [(-1.0, 0.0, 0), (-1.5, 0.06, 0), (-2.1, 0.1, 0), (-2.8, 0.08, 0), (-3.4, 0.04, 0)], [0.2, 0.3, 0.36, 0.28, 0.07], 0.1) / 1.15
     return smin(d, tail, 0.1)
 
-N = (440, 100, 110)
-xs = np.linspace(-3.6, 3.1, N[0], dtype=np.float32); ys = np.linspace(-0.35, 1.15, N[1], dtype=np.float32); zs = np.linspace(-0.85, 0.85, N[2], dtype=np.float32)
+N = (440, 140, 110)
+xs = np.linspace(-3.6, 3.1, N[0], dtype=np.float32); ys = np.linspace(-0.95, 1.15, N[1], dtype=np.float32); zs = np.linspace(-0.85, 0.85, N[2], dtype=np.float32)
 X, Y, Z = np.meshgrid(xs, ys, zs, indexing='ij')
 vol = ferret_sdf(np.stack([X, Y, Z], -1))
 verts, faces, normals, _ = measure.marching_cubes(vol, 0.0, spacing=(xs[1] - xs[0], ys[1] - ys[0], zs[1] - zs[0]))
