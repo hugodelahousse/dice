@@ -124,9 +124,17 @@ function buildSet(root, base, theme, assets, setId, labelMode, folder) {
         const path = `${dir}labels/${type}/${v}.png`;
         root.file(path, png(renderLabelImage(theme, assets, centredFace(faceIndex), type, faceIndex, 256, 'color')), B64);
         preset.labels[v - 1] = `${base}/${path}`;
+        // the image's own carve and glow maps; text faces leave theirs empty and Dice So Nice draws the numeral itself
+        for (const [on, key, mode, suffix] of [[theme.engrave, 'bumpMaps', 'bump', '-bump'], [theme.emissive, 'emissiveMaps', 'mask', '-emissive']]) {
+          if (!on) continue;
+          preset[key] ||= preset.labels.map(() => '');
+          const mpath = `${dir}labels/${type}/${v}${suffix}.png`;
+          root.file(mpath, png(renderLabelImage(theme, assets, centredFace(faceIndex), type, faceIndex, 256, mode)), B64);
+          preset[key][v - 1] = `${base}/${mpath}`;
+        }
       }
     }
-    if (theme.emissive && preset.emissiveMaps) {
+    if (theme.emissive && (preset.emissiveMaps || labelMode !== 'image')) {
       preset.emissive = theme.emissive.color || '#ffffff';
       preset.emissiveIntensity = theme.emissive.intensity ?? 1;
     }

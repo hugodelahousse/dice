@@ -59,7 +59,7 @@ for (const t of themes) {
     const { loadThemeAssets } = await import('./js/faces.js');
     const s = window.diceScene;
     const assets = await loadThemeAssets(s.theme, window.__themeBase || location.href);
-    const { blob, id } = await buildDsnModule(s.theme, assets, { labelMode: 'image', hostBase, version });
+    const { blob, id } = await buildDsnModule(s.theme, assets, { labelMode: 'text', hostBase, version });
     const buf = new Uint8Array(await blob.arrayBuffer());
     let bin = '';
     for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
@@ -101,7 +101,7 @@ for (const b of only ? [] : BUNDLES) {
       const theme = normalizeTheme(await (await fetch(url)).json());
       sets.push({ theme, assets: await loadThemeAssets(theme, url) });
     }
-    const { blob } = await buildDsnBundle(sets, { moduleId: b.id, title: b.title, description: b.description, hostBase, version });
+    const { blob } = await buildDsnBundle(sets, { moduleId: b.id, title: b.title, description: b.description, hostBase, version, labelMode: 'text' });
     const buf = new Uint8Array(await blob.arrayBuffer());
     let bin = '';
     for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
