@@ -85,7 +85,7 @@ Only `crit` and `fumble` exist: Dice So Nice can only trigger effects on a die's
 mid-roll trails or impacts (everything here must be exportable to Foundry). Any slot can use any preset. For example, a `ripple` crit suits a time mage, and `motes` suit a cleric.
 
 Opacity is exported as the closest Dice So Nice look: the body colour plus its own glass/frosted/resin materials.
-Effects are preview-only for now. The Dice So Nice export doesn't include them yet.
+Crit and fumble effects are exported too, as Dice So Nice special effects.
 
 ## Dice So Nice! mapping
 

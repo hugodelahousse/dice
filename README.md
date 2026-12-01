@@ -21,7 +21,26 @@ node tools/preview.mjs --theme docs/themes/party/marxim.json --out shot.png   # 
 
 ## Installing in Foundry from a link
 
-`node tools/publish-modules.mjs` builds every theme's module plus the combined party pack (`puck-offs-dice`) into `docs/foundry/` with a manifest URL
-(`https://hugodelahousse.github.io/dice/foundry/<module-id>/module.json`) and an install page at
-`https://hugodelahousse.github.io/dice/foundry/`. In Foundry: Setup → Add-on Modules → Install Module → paste
-the manifest URL. Re-run the script and push to publish updates (versions are date-based).
+The Foundry modules (one per theme, plus the combined party pack `puck-offs-dice`) are published as
+[GitHub release](https://github.com/hugodelahousse/dice/releases) assets, not committed:
+
+```bash
+node tools/publish-modules.mjs            # build into dist/foundry/ (ignored by git)
+node tools/publish-modules.mjs --release  # …and publish them as a new release (needs gh with push access)
+```
+
+Each module's manifest URL is `https://github.com/hugodelahousse/dice/releases/latest/download/<module-id>.json`, so
+Foundry picks up every new release on its own; the install page at https://hugodelahousse.github.io/dice/foundry/
+lists them. In Foundry: Setup → Add-on Modules → Install Module → paste the manifest URL. Versions are date-based.
+
+`docs/foundry/<module-id>/module.json` are one-time redirects for installs made before the move to releases:
+they point those installs at the release manifests. They can be deleted once everyone has updated.
+
+## Tools
+
+- `tools/preview.mjs`: screenshots and effect filmstrips with the real renderer.
+- `tools/test-roundtrip.mjs`: exports every theme, loads each module back through the Dice So Nice compatibility layer.
+- `tools/make-og.mjs`: rebuilds the share card (`docs/og-image.png`) from the current themes.
+- `tools/build_party_themes.py`, `tools/party_textures.py`: generate the party themes and their textures.
+- `tools/make_fist.py`, `tools/make_ferret.py`: sculpt the effect models in `docs/models/`.
+- `tools/dsn-harness/`: runs effects inside Dice So Nice's own renderer, outside Foundry.

@@ -1,10 +1,11 @@
 #!/usr/bin/env node
-// Builds every theme's Dice So Nice module and publishes it on the site so Foundry can install it from a
-// manifest URL (Setup → Add-on Modules → Install Module → Manifest URL):
-//   docs/foundry/<module-id>/module.json   (manifest, with "manifest" + "download" links)
-//   docs/foundry/<module-id>/<module-id>.zip
-//   docs/foundry/index.html                (list of install links)
-// Re-run after changing themes; the version is date-based so Foundry offers an update.
+// Builds every theme's Dice So Nice module plus the combined party pack into dist/foundry/ (not committed), and with
+// --release publishes them as assets of a new GitHub release (needs the gh CLI, logged in with push access):
+//   <module-id>.zip    the module (Foundry wants its files at the root of the zip)
+//   <module-id>.json   its manifest. Installs point at releases/latest/download/<module-id>.json, so Foundry
+//                      finds every new release by itself.
+// Also writes the install page, docs/foundry/index.html. Versions are date-based, so Foundry offers the update.
+//   node tools/publish-modules.mjs [--only id,id] [--release]
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -15,22 +16,35 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const pw = require('playwright');
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const REPO = 'hugodelahousse/dice';
 const SITE = 'https://hugodelahousse.github.io/dice/';
-const HOST = SITE + 'foundry/';
-const outDir = path.join(root, 'docs/foundry');
+const LATEST = `https://github.com/${REPO}/releases/latest/download/`;
+const outDir = path.join(root, 'dist/foundry');
 const now = new Date();
 const version = `${now.getUTCFullYear()}.${now.getUTCMonth() + 1}.${now.getUTCDate()}.${now.getUTCHours() * 100 + now.getUTCMinutes()}`;
+const TAG = `v${version}`;
+const RELEASE = process.argv.includes('--release');
 
-// Foundry wants module files at the root of the download zip
+// Foundry wants module files at the root of the download zip; point the manifest at the release
 const REZIP = `
-import zipfile, sys
-src, dst, prefix = sys.argv[1], sys.argv[2], sys.argv[3] + '/'
+import zipfile, sys, json
+src, dst, prefix, mout, murl, durl = sys.argv[1], sys.argv[2], sys.argv[3] + '/', sys.argv[4], sys.argv[5], sys.argv[6]
 with zipfile.ZipFile(src) as zi, zipfile.ZipFile(dst, 'w', zipfile.ZIP_DEFLATED) as zo:
     for n in zi.namelist():
         if n.endswith('/') or not n.startswith(prefix): continue
-        zo.writestr(n[len(prefix):], zi.read(n))
-        if n == prefix + 'module.json': open(sys.argv[4], 'wb').write(zi.read(n))
+        data = zi.read(n)
+        if n == prefix + 'module.json':
+            m = json.loads(data); m['url'] = '${SITE}'; m['manifest'] = murl; m['download'] = durl
+            data = json.dumps(m, indent=2).encode(); open(mout, 'wb').write(data)
+        zo.writestr(n[len(prefix):], data)
 `;
+const pack = (tmp, id) => {
+  execFileSync('python3', ['-c', REZIP, tmp, path.join(outDir, `${id}.zip`), id, path.join(outDir, `${id}.json`),
+    `${LATEST}${id}.json`, `https://github.com/${REPO}/releases/download/${TAG}/${id}.zip`]);
+  fs.rmSync(tmp);
+};
+fs.rmSync(outDir, { recursive: true, force: true });
+fs.mkdirSync(outDir, { recursive: true });
 
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.glb': 'model/gltf-binary' };
 const server = http.createServer((req, res) => {
@@ -64,18 +78,13 @@ for (const t of themes) {
     let bin = '';
     for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
     return { id, name: s.theme.name, description: s.theme.description || '', b64: btoa(bin) };
-  }, { hostBase: HOST, version });
+  }, { hostBase: SITE, version });
   await page.close();
   if (errors.length) throw new Error(`${t.id}: ${errors.join(' | ')}`);
-  // Foundry wants module files at the root of the download zip
-  const dir = path.join(outDir, res.id);
-  fs.rmSync(dir, { recursive: true, force: true });
-  fs.mkdirSync(dir, { recursive: true });
-  const tmp = path.join(dir, 'tmp.zip');
+  const tmp = path.join(outDir, `${res.id}.tmp.zip`);
   fs.writeFileSync(tmp, Buffer.from(res.b64, 'base64'));
-  execFileSync('python3', ['-c', REZIP, tmp, path.join(dir, `${res.id}.zip`), res.id, path.join(dir, 'module.json')]);
-  fs.rmSync(tmp);
-  published.push({ ...res, group: t.group, manifest: `${HOST}${res.id}/module.json` });
+  pack(tmp, res.id);
+  published.push({ ...res, group: t.group, manifest: `${LATEST}${res.id}.json` });
   console.log('published', res.id, version);
 }
 // combined pack: every party member + the DM in one module
@@ -106,28 +115,38 @@ for (const b of only ? [] : BUNDLES) {
     let bin = '';
     for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
     return { id: b.id, name: b.title, description: b.description, b64: btoa(bin) };
-  }, { b, files, hostBase: HOST, version });
+  }, { b, files, hostBase: SITE, version });
   await page.close();
   if (errors.length) throw new Error(`${b.id}: ${errors.join(' | ')}`);
-  const dir = path.join(outDir, res.id);
-  fs.rmSync(dir, { recursive: true, force: true });
-  fs.mkdirSync(dir, { recursive: true });
-  const tmp = path.join(dir, 'tmp.zip');
+  const tmp = path.join(outDir, `${res.id}.tmp.zip`);
   fs.writeFileSync(tmp, Buffer.from(res.b64, 'base64'));
-  execFileSync('python3', ['-c', REZIP, tmp, path.join(dir, `${res.id}.zip`), res.id, path.join(dir, 'module.json')]);
-  fs.rmSync(tmp);
-  published.unshift({ ...res, bundle: true, manifest: `${HOST}${res.id}/module.json` });
+  pack(tmp, res.id);
+  published.unshift({ ...res, bundle: true, manifest: `${LATEST}${res.id}.json` });
   console.log('published bundle', res.id, version);
 }
 
 await browser.close();
 server.close();
 
+if (RELEASE) {
+  // a GitHub release holding every module zip and manifest
+  const gh = (args, input) => JSON.parse(execFileSync('gh', ['api', ...args], { input, maxBuffer: 1 << 26 }).toString() || '{}');
+  const notes = `Dice So Nice! modules built by Dice Forge.\n\nInstall in Foundry: Setup → Add-on Modules → Install Module → paste a manifest URL from ${SITE}foundry/`;
+  const rel = gh(['-X', 'POST', `repos/${REPO}/releases`, '-f', `tag_name=${TAG}`, '-f', 'target_commitish=main', '-f', `name=Dice modules ${version}`, '-f', `body=${notes}`]);
+  for (const f of fs.readdirSync(outDir).sort()) {
+    const type = f.endsWith('.zip') ? 'application/zip' : 'application/json';
+    gh(['-X', 'POST', `https://uploads.github.com/repos/${REPO}/releases/${rel.id}/assets?name=${encodeURIComponent(f)}`, '-H', `Content-Type: ${type}`, '--input', path.join(outDir, f)]);
+    console.log('uploaded', f);
+  }
+  console.log('release', rel.html_url);
+}
+
 // install page
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const rows = published.map((p) => `<li${p.bundle ? ' class="bundle"' : ''}><h2>${p.bundle ? '★ ' : ''}${esc(p.name)}</h2><p>${esc(p.description)}</p>
   <div class="row"><input readonly value="${p.manifest}" onclick="this.select()"><button data-url="${p.manifest}">Copy</button></div></li>`).join('\n');
-fs.writeFileSync(path.join(outDir, 'index.html'), `<!doctype html>
+fs.mkdirSync(path.join(root, 'docs/foundry'), { recursive: true });
+fs.writeFileSync(path.join(root, 'docs/foundry/index.html'), `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dice Forge — Foundry install links</title><meta name="robots" content="noindex">
 <link rel="icon" href="../icons/favicon.svg" type="image/svg+xml">
@@ -141,7 +160,7 @@ h2{font-size:17px;margin:0} li p{margin:4px 0 10px;color:#a49cb6;font-size:14px}
 button{background:#b79cff;color:#1a1326;border:0;border-radius:8px;padding:8px 14px;font-weight:600;cursor:pointer}
 a{color:#b79cff}
 </style></head><body><main>
-<h1>Install in Foundry</h1><p class="muted">Dice So Nice! dice made with <a href="../">Dice Forge</a>. Version ${version}.</p>
+<h1>Install in Foundry</h1><p class="muted">Dice So Nice! dice made with <a href="../">Dice Forge</a>. Every <a href="https://github.com/${REPO}/releases">release</a> reaches Foundry as an update.</p>
 <ol class="steps">
 <li>Open Foundry's <b>Setup</b> screen (needs the server's admin key) → <b>Add-on Modules</b> → <b>Install Module</b>.</li>
 <li>Paste a link below into <b>Manifest URL</b> at the bottom → <b>Install</b>. The ★ party pack has everyone; the others are single sets.</li>
@@ -154,4 +173,4 @@ ${rows}
 <script>document.querySelectorAll('button[data-url]').forEach(b=>b.onclick=async()=>{await navigator.clipboard.writeText(b.dataset.url);b.textContent='Copied';setTimeout(()=>b.textContent='Copy',1500)});</script>
 </body></html>
 `);
-console.log(`\n${published.length} modules → docs/foundry/ (install page: ${HOST})`);
+console.log(`\n${published.length} modules → dist/foundry/${RELEASE ? ` → release ${TAG}` : ' (not released: add --release)'}; install page: ${SITE}foundry/`);
