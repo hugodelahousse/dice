@@ -24,6 +24,8 @@ node tools/forge.mjs export <theme>                        # the Foundry module 
 `<theme>` is an id from `docs/themes/index.json` or a path to a theme file. Images go to `./forge-out/` at 2x
 (`--scale 1` for quick looks). `--effect idle` films the dice's own animation (sculpted fireworks…).
 **Look at every image yourself** (Read the PNG) before showing it.
+The renderer is Dice Forge's own, matched to Dice So Nice (camera, lighting, bloom, log depth) for speed. For new
+sculpted pieces, also render them once in Dice So Nice's real engine: `tools/dsn-harness/sculpt-run.mjs` (setup in its README).
 
 ## 1. Read the brief → design language
 
