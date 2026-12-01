@@ -228,7 +228,9 @@ function surfaceCallback(set) {
     // our values replace Dice So Nice's own roughness/metalness textures
     if ('roughness' in set.surface && 'roughnessMap' in material) material.roughnessMap = null;
     if ('metalness' in set.surface && 'metalnessMap' in material) material.metalnessMap = null;
-    if (set.opacity < 1) { material.transparent = true; material.opacity = set.opacity; }
+    // see-through body: also draw the inside faces (2 = DoubleSide; three.js draws back then front), so the far side
+    // and its numerals show through like in Dice Forge. Without them the die only looks faded, not transparent.
+    if (set.opacity < 1) { material.transparent = true; material.opacity = set.opacity; material.side = 2; }
     material.needsUpdate = true;
   };
 }

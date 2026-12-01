@@ -38,18 +38,21 @@ def starfield():
     save('tex-starfield.svg', b)
 
 # ---------------- Yashid ----------------
-def filigree():
-    col = '#c9a24f'
-    b = ''
-    for (cx, cy, r) in [(0, 0, 90), (256, 256, 90), (256, 0, 60), (0, 256, 60), (128, 128, 118)]:
-        b += f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="none" stroke="{col}" stroke-width="1.6"/>'
-        b += f'<circle cx="{cx}" cy="{cy}" r="{r - 8}" fill="none" stroke="{col}" stroke-width="1" stroke-dasharray="2 6"/>'
-    b += rays(128, 128, 100, 126, 32, col, 1.4)
-    for (x, y) in [(40, 128), (216, 128), (128, 30), (128, 226)]:
-        b += f'<polygon points="{star(x, y, 9, 3, 8)}" fill="{col}"/>'
-    save('tex-filigree.svg', b)
+def marble():
+    """Yashid: pale marble. Soft warm clouding and a few fine grey-gold veins, all from noise."""
+    b = ('<defs>'
+         '<filter id="cloud" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.009" numOctaves="4" seed="3" stitchTiles="stitch"/>'
+         '<feColorMatrix values="0 0 0 0 0.55  0 0 0 0 0.48  0 0 0 0 0.38  2.4 0 0 0 -1.0"/></filter>'
+         '<filter id="vein" x="0" y="0" width="100%" height="100%"><feTurbulence type="turbulence" baseFrequency="0.011" numOctaves="3" seed="19" stitchTiles="stitch"/>'
+         '<feColorMatrix values="0 0 0 0 0.36  0 0 0 0 0.33  0 0 0 0 0.3  -7 0 0 0 1.05"/></filter>'
+         '<filter id="vein2" x="0" y="0" width="100%" height="100%"><feTurbulence type="turbulence" baseFrequency="0.02" numOctaves="2" seed="52" stitchTiles="stitch"/>'
+         '<feColorMatrix values="0 0 0 0 0.66  0 0 0 0 0.5  0 0 0 0 0.22  -9 0 0 0 1.0"/></filter>'
+         '</defs>'
+         '<rect width="256" height="256" filter="url(#cloud)" opacity=".8"/>'
+         '<rect width="256" height="256" filter="url(#vein)" opacity=".85"/>'
+         '<rect width="256" height="256" filter="url(#vein2)" opacity=".55"/>')
+    save('tex-marble.svg', b)
 
-# ---------------- Marxim ----------------
 def sunrays():
     b = rays(128, 128, 30, 180, 36, '#c9a24f', 2, .7)
     b += '<circle cx="128" cy="128" r="26" fill="none" stroke="#c9a24f" stroke-width="2"/>'
@@ -74,6 +77,6 @@ def jade_tex():
     save('tex-jade.svg', b)
 
 
-for fn in (starfield, filigree, sunrays, jade_tex):
+for fn in (starfield, marble, sunrays, jade_tex):
     fn()
 print(sorted(os.listdir(OUT)))

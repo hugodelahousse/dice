@@ -1,7 +1,7 @@
 {
   "id": "yashid-illumination",
   "name": "Yashid",
-  "description": "Ivory vellum with fine gold filigree, like his robes and book. Gilded numerals; his emblem on the 20.",
+  "description": "Pale marble, softly clouded and veined in grey and gold. Gilded numerals; his emblem on the 20.",
   "foreground": "#8a5a12",
   "background": "#f3ecdb",
   "outline": "none",
@@ -12,8 +12,8 @@
     "url": "https://fonts.googleapis.com/css2?family=Cinzel:wght@700&display=swap"
   },
   "texture": {
-    "src": "assets/tex-filigree.svg",
-    "opacity": 0.45
+    "src": "assets/tex-marble.svg",
+    "opacity": 0.9
   },
   "effects": {
     "crit": {
