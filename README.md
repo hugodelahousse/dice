@@ -1,23 +1,25 @@
 # Dice Forge
 
-Preview, roll and export custom 3D dice: d4, d6, d8, d10, d12, d20 and percentile (d100 + d10).
+A tool for designing custom 3D dice (d4, d6, d8, d10, d12, d20 and percentile) and their animations, built so
+an agent can iterate quickly: a CLI that renders with the real renderer, an online previewer to share results,
+and a Foundry VTT (Dice So Nice!) exporter so every design is playable at the table.
 
-- **Visualizer** (`docs/`, served by GitHub Pages): three.js + cannon-es, no build step.
-  - Fixed camera: drag a die to spin it, pinch or scroll to zoom.
-  - **Roll** throws every die in the pool with physics. In roll mode you can also grab a die and flick it.
-  - URL parameters: `?theme=<id>`, `?themeUrl=<path to theme json>`, `?dice=d20,d20,d%`, `?mode=roll`, `?ui=0`, `?spin=0`.
-- **Export to Foundry VTT – Dice So Nice!**: *Download Dice So Nice! module* produces a ready-to-install
-  Foundry module zip (`module.json`, `scripts/dice.js`, PNG labels / emissive maps / texture).
-  Unzip it into `Data/modules/`, enable it, then pick the dice preset in Dice So Nice settings.
-- **Theme format**: see [`docs/themes/SCHEMA.md`](docs/themes/SCHEMA.md).
-- **Claude skill**: `.claude/skills/dice-designer` designs themes from a character description and renders previews.
-
-## Local preview / screenshots
-
-```bash
-python3 -m http.server -d docs 8000      # open http://localhost:8000
-node tools/preview.mjs --theme docs/themes/party/marxim.json --out shot.png   # needs playwright
-```
+- **CLI** (`tools/forge.mjs`, `npm run forge -- <command>`): render, compare variants, film effects, check, export
+  and share a theme. Run it with no arguments for the full usage.
+  ```bash
+  node tools/forge.mjs sheet yashid-pearl legoless-moonstone      # variants side by side
+  node tools/forge.mjs film fenwick-midnight-glass --effect idle   # the fireworks inside, over time
+  node tools/forge.mjs film marxim-oath --effect crit              # a crit set piece
+  node tools/forge.mjs check docs/themes/party/marxim.json         # valid? exports? loads in Dice So Nice?
+  node tools/forge.mjs link yashid-pearl                           # an online preview link with the theme inside
+  ```
+  It needs Playwright (`npm i playwright` and `npx playwright install chromium` if it isn't already there).
+- **Online previewer** (`docs/`, GitHub Pages: https://hugodelahousse.github.io/dice/): spin, roll, play effects,
+  download the Foundry module. It opens themes from the picker, from `forge link` URLs, from `?themeUrl=`, or
+  dropped onto the page as a `.json`.
+- **Theme format**: [`docs/themes/SCHEMA.md`](docs/themes/SCHEMA.md): colours, materials, fonts, textures, custom
+  face art, glow, sculpted pieces (frames, inner light, fireworks), crit and fumble effects.
+- **Claude skill**: `.claude/skills/dice-designer` is the design workflow for agents, built on the CLI.
 
 ## Installing in Foundry from a link
 
@@ -38,7 +40,7 @@ they point those installs at the release manifests. They can be deleted once eve
 
 ## Tools
 
-- `tools/preview.mjs`: screenshots and effect filmstrips with the real renderer.
+- `tools/forge.mjs`: the CLI above. `tools/preview.mjs` is its lower-level screenshot driver (more knobs).
 - `tools/test-roundtrip.mjs`: exports every theme, loads each module back through the Dice So Nice compatibility layer.
 - `tools/make-og.mjs`: rebuilds the share card (`docs/og-image.png`) from the current themes.
 - `tools/build_party_themes.py`, `tools/party_textures.py`: generate the party themes and their textures.

@@ -1,0 +1,271 @@
+#!/usr/bin/env node
+// Dice Forge CLI: design dice and their animations from the command line (made for agents iterating on themes).
+// Everything renders with the real Dice Forge renderer in headless Chromium, so what you see is what ships.
+//
+//   forge render <theme> [--dice d20,d12,d6] [--show 20] [--closeup 0.7] [--size 1100x520] [--out file.png]
+//   forge sheet  <theme> [<theme> …] [--dice …] [--out file.png]          one labelled row per theme
+//   forge film   <theme> [--effect crit|fumble|idle] [--times 300,800,1500,2500] [--dice d20] [--out file.png]
+//                one contact sheet of an effect over time (idle = the dice's own animation, e.g. fireworks)
+//   forge check  <theme>                     validate, export as a Dice So Nice module, load it back, play effects
+//   forge export <theme> [--out file.zip]    the Foundry module for one theme
+//   forge link   <theme>                     a previewer URL with the whole theme in it (share with a human)
+//   forge new    <id> [--from <theme>] [--dir docs/themes/<folder>]    start a theme from another one
+//   forge list                               themes registered in docs/themes/index.json
+//
+// <theme> is a theme id from docs/themes/index.json or a path to a theme .json file.
+// Outputs default to ./forge-out/. Images are PNG at 2x unless --scale 1.
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const SITE = 'https://hugodelahousse.github.io/dice/';
+const [cmd, ...rest] = process.argv.slice(2);
+const pos = [], opt = {};
+for (let i = 0; i < rest.length; i++) {
+  if (rest[i].startsWith('--')) { const k = rest[i].slice(2); opt[k] = rest[i + 1] && !rest[i + 1].startsWith('--') ? rest[++i] : true; }
+  else pos.push(rest[i]);
+}
+const outDir = path.resolve(opt.dir && cmd !== 'new' ? opt.dir : 'forge-out');
+const die = (msg) => { console.error(msg); process.exit(1); };
+const index = JSON.parse(fs.readFileSync(path.join(root, 'docs/themes/index.json'), 'utf8'));
+
+/** Resolve a theme id or path to { file, json, id }. */
+function theme(ref) {
+  if (!ref) die('missing <theme>: an id from docs/themes/index.json or a path to a theme .json');
+  const entry = index.find((t) => t.id === ref);
+  const file = entry ? path.join(root, 'docs/themes', entry.file) : path.resolve(ref);
+  if (!fs.existsSync(file)) die(`no theme "${ref}" (not an id in docs/themes/index.json, not a file)`);
+  const json = JSON.parse(fs.readFileSync(file, 'utf8'));
+  return { file, json, id: json.id || path.basename(file, '.json') };
+}
+const out = (name, ext) => { fs.mkdirSync(path.dirname(path.resolve(opt.out || path.join(outDir, name + ext))), { recursive: true }); return path.resolve(opt.out || path.join(outDir, name + ext)); };
+
+// ---------- headless renderer ----------
+let browser, server, base;
+async function start() {
+  let pw; try { pw = require('playwright'); } catch { pw = require('playwright-core'); }
+  const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.glb': 'model/gltf-binary', '.zip': 'application/zip', '.hdr': 'application/octet-stream' };
+  server = http.createServer((req, res) => {
+    const u = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    let f = u.startsWith('/@abs/') ? u.slice(5) : path.join(root, 'docs', u);
+    if (fs.existsSync(f) && fs.statSync(f).isDirectory()) f = path.join(f, 'index.html');
+    if (!fs.existsSync(f)) { res.writeHead(404); return res.end(); }
+    res.writeHead(200, { 'content-type': MIME[path.extname(f).toLowerCase()] || 'application/octet-stream' });
+    fs.createReadStream(f).pipe(res);
+  });
+  await new Promise((r) => server.listen(0, r));
+  base = `http://localhost:${server.address().port}`;
+  browser = await pw.chromium.launch({ channel: process.env.PW_CHANNEL || undefined, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+}
+async function stop() { await browser?.close(); server?.close(); }
+const [W, H] = String(opt.size || '1100x520').split('x').map(Number);
+const scale = +(opt.scale || 2);
+
+/** A page showing a theme; errors are collected and reported. */
+async function open(t, { dice = opt.dice || 'd4,d6,d8,d10,d12,d20,d%', spin = false, w = W, h = H } = {}) {
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: scale, acceptDownloads: true });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error' && !/GL Driver|favicon|404/.test(m.text())) errors.push(m.text()); });
+  const q = new URLSearchParams({ themeUrl: '/@abs' + t.file, dice, ui: '0' });
+  if (!spin) q.set('spin', '0');
+  if (opt.show) q.set('show', opt.show);
+  await page.goto(`${base}/index.html?${q}`);
+  await page.waitForSelector('body[data-ready="1"]', { timeout: 120000 });
+  if (opt.closeup) await page.evaluate((k) => { const s = window.diceScene; s.camera.position.multiplyScalar(+k); s.controls.update(); s.invalidate(); }, opt.closeup);
+  await page.waitForTimeout(400);
+  return { ctx, page, errors };
+}
+const report = (errors) => { if (errors.length) console.warn('page errors:\n  ' + [...new Set(errors)].slice(0, 8).join('\n  ')); };
+
+/** Lay labelled images out in a grid and screenshot it. */
+async function contact(cells, cols, file, title) {
+  const ctx = await browser.newContext({ deviceScaleFactor: 1 });
+  const page = await ctx.newPage();
+  const html = `<body style="margin:0;background:#121019;font:600 22px system-ui,sans-serif;color:#d6cdee">
+    ${title ? `<div style="padding:14px 18px 0">${title}</div>` : ''}
+    <div style="display:grid;grid-template-columns:repeat(${cols},auto);gap:10px;padding:14px;width:max-content">
+    ${cells.map((c) => `<figure style="margin:0"><img src="data:image/png;base64,${c.png.toString('base64')}" style="display:block;width:${c.w}px">
+      <figcaption style="padding:6px 4px 0;font-size:18px;color:#a49cb6">${c.label}</figcaption></figure>`).join('')}</div></body>`;
+  await page.setContent(html);
+  await page.waitForTimeout(100);
+  await page.screenshot({ path: file, fullPage: true });
+  await ctx.close();
+}
+
+// ---------- commands ----------
+const commands = {
+  async render() {
+    const t = theme(pos[0]);
+    await start();
+    const { ctx, page, errors } = await open(t);
+    const file = out(`${t.id}`, '.png');
+    await page.screenshot({ path: file });
+    report(errors); await ctx.close();
+    console.log(file);
+  },
+
+  async sheet() {
+    if (!pos.length) die('forge sheet <theme> [<theme> …]');
+    await start();
+    const cells = [];
+    for (const ref of pos) {
+      const t = theme(ref);
+      const { ctx, page, errors } = await open(t);
+      cells.push({ png: await page.screenshot(), w: W, label: `${t.json.name || t.id} · ${t.id}` });
+      report(errors); await ctx.close();
+    }
+    const file = out(`sheet-${pos.length}`, '.png');
+    await contact(cells, 1, file);
+    console.log(file);
+  },
+
+  async film() {
+    const t = theme(pos[0]);
+    const kind = opt.effect || 'crit';
+    const times = String(opt.times || (kind === 'idle' ? '500,2000,4000,6000,8000,10000' : '250,600,1000,1500,2200,3000')).split(',').map(Number);
+    await start();
+    opt.closeup ??= 0.6; // effects read better close
+    const { ctx, page, errors } = await open(t, { dice: opt.dice || 'd20', w: opt.size ? W : 640, h: opt.size ? H : 460, spin: kind === 'idle' });
+    const start0 = Date.now();
+    if (kind === 'idle') await page.evaluate(() => { const s = window.diceScene; s.spin = false; s.scene.traverse((o) => o.userData.restart?.()); });
+    else if (!(await page.evaluate((k) => window.diceScene.previewEffect(k), kind))) die(`${t.id} has no ${kind} effect`);
+    const cells = [];
+    for (const ms of times) {
+      await page.waitForTimeout(Math.max(0, ms - (Date.now() - start0)));
+      const at = Date.now() - start0;
+      cells.push({ png: await page.screenshot(), w: opt.size ? W : 640, label: `${ms} ms${at - ms > 150 ? ` (taken at ${at})` : ''}` });
+    }
+    report(errors); await ctx.close();
+    const file = out(`${t.id}-${kind}`, '.png');
+    await contact(cells, Math.min(3, cells.length), file, `${t.json.name || t.id} · ${kind}`);
+    console.log(file);
+  },
+
+  async check() {
+    const t = theme(pos[0]);
+    const problems = validate(t);
+    await start();
+    // export through the same code the site and the release use, then load the module back like Dice So Nice would
+    const { ctx, page, errors } = await open(t, { dice: 'd20,d6' });
+    const zip = await page.evaluate(async () => {
+      const { buildDsnModule } = await import('./js/export-dsn.js');
+      const { loadThemeAssets } = await import('./js/faces.js');
+      const s = window.diceScene;
+      const { blob } = await buildDsnModule(s.theme, await loadThemeAssets(s.theme, window.__themeBase || location.href), { labelMode: 'text' });
+      const buf = new Uint8Array(await blob.arrayBuffer()); let bin = '';
+      for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+      return btoa(bin);
+    });
+    await ctx.close();
+    const zfile = path.join(outDir, `${t.id}-check.zip`);
+    fs.mkdirSync(outDir, { recursive: true });
+    fs.writeFileSync(zfile, Buffer.from(zip, 'base64'));
+    const c2 = await browser.newContext({ viewport: { width: 700, height: 460 } });
+    const p2 = await c2.newPage();
+    const errs2 = [];
+    p2.on('pageerror', (e) => errs2.push(e.message));
+    await p2.goto(`${base}/index.html?ui=0&spin=0&dice=d20,d6&pack=${encodeURIComponent('/@abs' + zfile)}`);
+    await p2.waitForSelector('body[data-ready="1"]', { timeout: 120000 });
+    const sfx = await p2.evaluate(() => Object.keys(window.diceScene.sfx));
+    for (const k of ['crit', 'fumble']) if (await p2.evaluate((x) => window.diceScene.previewEffect(x), k)) await p2.waitForTimeout(1200);
+    await c2.close();
+    const fx = Object.keys(t.json.effects || {});
+    if (fx.length && sfx.length < fx.length) problems.push(`only ${sfx.length} of ${fx.length} effects registered in Dice So Nice`);
+    for (const e of [...new Set([...errors, ...errs2])]) problems.push('page error: ' + e);
+    console.log(problems.length ? `✗ ${t.id}\n  - ${problems.join('\n  - ')}` : `✓ ${t.id}: valid, exports, loads back as a Dice So Nice module, effects play (${sfx.join(', ') || 'none'})`);
+    process.exitCode = problems.length ? 1 : 0;
+  },
+
+  async export() {
+    const t = theme(pos[0]);
+    await start();
+    const { ctx, page, errors } = await open(t, { dice: 'd20' });
+    const res = await page.evaluate(async () => {
+      const { buildDsnModule } = await import('./js/export-dsn.js');
+      const { loadThemeAssets } = await import('./js/faces.js');
+      const s = window.diceScene;
+      const { blob, filename } = await buildDsnModule(s.theme, await loadThemeAssets(s.theme, window.__themeBase || location.href), { labelMode: 'text' });
+      const buf = new Uint8Array(await blob.arrayBuffer()); let bin = '';
+      for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+      return { filename, b64: btoa(bin) };
+    });
+    report(errors); await ctx.close();
+    const file = out(res.filename.replace(/\.zip$/, ''), '.zip');
+    fs.writeFileSync(file, Buffer.from(res.b64, 'base64'));
+    console.log(file);
+  },
+
+  async link() {
+    const t = theme(pos[0]);
+    const json = inline(t);
+    const packed = zlib.deflateRawSync(Buffer.from(JSON.stringify(json)), { level: 9 }).toString('base64url');
+    const url = `${SITE}#t=${packed}`;
+    console.log(url);
+    if (url.length > 60000) console.warn(`(long link: ${Math.round(url.length / 1024)} KB; some chat apps truncate links this size — simplify the SVG assets if it doesn't open)`);
+  },
+
+  async new() {
+    const id = pos[0];
+    if (!id || !/^[a-z0-9-]+$/.test(id)) die('forge new <id> (lowercase letters, digits and dashes) [--from <theme>] [--dir docs/themes/<folder>]');
+    const from = theme(opt.from || 'fenwick-midnight-fireworks');
+    const dir = path.resolve(opt.dir || path.join(root, 'docs/themes', id.split('-')[0]));
+    const file = path.join(dir, `${id}.json`);
+    if (fs.existsSync(file)) die(`${file} exists`);
+    const json = { ...from.json, id, name: id.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) };
+    // keep the source theme's assets reachable from the new folder
+    const rel = (src) => (/^(data:|https?:)/.test(src) ? src : path.relative(dir, path.resolve(path.dirname(from.file), src)).split(path.sep).join('/'));
+    if (json.texture?.src) json.texture = { ...json.texture, src: rel(json.texture.src) };
+    if (json.labels) json.labels = Object.fromEntries(Object.entries(json.labels).map(([d, m]) => [d, Object.fromEntries(Object.entries(m).map(([v, l]) => [v, l.src ? { ...l, src: rel(l.src) } : l]))]));
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(file, JSON.stringify(json, null, 2) + '\n');
+    console.log(`${file}\n(not in the site's picker yet: add { "id": "${id}", "name": …, "file": "${path.relative(path.join(root, 'docs/themes'), file).split(path.sep).join('/')}", "group": … } to docs/themes/index.json)`);
+  },
+
+  async list() {
+    for (const t of index) console.log(`${t.id.padEnd(30)} ${t.name.padEnd(28)} ${t.file}`);
+  },
+};
+
+/** Static checks: required fields, files that exist, numeral contrast. */
+function validate(t) {
+  const p = [], j = t.json, dir = path.dirname(t.file);
+  for (const k of ['id', 'name', 'foreground', 'background']) if (!j[k]) p.push(`missing "${k}"`);
+  const srcs = [j.texture?.src, ...Object.values(j.labels || {}).flatMap((m) => Object.values(m).map((l) => l.src))].filter(Boolean);
+  for (const s of srcs) if (!/^(data:|https?:)/.test(s) && !fs.existsSync(path.resolve(dir, s))) p.push(`asset not found: ${s}`);
+  const lum = (hex) => { const n = parseInt(String(hex).slice(1, 7), 16); const c = [n >> 16, (n >> 8) & 255, n & 255].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+  const bg = Array.isArray(j.background) ? j.background[0] : j.background;
+  if (/^#[0-9a-f]{6}/i.test(j.foreground) && /^#[0-9a-f]{6}/i.test(bg)) {
+    const [a, b] = [lum(j.foreground), lum(bg)].sort((x, y) => y - x), ratio = (a + 0.05) / (b + 0.05);
+    if (ratio < 3 && !j.emissive && (!j.outline || j.outline === 'none')) p.push(`numerals hard to read: contrast ${ratio.toFixed(1)}:1 (aim for 4.5:1, or add an outline or glow)`);
+  }
+  const kinds = { rope: 1, wire: 1, core: 1, firework: 1 };
+  for (const s of j.sculpt || []) if (!kinds[s.kind]) p.push(`unknown sculpt kind "${s.kind}"`);
+  return p;
+}
+
+/** The theme with every local asset inlined as a data: URL (for links and sharing). */
+function inline(t) {
+  const j = JSON.parse(JSON.stringify(t.json)), dir = path.dirname(t.file);
+  const data = (src) => {
+    if (/^(data:|https?:)/.test(src)) return src;
+    const f = path.resolve(dir, src), ext = path.extname(f).slice(1).toLowerCase();
+    const mime = { svg: 'image/svg+xml', png: 'image/png', webp: 'image/webp', jpg: 'image/jpeg', jpeg: 'image/jpeg' }[ext] || 'application/octet-stream';
+    return `data:${mime};base64,${fs.readFileSync(f).toString('base64')}`;
+  };
+  if (j.texture?.src) j.texture.src = data(j.texture.src);
+  for (const m of Object.values(j.labels || {})) for (const l of Object.values(m)) if (l.src) l.src = data(l.src);
+  return j;
+}
+
+if (!commands[cmd]) {
+  console.log(fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 20).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
+  process.exit(cmd ? 1 : 0);
+}
+try { await commands[cmd](); } finally { await stop(); }

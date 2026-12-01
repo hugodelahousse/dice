@@ -74,7 +74,7 @@
       <button id="panel-toggle" aria-label="Toggle panel"><span></span></button>
       <header>
         <h1>Dice Forge</h1>
-        <p class="sub">Preview · roll · export to Dice So Nice!</p>
+        <p class="sub">Dice &amp; effects previewer · export to Dice So Nice!</p>
       </header>
 
       <section>
@@ -97,32 +97,9 @@
         <div class="row" id="fx-buttons"></div>
       </section>
 
-      <details id="customize">
-        <summary>Customize colours</summary>
-        <div class="grid2">
-          <label>Numbers <input type="color" id="c-fg" /></label>
-          <label>Body <input type="color" id="c-bg" /></label>
-          <label>Outline <input type="color" id="c-ol" /></label>
-          <label>Edges <input type="color" id="c-edge" /></label>
-          <label>Material
-            <select id="c-mat"></select>
-          </label>
-          <label class="span2">Opacity <span id="c-op-val" class="muted"></span>
-            <input type="range" id="c-op" min="0.15" max="1" step="0.05" />
-          </label>
-          <label>No outline <input type="checkbox" id="c-noout" /></label>
-          <label>No edges <input type="checkbox" id="c-noedge" /></label>
-        </div>
-      </details>
 
       <section>
         <h2>Export</h2>
-        <label class="stack">Label style
-          <select id="label-mode">
-            <option value="image">Images (exact match with preview)</option>
-            <option value="text">Text (uses font in Foundry)</option>
-          </select>
-        </label>
         <button id="btn-export" class="primary wide">Download Dice So Nice! module</button>
         <div class="row">
           <button id="btn-shot" class="small">Screenshot</button>
