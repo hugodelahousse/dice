@@ -58,23 +58,22 @@ def sunrays():
     save('tex-sunrays.svg', b)
 
 # ---------------- Elandar ----------------
-def wind_tex():
-    """Fine wind currents: long, thin flowing lines with the odd curl. No pictures, just movement."""
-    random.seed(11)
-    b = ''
-    for k in range(8):
-        y = 18 + k * 31 + random.uniform(-6, 6)
-        a1, a2 = random.uniform(8, 16), random.uniform(8, 16)
-        x0 = random.uniform(-30, 10)
-        b += (f'<path d="M{x0:.0f} {y:.0f} c50 {-a1:.0f} 90 {a1:.0f} 140 0 s90 {a2:.0f} 150 0" fill="none" stroke="#d7dcc6" '
-              f'stroke-width="{random.uniform(0.9, 1.5):.1f}" stroke-linecap="round" opacity="{random.uniform(.35, .6):.2f}"/>')
-    for _ in range(3):  # a few curls where the wind turns back on itself
-        x, y, r = random.uniform(40, 216), random.uniform(40, 216), random.uniform(9, 14)
-        b += (f'<path d="M{x - 3 * r:.0f} {y + r:.0f} q{2 * r:.0f} 0 {3 * r:.0f} {-r:.0f} a{r:.0f} {r:.0f} 0 1 0 {-r:.0f} {r:.0f}" fill="none" '
-              f'stroke="#d7dcc6" stroke-width="1.1" stroke-linecap="round" opacity=".45"/>')
-    save('tex-wind.svg', b)
+def jade_tex():
+    """Jade: soft cloudy mottling and a few pale veins, all from noise (no drawn shapes)."""
+    b = ('<defs>'
+         '<filter id="cloud" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.011" numOctaves="4" seed="7" stitchTiles="stitch"/>'
+         '<feColorMatrix values="0 0 0 0 0.86  0 0 0 0 0.95  0 0 0 0 0.8  1.9 0 0 0 -0.72"/></filter>'
+         '<filter id="dark" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.016" numOctaves="3" seed="23" stitchTiles="stitch"/>'
+         '<feColorMatrix values="0 0 0 0 0.04  0 0 0 0 0.12  0 0 0 0 0.07  0 2.2 0 0 -0.95"/></filter>'
+         '<filter id="vein" x="0" y="0" width="100%" height="100%"><feTurbulence type="turbulence" baseFrequency="0.014" numOctaves="2" seed="41" stitchTiles="stitch"/>'
+         '<feColorMatrix values="0 0 0 0 0.93  0 0 0 0 0.98  0 0 0 0 0.88  -9 0 0 0 1.05"/></filter>'
+         '</defs>'
+         '<rect width="256" height="256" filter="url(#dark)"/>'
+         '<rect width="256" height="256" filter="url(#cloud)" opacity=".8"/>'
+         '<rect width="256" height="256" filter="url(#vein)" opacity=".35"/>')
+    save('tex-jade.svg', b)
 
 
-for fn in (starfield, filigree, sunrays, wind_tex):
+for fn in (starfield, filigree, sunrays, jade_tex):
     fn()
 print(sorted(os.listdir(OUT)))

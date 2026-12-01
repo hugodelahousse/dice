@@ -1,20 +1,25 @@
 {
   "id": "elandar-wind",
   "name": "Elandar",
-  "description": "Matte olive crossed by fine currents of wind. Bone numerals; his emblem on the 20.",
-  "foreground": "#eadfc4",
-  "background": "#3e4630",
-  "outline": "#1b2014",
+  "description": "Polished jade, clouded and veined like the real stone. Bone numerals; his emblem on the 20.",
+  "foreground": "#f1ead6",
+  "background": "#2f6b4c",
+  "outline": "#12301f",
   "outlineWidth": 0.05,
-  "material": "stone",
+  "material": "pristine",
+  "surface": {
+    "roughness": 0.16,
+    "clearcoat": 1,
+    "clearcoatRoughness": 0.05
+  },
   "font": {
     "family": "Marcellus",
     "weight": 400,
     "url": "https://fonts.googleapis.com/css2?family=Marcellus:wght@400&display=swap"
   },
   "texture": {
-    "src": "assets/tex-wind.svg",
-    "opacity": 0.3
+    "src": "assets/tex-jade.svg",
+    "opacity": 0.75
   },
   "effects": {
     "crit": {

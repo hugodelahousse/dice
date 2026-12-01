@@ -2,7 +2,7 @@
   "id": "yashid-illumination-dice",
   "title": "Yashid (Dice So Nice!)",
   "description": "Ivory vellum with fine gold filigree, like his robes and book. Gilded numerals; his emblem on the 20.",
-  "version": "2026.12.1.13",
+  "version": "2026.12.1.19",
   "authors": [
     {
       "name": "Dice Forge"
@@ -13,7 +13,7 @@
     "verified": "14"
   },
   "esmodules": [
-    "scripts/rt-2026-12-1-13/dice.js"
+    "scripts/rt-2026-12-1-19/dice.js"
   ],
   "styles": [
     "styles/fonts.css"

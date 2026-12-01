@@ -724,43 +724,38 @@ export class SetPieces {
       return f;
     };
     const dispose = (f) => { this.scene.remove(f); f.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); }); };
+    // Every punch flies out of the die straight at the viewer: knuckles first, swelling as it comes, each one landing
+    // somewhere else on the "glass". The last is one huge fist dead centre.
+    const cam = this.local(this.camera);
+    const sight = cam.clone().sub(pos).normalize();
+    const sx = new THREE.Vector3().crossVectors(sight, Math.abs(sight.y) > 0.9 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(0, 1, 0)).normalize();
+    const sy = new THREE.Vector3().crossVectors(sight, sx);
+    const dist = cam.distanceTo(pos);
+    const colors = c.colors || ['#d9822b', '#e8c070', '#f1e6cc'];
     for (let i = 0; i < hits; i++) {
       const last = i === hits - 1;
-      const delay = i * 0.075 + (last ? 0.2 : 0);
-      const a = last ? Math.PI * 0.85 : rand(0, Math.PI * 2);
-      const dir = new THREE.Vector3(Math.cos(a), last ? -0.15 : rand(-0.35, 0.1), Math.sin(a)).normalize();
-      const end = pos.clone().add(new THREE.Vector3(0, 0.9, 0)).addScaledVector(dir, 0.75);
-      const start = end.clone().addScaledVector(dir, last ? 6 : 4.5);
-      const size = last ? 2.1 : rand(1.1, 1.35);
-      const q = new THREE.Quaternion().setFromUnitVectors(X, dir.clone().negate())
-        .multiply(new THREE.Quaternion().setFromAxisAngle(X, rand(-0.6, 0.6)));
-      let f = null, echoed = false;
-      this.task(delay, last ? 0.13 : 0.08, (p) => {
+      const delay = i * 0.085 + (last ? 0.25 : 0);
+      const a = i * 2.4 + rand(-0.4, 0.4), r = last ? 0 : rand(0.9, 2.6); // golden-angle scatter around the die
+      const start = pos.clone().addScaledVector(sight, 0.6);
+      const end = pos.clone().addScaledVector(sight, dist * (last ? 0.8 : rand(0.4, 0.55))).addScaledVector(sx, Math.cos(a) * r * 0.45).addScaledVector(sy, Math.sin(a) * r * 0.45);
+      const dir = end.clone().sub(start).normalize();
+      const size = last ? 1.5 : rand(1.0, 1.25);
+      const q = new THREE.Quaternion().setFromUnitVectors(X, dir).multiply(new THREE.Quaternion().setFromAxisAngle(X, rand(-0.7, 0.7)));
+      let f = null;
+      this.at(delay, () => this.particles.play('burst', pos, { colors, count: last ? 40 : 8, speed: last ? 8 : 4, life: 0.35 }, { strength: last ? 1.4 : 0.7 }));
+      this.task(delay, last ? 0.32 : 0.2, (p) => {
         if (!f) { f = spawnFist(size); f.quaternion.copy(q); }
-        f.position.lerpVectors(start, end, ease.in(p));
-        setGroupOpacity(f, Math.min(1, p * 4));
-        if (!echoed && p > 0.45) {
-          echoed = true;
-          const e = f.clone();
-          const pre = [];
-          e.traverse((o) => { if (o.material?.userData?.prepass) pre.push(o); else if (o.material) o.material = o.material.clone(); });
-          pre.forEach((o) => o.parent.remove(o));
-          this.scene.add(e);
-          this.task(0, 0.2, (pp) => setGroupOpacity(e, 0.4 * (1 - pp)), () => dispose(e));
-        }
+        f.position.lerpVectors(start, end, p * p);
+        setGroupOpacity(f, Math.min(1, p * 5));
       }, () => {
-        this.particles.play('burst', end, { colors: c.colors || ['#d9822b', '#e8c070', '#f1e6cc'], count: last ? 50 : 10, speed: last ? 9 : 5, life: 0.4 }, { strength: last ? 1.6 : 0.8 });
-        this.shake(last ? 0.45 : 0.1, last ? 0.45 : 0.1);
+        this.shake(last ? 0.5 : 0.12, last ? 0.5 : 0.1);
         if (last) {
-          this.flash(pos, '#fff3d6', 70, 0.5);
+          this.flash(pos, '#fff3d6', 90, 0.5);
           this.shockwave(pos, color, { to: 7, dur: 0.6, width: 0.06 });
           this.particles.play('swirl', pos, { colors: c.colors || ['#d9822b', '#b5541c', '#e8c070', '#f1e6cc'], count: 160 });
         }
-        // recoil out a touch and fade
-        this.task(0, last ? 0.4 : 0.18, (p) => {
-          f.position.copy(end).addScaledVector(dir, 0.35 * ease.out(p));
-          setGroupOpacity(f, 1 - p);
-        }, () => dispose(f));
+        // it stops dead against the glass, then fades
+        this.task(0, last ? 0.45 : 0.16, (p) => setGroupOpacity(f, 1 - p), () => dispose(f));
       });
     }
   }

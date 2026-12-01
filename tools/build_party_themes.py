@@ -33,9 +33,10 @@ THEMES = [
                   'fumble': {'preset': 'fizzle', 'colors': ['#7b6b62', '#4f4540'], 'sparkColors': ['#ff7a3c']}},
          stage='#1d1a24'),
     dict(id='elandar-wind', char='elandar', name='Elandar',
-         description="Matte olive crossed by fine currents of wind. Bone numerals; his emblem on the 20.",
-         foreground='#eadfc4', background='#3e4630', outline='#1b2014', outlineWidth=0.05, material='stone',
-         font=font('Marcellus', 400), texture={'src': 'assets/tex-wind.svg', 'opacity': 0.3},
+         description="Polished jade, clouded and veined like the real stone. Bone numerals; his emblem on the 20.",
+         foreground='#f1ead6', background='#2f6b4c', outline='#12301f', outlineWidth=0.05, material='pristine',
+         surface={'roughness': 0.16, 'clearcoat': 1, 'clearcoatRoughness': 0.05},
+         font=font('Marcellus', 400), texture={'src': 'assets/tex-jade.svg', 'opacity': 0.75},
          effects={
                   'crit': {'preset': 'flurry', 'fistColor': '#f1e6cc', 'colors': ['#d9822b', '#b5541c', '#e8c070', '#eadfc4']},
                   'fumble': {'preset': 'dust', 'colors': ['#a89676', '#7d6d52'], 'count': 16}},
