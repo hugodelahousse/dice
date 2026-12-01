@@ -2,11 +2,11 @@
   "id": "element-thunder",
   "name": "Thunder",
   "category": "Elements",
-  "description": "Sound made visible: a resonating storm crystal with pressure waves ringing out of its heart, and the sound mark ))) bursting from its sides on every boom… boom. Pale silver numerals.",
+  "description": "Thunder you can feel: a resonating storm crystal whose heart rings with pressure waves, and on every boom… boom the table jumps — grit and pebbles hop off it and a ring of dust billows out. Pale silver numerals.",
   "foreground": "#f4f8ff",
   "background": "#9fb0cc",
   "outline": "#0a0f1c",
-  "outlineWidth": 0.08,
+  "outlineWidth": 0.05,
   "edge": "none",
   "surface": {
     "roughness": 0.04,
@@ -18,9 +18,9 @@
     "specularIntensity": 0.5
   },
   "font": {
-    "family": "Oswald",
-    "weight": 700,
-    "url": "https://fonts.googleapis.com/css2?family=Oswald:wght@700&display=swap"
+    "family": "Anton",
+    "weight": 400,
+    "url": "https://fonts.googleapis.com/css2?family=Anton&display=swap"
   },
   "sculpt": [
     {
@@ -28,8 +28,8 @@
       "element": "sound"
     },
     {
-      "kind": "sonic",
-      "color": "#bcd8ff"
+      "kind": "quake",
+      "period": 4
     }
   ],
   "effects": {
@@ -64,5 +64,10 @@
     }
   },
   "stageBackground": "#11141b",
-  "material": "pristine"
+  "material": "pristine",
+  "numeralStyle": {
+    "kind": "echo",
+    "color": "#bcd8ff"
+  },
+  "labelMode": "image"
 }

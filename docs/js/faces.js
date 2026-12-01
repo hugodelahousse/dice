@@ -226,6 +226,7 @@ function drawLabel(ctx, theme, assets, type, value, x, y, rot, px, mode, imagePx
   const baseY = (asc - desc) / 2 - (underline ? px * 0.06 : 0);
   const fg = mode === 'mask' ? '#fff' : mode === 'bump' ? '#000' : theme.foreground;
   const hasOutline = theme.outline && theme.outline !== 'none';
+  if (mode === 'color' && theme.numeralStyle) numeralEffect(ctx, theme.numeralStyle, text, baseY, px);
   if (hasOutline && mode === 'color') {
     ctx.lineJoin = 'round';
     ctx.lineWidth = px * (theme.outlineWidth ?? 0.06) * 2;
@@ -241,6 +242,52 @@ function drawLabel(ctx, theme, assets, type, value, x, y, rot, px, mode, imagePx
       ctx.strokeRect(-w / 2, uy, w, h);
     }
     ctx.fillRect(-w / 2, uy, w, h);
+  }
+  ctx.restore();
+}
+
+/**
+ * Lettering effects drawn under a numeral (theme.numeralStyle: { kind, color }), baked into the face art:
+ * flame (fire rising off the glyph), electric (jittering arcs along its outline), echo (outlines ringing outward
+ * like sound), eldritch (doubled, drifting glow), halo (radiant glow). ctx is already at the label's origin and font.
+ */
+function numeralEffect(ctx, style, text, y, px) {
+  const c = style.color || '#ffffff';
+  ctx.save();
+  ctx.lineJoin = 'round';
+  let seed = [...text].reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7);
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  if (style.kind === 'flame') {
+    // tongues of fire licking upward off the glyph: stacked, rising, wavering copies that thin out
+    for (let i = 10; i >= 1; i--) {
+      ctx.globalAlpha = 0.5 * (1 - i / 11);
+      ctx.fillStyle = i > 6 ? (style.tip || '#ff5a14') : c;
+      ctx.shadowColor = c; ctx.shadowBlur = px * 0.12;
+      const dx = Math.sin(i * 1.7 + rnd()) * px * 0.03;
+      ctx.save(); ctx.translate(dx, y - i * px * 0.045); ctx.scale(1 - i * 0.025, 1 + i * 0.02); ctx.fillText(text, 0, 0); ctx.restore();
+    }
+    ctx.globalAlpha = 1; ctx.shadowBlur = px * 0.25; ctx.shadowColor = c;
+    ctx.lineWidth = px * 0.1; ctx.strokeStyle = c; ctx.strokeText(text, 0, y);
+  } else if (style.kind === 'electric') {
+    ctx.shadowColor = c; ctx.shadowBlur = px * 0.3;
+    ctx.lineWidth = px * 0.09; ctx.strokeStyle = c; ctx.strokeText(text, 0, y);
+    ctx.shadowBlur = px * 0.08;
+    for (let i = 0; i < 4; i++) {
+      ctx.globalAlpha = 0.85; ctx.lineWidth = px * 0.018; ctx.strokeStyle = i % 2 ? '#ffffff' : c;
+      ctx.strokeText(text, (rnd() - 0.5) * px * 0.07, y + (rnd() - 0.5) * px * 0.07);
+    }
+  } else if (style.kind === 'echo') {
+    for (const [w, a] of [[0.46, 0.14], [0.32, 0.26], [0.2, 0.45]]) {
+      ctx.globalAlpha = a; ctx.lineWidth = px * w; ctx.strokeStyle = c; ctx.strokeText(text, 0, y);
+      ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'destination-out'; ctx.lineWidth = px * (w - 0.06); ctx.strokeText(text, 0, y); ctx.globalCompositeOperation = 'source-over';
+    }
+  } else if (style.kind === 'eldritch') {
+    ctx.shadowColor = c; ctx.shadowBlur = px * 0.35;
+    for (const [dx, dy, a] of [[-0.05, 0.02, 0.45], [0.05, -0.03, 0.35]]) { ctx.globalAlpha = a; ctx.fillStyle = style.second && dx > 0 ? style.second : c; ctx.fillText(text, dx * px, y + dy * px); }
+  } else if (style.kind === 'halo') {
+    ctx.shadowColor = c; ctx.shadowBlur = px * 0.5; ctx.fillStyle = c;
+    for (let i = 0; i < 2; i++) ctx.fillText(text, 0, y);
+    ctx.shadowBlur = 0; ctx.lineWidth = px * 0.05; ctx.strokeStyle = style.line || c; ctx.strokeText(text, 0, y);
   }
   ctx.restore();
 }

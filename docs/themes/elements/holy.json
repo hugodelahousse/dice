@@ -5,7 +5,7 @@
   "description": "A die made of light: radiant gold-white, beams fanning out across the table, a warm glow around it. Dark gilded numerals.",
   "foreground": "#4a2c02",
   "background": "#fff3d6",
-  "outline": "#fff8e6",
+  "outline": "none",
   "edge": "none",
   "material": "pristine",
   "surface": {
@@ -18,9 +18,9 @@
     "specularIntensity": 0.35
   },
   "font": {
-    "family": "Cinzel",
+    "family": "Cinzel Decorative",
     "weight": 700,
-    "url": "https://fonts.googleapis.com/css2?family=Cinzel:wght@700&display=swap"
+    "url": "https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700&display=swap"
   },
   "sculpt": [
     {
@@ -59,5 +59,11 @@
     }
   },
   "stageBackground": "#1d1a24",
-  "outlineWidth": 0.06
+  "outlineWidth": 0.06,
+  "numeralStyle": {
+    "kind": "halo",
+    "color": "#fff1c8",
+    "line": "#c99a3a"
+  },
+  "labelMode": "image"
 }

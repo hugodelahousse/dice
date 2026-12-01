@@ -78,6 +78,7 @@ async function ensureJSZip() {
  * setId is the Dice So Nice system / colorset id.
  */
 function buildSet(root, base, theme, assets, setId, labelMode, folder) {
+  labelMode = theme.labelMode || labelMode; // a theme can insist on image labels (lettering effects, special fonts)
   const name = theme.name || setId;
   const dir = folder ? `${folder}/` : '';
   let texture = null;
