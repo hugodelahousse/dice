@@ -462,6 +462,15 @@ const BODY_SAMPLES = {
       cl = smoothstep(0.25, 0.85, cl);
       float lit = env * 2.2 / (1.0 + 6.0 * dot(q - src, q - src));
       return uC3 * (0.25 + 0.5 * cl) + uC2 * cl * 0.35 + uC0 * cl * lit + uC1 * lit * 0.25; }`,
+  sound: `vec3 sampleK(vec3 q){
+      // pressure waves ringing out from the heart of a resonating crystal; they surge on each boom (period 2.4 s, beats 0 and 0.35 s)
+      float P = 2.4; float a = uTime - floor(uTime / P) * P;
+      float env = exp(-a * 4.0) + 0.7 * step(0.35, a) * exp(-(a - 0.35) * 4.0);
+      float r = length(q);
+      float bands = pow(0.5 + 0.5 * sin(r * 16.0 - uTime * 5.0 - env * 6.0), 5.0);
+      float fade = smoothstep(1.05, 0.15, r);
+      float haze = fbm(q * 1.7 + uTime * 0.1);
+      return uC3 * 0.35 + uC2 * haze * 0.3 + uC0 * bands * fade * (0.28 + 1.4 * env) + uC1 * env * fade * 0.25; }`,
   void: `vec3 sampleK(vec3 q){
       float tq = floor(uTime * 7.0) / 7.0;
       float veins = pow(ridge(q * 2.2 + vec3(tq * 0.8, -tq * 0.5, tq * 0.3)), 18.0);
@@ -470,7 +479,7 @@ const BODY_SAMPLES = {
 };
 function body(poly, o, geometry) {
   const kind = BODY_SAMPLES[o.element] ? o.element : 'fire';
-  const defaults = { fire: ['#fff4c8', '#ffb53b', '#ff5a14', '#6a1006'], lightning: ['#f2f8ff', '#a8c8ff', '#3b5fd6', '#0a1640'], light: ['#fffaf0', '#ffe6a8', '#f6d690', '#c9a35a'], storm: ['#eaf4ff', '#9fc4ff', '#5a6a8a', '#1a2233'], void: ['#e6b8ff', '#c24dff', '#5a2a9c', '#0a0410'] }[kind];
+  const defaults = { fire: ['#fff4c8', '#ffb53b', '#ff5a14', '#6a1006'], lightning: ['#f2f8ff', '#a8c8ff', '#3b5fd6', '#0a1640'], light: ['#fffaf0', '#ffe6a8', '#f6d690', '#c9a35a'], storm: ['#eaf4ff', '#9fc4ff', '#5a6a8a', '#1a2233'], sound: ['#e9f3ff', '#8fb8ff', '#3c4f86', '#0b1024'], void: ['#e6b8ff', '#c24dff', '#5a2a9c', '#0a0410'] }[kind];
   const cols = (o.colors || defaults).map((c) => new THREE.Color(c));
   const size = o.size ?? 0.975, R = poly.R * size;
   const mat = shaderMaterial({
@@ -759,7 +768,133 @@ function radiance(poly, o) {
   return g;
 }
 
-const BUILDERS = { rope, wire, core, firework, flames, lightning, vortex, rays, waves, body, corona, thunder, eye, storm, radiance };
+// 1D value noise for the plasma filaments
+const n1 = (x) => { const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f), h = (k) => { const v = Math.sin(k * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); }; return h(i) * (1 - u) + h(i + 1) * u; };
+
+/**
+ * Lightning: a plasma globe. A white-hot core at the heart of the die, filaments of lightning reaching from it to the
+ * inside of the faces, wandering, forking and flickering, glowing where they touch. Opaque (so they show through the
+ * die's glass) and on the glow layer (so they bloom).
+ */
+function plasma(poly, o) {
+  const g = new THREE.Group(), N = o.filaments || 9, SEG = 22, FORK = 9, R = poly.R;
+  const strands = []; // [main, forkA, forkB] per filament, each a list of points
+  for (let i = 0; i < N; i++) strands.push(SEG + 1, FORK + 1, FORK + 1);
+  const total = strands.reduce((a, b) => a + b, 0);
+  const pos = new Float32Array(total * 2 * 3), side = new Float32Array(total * 2), idx = [];
+  let v = 0;
+  for (const k of strands) { for (let j = 0; j < k; j++) { side[(v + j) * 2] = -1; side[(v + j) * 2 + 1] = 1; if (j < k - 1) { const a = (v + j) * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } } v += k; }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
+  geo.setAttribute('aSide', new THREE.BufferAttribute(side, 1));
+  geo.setIndex(idx);
+  const color = new THREE.Color(o.color || '#cfe2ff'), hot = new THREE.Color('#ffffff');
+  const mat = shaderMaterial({
+    uniforms: { uColor: { value: color }, uHot: { value: hot } },
+    vertexShader: 'attribute float aSide; varying float vSide; void main(){ vSide = aSide; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform vec3 uColor; uniform vec3 uHot; varying float vSide; void main(){ float a = abs(vSide); if (a > 0.92) discard; gl_FragColor = vec4(mix(uHot, uColor * 1.4, smoothstep(0.0, 0.85, a)), 1.0); }',
+    side: THREE.DoubleSide,
+  });
+  const filaments = new THREE.Mesh(geo, mat);
+  filaments.frustumCulled = false; filaments.layers.enableAll();
+  const coreR = poly.inr * 0.12;
+  const core = new THREE.Mesh(new THREE.SphereGeometry(coreR, 20, 14), new THREE.MeshBasicMaterial({ color: hot.clone().multiplyScalar(1.5) }));
+  const halo = new THREE.Mesh(new THREE.SphereGeometry(coreR * 1.7, 20, 14), new THREE.MeshBasicMaterial({ color: color.clone().multiplyScalar(0.9) }));
+  const touch = Array.from({ length: N * 3 }, () => { const m = new THREE.Mesh(new THREE.SphereGeometry(R * 0.035, 10, 8), new THREE.MeshBasicMaterial({ color: color.clone().multiplyScalar(1.6) })); m.layers.enableAll(); g.add(m); return m; });
+  for (const m of [core, halo]) m.layers.enableAll();
+  g.add(filaments, core, halo);
+  const bases = Array.from({ length: N }, (_, i) => { const y = 1 - (2 * (i + 0.5)) / N, r = Math.sqrt(1 - y * y), a = i * 2.399963; return new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r); });
+  // distance from the centre to the die's inside wall along d
+  const wall = (d) => { let best = Infinity; for (const p of poly.planes) { const nd = p.n.dot(d); if (nd > 1e-4) best = Math.min(best, p.d / nd); } return best * 0.97; };
+  const cam = new THREE.Vector3(), inv = new THREE.Matrix4(), d = new THREE.Vector3(), u = new THREE.Vector3(), w = new THREE.Vector3(), P = new THREE.Vector3(), Q = new THREE.Vector3(), tan = new THREE.Vector3(), sd = new THREE.Vector3(), view = new THREE.Vector3();
+  const width = R * (o.width ?? 0.03);
+  let vtx = 0;
+  const strand = (pts, wid) => {
+    for (let j = 0; j < pts.length; j++) {
+      const a = pts[Math.max(0, j - 1)], b = pts[Math.min(pts.length - 1, j + 1)];
+      tan.subVectors(b, a).normalize(); view.subVectors(cam, pts[j]).normalize(); sd.crossVectors(tan, view).normalize();
+      const ww = wid * (1 - 0.6 * (j / (pts.length - 1)));
+      pos.set([pts[j].x - sd.x * ww, pts[j].y - sd.y * ww, pts[j].z - sd.z * ww, pts[j].x + sd.x * ww, pts[j].y + sd.y * ww, pts[j].z + sd.z * ww], (vtx + j) * 6);
+    }
+    vtx += pts.length;
+  };
+  const path = (from, to, n, amp, seed, t) => {
+    const out = [], L = from.distanceTo(to);
+    d.subVectors(to, from).normalize();
+    u.set(0, 1, 0).cross(d); if (u.lengthSq() < 1e-4) u.set(1, 0, 0).cross(d); u.normalize(); w.crossVectors(d, u);
+    const crack = Math.floor(t * 18);
+    for (let j = 0; j <= n; j++) {
+      const s = j / n, env = Math.pow(Math.sin(Math.PI * s), 0.8) * amp * L;
+      const ju = (n1(s * 3 + t * 0.9 + seed) - 0.5) + 0.45 * (n1(s * 11 + crack * 3.1 + seed * 7) - 0.5);
+      const jw = (n1(s * 3 + t * 0.7 + seed + 40) - 0.5) + 0.45 * (n1(s * 11 + crack * 2.3 + seed * 5 + 9) - 0.5);
+      out.push(from.clone().lerp(to, s).addScaledVector(u, ju * env).addScaledVector(w, jw * env));
+    }
+    return out;
+  };
+  filaments.onBeforeRender = (r, sc, camera) => {
+    const t = clock();
+    inv.copy(filaments.matrixWorld).invert();
+    cam.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(inv);
+    vtx = 0;
+    for (let i = 0; i < N; i++) {
+      // each filament's end wanders slowly over the inside of the faces
+      const dir = bases[i].clone().add(new THREE.Vector3(n1(t * 0.35 + i * 7) - 0.5, n1(t * 0.3 + i * 13) - 0.5, n1(t * 0.32 + i * 3) - 0.5).multiplyScalar(1.6)).normalize();
+      const end = dir.clone().multiplyScalar(wall(dir)), start = dir.clone().multiplyScalar(coreR);
+      const main = path(start, end, SEG, 0.22, i * 17.3, t);
+      const live = n1(t * 2.5 + i * 5) > 0.18; // now and then a filament drops out
+      const wid = live ? width * (0.8 + 0.4 * n1(t * 9 + i)) : 0;
+      strand(main, wid);
+      const fp = main[Math.round(SEG * 0.62)];
+      for (const sg of [-1, 1]) {
+        const fd = dir.clone().addScaledVector(u.set(dir.z, 0, -dir.x).normalize(), sg * 0.45).normalize();
+        const fe = fd.clone().multiplyScalar(wall(fd));
+        strand(path(fp, fe, FORK, 0.3, i * 31 + sg * 5, t), wid * 0.55);
+        const m = touch[i * 3 + (sg > 0 ? 1 : 2)]; m.position.copy(fe); m.visible = live; m.scale.setScalar(0.6);
+      }
+      touch[i * 3].position.copy(end); touch[i * 3].visible = live;
+    }
+    geo.attributes.position.needsUpdate = true;
+    const pulse = 0.85 + 0.15 * n1(t * 12);
+    halo.scale.setScalar(pulse);
+  };
+  g.mixer = { update() {} };
+  return g;
+}
+
+/**
+ * Thunder, the sound of it: with every boom (boom… boom) the universal sound mark — ))) — bursts from the die's sides:
+ * arcs rolling outward and fading, plus one crisp pressure ring. Pair with the "sound" body (pressure waves inside).
+ */
+function sonic(poly, o) {
+  const g = new THREE.Group(), lv = levelFrame(g), R = poly.R, period = 2.4, beats = [0, 0.35];
+  const color = new THREE.Color(o.color || '#e6f1ff').multiplyScalar(1.6);
+  const sides = o.sides || 4, per = 3, arcs = [];
+  const arcGeo = new THREE.RingGeometry(0.965, 1, 48, 1, -Math.PI * 0.18, Math.PI * 0.36);
+  for (let b = 0; b < beats.length; b++) for (let sdx = 0; sdx < sides; sdx++) for (let k = 0; k < per; k++) {
+    const m = new THREE.Mesh(arcGeo, lightBlend(new THREE.MeshBasicMaterial({ color: color.clone(), transparent: true, depthWrite: false, opacity: 0, side: THREE.DoubleSide })));
+    m.rotation.set(-Math.PI / 2, 0, (sdx / sides) * Math.PI * 2 + Math.PI / 4);
+    m.userData = { b, k }; m.renderOrder = 10; m.layers.enableAll(); m.frustumCulled = false; lv.add(m); arcs.push(m);
+  }
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.95, 1, 96), lightBlend(new THREE.MeshBasicMaterial({ color: color.clone(), transparent: true, depthWrite: false, opacity: 0, side: THREE.DoubleSide })));
+  ring.rotation.x = -Math.PI / 2; ring.renderOrder = 10; ring.layers.enableAll(); lv.add(ring);
+  arcs[0].onBeforeRender = () => {
+    lv.userData.level();
+    const t = clock(), a = t - Math.floor(t / period) * period;
+    for (const m of arcs) {
+      const { b, k } = m.userData, s = a - beats[b] - k * 0.09, strength = b ? 0.7 : 1, life = 0.85;
+      if (s < 0 || s > life) { m.material.opacity = 0; continue; }
+      const u = s / life;
+      m.scale.setScalar(R * (1.0 + 0.28 * k + 0.75 * u) * (b ? 0.92 : 1));
+      m.material.opacity = strength * (1 - u) * (u < 0.1 ? u / 0.1 : 1) * (o.intensity ?? 1);
+    }
+    const u = Math.min(1, a / 0.7);
+    ring.scale.setScalar(R * (1 + 1.1 * Math.pow(u, 0.6))); ring.material.opacity = a < 0.7 ? (1 - u) * 0.4 : 0;
+  };
+  g.mixer = { update() {} };
+  return g;
+}
+
+const BUILDERS = { rope, wire, core, firework, flames, lightning, vortex, rays, waves, body, corona, thunder, eye, storm, radiance, plasma, sonic };
 
 /** Add a theme's sculpted pieces to a die mesh (returns the group added, or null). */
 export function decorate(mesh, sculpt) {
@@ -774,7 +909,7 @@ export function decorate(mesh, sculpt) {
 }
 
 /** Does this theme need a continuous render (animated pieces)? */
-export const isAnimated = (sculpt) => !!sculpt?.some((o) => ['firework', 'flames', 'lightning', 'vortex', 'rays', 'waves', 'body', 'corona', 'thunder', 'eye', 'storm', 'radiance'].includes(o.kind));
+export const isAnimated = (sculpt) => !!sculpt?.some((o) => ['firework', 'flames', 'lightning', 'vortex', 'rays', 'waves', 'body', 'corona', 'thunder', 'eye', 'storm', 'radiance', 'plasma', 'sonic'].includes(o.kind));
 
 /**
  * A see-through (transmission) body would also turn its numerals to glass. Mask them out: transmission only where

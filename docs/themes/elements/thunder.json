@@ -2,20 +2,20 @@
   "id": "element-thunder",
   "name": "Thunder",
   "category": "Elements",
-  "description": "A thunderhead: storm clouds billow around a die of churning cloud, flashing from inside; every clap blows them outward with a shock ring before they gather again. Pale silver numerals.",
-  "foreground": "#f2f7ff",
-  "background": "#a9b8cc",
-  "outline": "#0b0f17",
-  "outlineWidth": 0.07,
+  "description": "Sound made visible: a resonating storm crystal with pressure waves ringing out of its heart, and the sound mark ))) bursting from its sides on every boom… boom. Pale silver numerals.",
+  "foreground": "#f4f8ff",
+  "background": "#9fb0cc",
+  "outline": "#0a0f1c",
+  "outlineWidth": 0.08,
   "edge": "none",
   "surface": {
-    "roughness": 0.0,
+    "roughness": 0.04,
     "metalness": 0,
     "transmission": 1,
     "thickness": 0,
     "ior": 1.0,
     "clearcoat": 0,
-    "specularIntensity": 0.35
+    "specularIntensity": 0.5
   },
   "font": {
     "family": "Oswald",
@@ -25,10 +25,11 @@
   "sculpt": [
     {
       "kind": "body",
-      "element": "storm"
+      "element": "sound"
     },
     {
-      "kind": "storm"
+      "kind": "sonic",
+      "color": "#bcd8ff"
     }
   ],
   "effects": {
