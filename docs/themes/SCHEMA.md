@@ -57,7 +57,13 @@ Dice So Nice! colorset + dice presets when exported.
     { "kind": "rope", "color": "#e9bd62" },             // twisted gold rope along the edges, beads at the corners
     { "kind": "core", "color": "#7fa8ff", "size": 0.5 }, // glowing light inside (size: share of the die; "squash",
                                                         //   "intensity"; "side": "back" + "glow": false = tinted backdrop)
-    { "kind": "firework", "colors": ["#ffb347", "#cdb8ff"] } // shells bursting inside on a loop ("intensity", "thickness")
+    { "kind": "firework", "colors": ["#ffb347", "#cdb8ff"] }, // shells bursting inside on a loop ("intensity", "thickness")
+    { "kind": "wire", "color": "#c9a866" },            // fine satin metal wire along the edges
+    { "kind": "flames", "reach": 0.4 },                 // living flames around the die (clear over the numerals)
+    { "kind": "lightning", "color": "#cfe9ff" },        // bolts arcing inside, flickering
+    { "kind": "waves", "color": "#cfe6ff" },            // thunder: shockwaves booming out, two beats at a time
+    { "kind": "vortex", "colors": ["#7dff9b", "#b27dff"] }, // motes spiralling into a dark heart
+    { "kind": "rays", "color": "#ffe6a8" }              // holy rays breathing out of a bright heart
   ],                                     // pair glowing insides with a see-through body: "surface": { "transmission": 1, … }
   "stageBackground": "#1d1a24"           // optional: preview backdrop only (not exported)
 }

@@ -1,0 +1,78 @@
+{
+  "id": "element-eldritch",
+  "name": "Eldritch",
+  "category": "Elements",
+  "description": "Void-violet glass with a vortex turning inside, motes falling into a dark heart. Sickly green numerals.",
+  "foreground": "#a6ffb8",
+  "background": "#2b1342",
+  "outline": "#0a0412",
+  "outlineWidth": 0.05,
+  "edge": "none",
+  "material": "pristine",
+  "surface": {
+    "roughness": 0.12,
+    "transmission": 1,
+    "thickness": 1.2,
+    "ior": 1.4,
+    "attenuationColor": "#5a2a8c",
+    "attenuationDistance": 1.6
+  },
+  "font": {
+    "family": "Cinzel Decorative",
+    "weight": 700,
+    "url": "https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700&display=swap"
+  },
+  "emissive": {
+    "color": "#7dff9b",
+    "intensity": 0.55
+  },
+  "sculpt": [
+    {
+      "kind": "core",
+      "side": "back",
+      "color": "#160a24",
+      "size": 0.96,
+      "intensity": 1,
+      "glow": false
+    },
+    {
+      "kind": "vortex",
+      "colors": [
+        "#7dff9b",
+        "#b27dff"
+      ]
+    }
+  ],
+  "effects": {
+    "crit": [
+      {
+        "preset": "swirl",
+        "colors": [
+          "#7dff9b",
+          "#b27dff",
+          "#e6ffe9"
+        ],
+        "count": 160
+      },
+      {
+        "preset": "nova",
+        "colors": [
+          "#7dff9b",
+          "#b27dff",
+          "#ffffff"
+        ]
+      }
+    ],
+    "fumble": {
+      "preset": "fizzle",
+      "colors": [
+        "#3c2a4a",
+        "#24182e"
+      ],
+      "sparkColors": [
+        "#7dff9b"
+      ]
+    }
+  },
+  "stageBackground": "#0d0812"
+}

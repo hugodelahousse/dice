@@ -99,6 +99,11 @@ const BUNDLES = [{
   title: 'The Puck offs — party dice',
   description: 'Every Puck off in one module: Fenwick, Legoless, Yashid, Marxim, Elandar and the DM, with their alternate sets. Each player picks their own set and crit / fumble effects in Dice So Nice.',
   themes: ['fenwick-midnight-fireworks', 'fenwick-firebrand', 'fenwick-midnight-glass', 'legoless-night-veil', 'legoless-moonstone', 'yashid-illumination', 'yashid-pearl', 'marxim-oath', 'elandar-wind', 'baptiste-gryphons-gold'],
+}, {
+  id: 'forge-elements-dice',
+  title: 'Dice Forge — Elements',
+  description: 'Elemental dice that come alive: Fire (wreathed in flame), Lightning (arcing inside storm glass), Thunder (shockwaves), Eldritch (a vortex inside) and Holy (breathing rays of light).',
+  themes: ['element-fire', 'element-lightning', 'element-thunder', 'element-eldritch', 'element-holy'],
 }];
 for (const b of only ? [] : BUNDLES) {
   const page = await browser.newPage();

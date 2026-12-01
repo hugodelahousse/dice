@@ -1,0 +1,61 @@
+{
+  "id": "element-thunder",
+  "name": "Thunder",
+  "category": "Elements",
+  "description": "Storm-grey stone that booms: shockwaves roll out of every face. Pale silver numerals.",
+  "foreground": "#e7eef6",
+  "background": "#3a4352",
+  "outline": "#141922",
+  "outlineWidth": 0.05,
+  "edge": "none",
+  "material": "stone",
+  "surface": {
+    "roughness": 0.55
+  },
+  "font": {
+    "family": "Oswald",
+    "weight": 700,
+    "url": "https://fonts.googleapis.com/css2?family=Oswald:wght@700&display=swap"
+  },
+  "engrave": {
+    "depth": 1.8
+  },
+  "sculpt": [
+    {
+      "kind": "waves",
+      "color": "#cfe6ff"
+    }
+  ],
+  "effects": {
+    "crit": [
+      {
+        "preset": "ripple",
+        "colors": [
+          "#e7f3ff",
+          "#9fc7ff"
+        ],
+        "count": 110,
+        "speed": 9
+      },
+      {
+        "preset": "nova",
+        "colors": [
+          "#e7f3ff",
+          "#9fc7ff",
+          "#ffffff"
+        ],
+        "count": 120,
+        "speed": 5
+      }
+    ],
+    "fumble": {
+      "preset": "dust",
+      "colors": [
+        "#8a93a3",
+        "#5b6372"
+      ],
+      "count": 12
+    }
+  },
+  "stageBackground": "#11141b"
+}
