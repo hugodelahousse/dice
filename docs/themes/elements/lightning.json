@@ -1,0 +1,75 @@
+{
+  "id": "element-lightning",
+  "name": "Lightning",
+  "category": "Elements",
+  "description": "Storm-blue glass with lightning arcing inside. Electric-white numerals.",
+  "foreground": "#eef7ff",
+  "background": "#2a3f86",
+  "outline": "#0b1430",
+  "outlineWidth": 0.05,
+  "edge": "none",
+  "material": "pristine",
+  "surface": {
+    "roughness": 0.06,
+    "transmission": 1,
+    "thickness": 1.0,
+    "ior": 1.45,
+    "attenuationColor": "#4d6fd8",
+    "attenuationDistance": 3.2
+  },
+  "font": {
+    "family": "Rajdhani",
+    "weight": 700,
+    "url": "https://fonts.googleapis.com/css2?family=Rajdhani:wght@700&display=swap"
+  },
+  "emissive": {
+    "color": "#9fd2ff",
+    "intensity": 0.6
+  },
+  "sculpt": [
+    {
+      "kind": "core",
+      "side": "back",
+      "color": "#1c2d66",
+      "size": 0.96,
+      "intensity": 1,
+      "glow": false
+    },
+    {
+      "kind": "lightning",
+      "color": "#cfe9ff"
+    }
+  ],
+  "effects": {
+    "crit": [
+      {
+        "preset": "smite",
+        "colors": [
+          "#ffffff",
+          "#b8e0ff",
+          "#6fa8ff"
+        ]
+      },
+      {
+        "preset": "burst",
+        "colors": [
+          "#ffffff",
+          "#9fd2ff"
+        ],
+        "count": 50,
+        "speed": 9
+      }
+    ],
+    "fumble": {
+      "preset": "fizzle",
+      "colors": [
+        "#5b6478",
+        "#3b4252"
+      ],
+      "sparkColors": [
+        "#9fd2ff"
+      ]
+    }
+  },
+  "stageBackground": "#0e1222"
+}

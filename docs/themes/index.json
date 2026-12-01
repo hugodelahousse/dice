@@ -58,5 +58,35 @@
     "name": "Legoless — Moonstone",
     "file": "sculpted/legoless-moonstone.json",
     "group": "Puck offs"
+  },
+  {
+    "id": "element-fire",
+    "name": "Fire",
+    "file": "elements/fire.json",
+    "group": "Elements"
+  },
+  {
+    "id": "element-lightning",
+    "name": "Lightning",
+    "file": "elements/lightning.json",
+    "group": "Elements"
+  },
+  {
+    "id": "element-thunder",
+    "name": "Thunder",
+    "file": "elements/thunder.json",
+    "group": "Elements"
+  },
+  {
+    "id": "element-eldritch",
+    "name": "Eldritch",
+    "file": "elements/eldritch.json",
+    "group": "Elements"
+  },
+  {
+    "id": "element-holy",
+    "name": "Holy",
+    "file": "elements/holy.json",
+    "group": "Elements"
   }
 ]

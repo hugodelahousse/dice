@@ -1,0 +1,63 @@
+{
+  "id": "element-holy",
+  "name": "Holy",
+  "category": "Elements",
+  "description": "Frosted white crystal with rays of light breathing out of a golden heart. Gilded numerals.",
+  "foreground": "#5c3a06",
+  "background": "#f6efe0",
+  "outline": "#fff6e0",
+  "edge": "none",
+  "material": "pristine",
+  "surface": {
+    "roughness": 0.14,
+    "transmission": 1,
+    "thickness": 1.0,
+    "ior": 1.45,
+    "attenuationColor": "#ffe9bf",
+    "attenuationDistance": 3
+  },
+  "font": {
+    "family": "Cinzel",
+    "weight": 700,
+    "url": "https://fonts.googleapis.com/css2?family=Cinzel:wght@700&display=swap"
+  },
+  "sculpt": [
+    {
+      "kind": "core",
+      "side": "back",
+      "color": "#a88a52",
+      "size": 0.96,
+      "intensity": 1,
+      "glow": false
+    },
+    {
+      "kind": "rays",
+      "color": "#ffe6a8",
+      "rays": 16,
+      "width": 0.04,
+      "intensity": 3
+    }
+  ],
+  "effects": {
+    "crit": {
+      "preset": "aura",
+      "auraColor": "#ffd98a",
+      "sigilColor": "#ffe7a6",
+      "colors": [
+        "#ffd98a",
+        "#fff6dc",
+        "#ffffff"
+      ]
+    },
+    "fumble": {
+      "preset": "dust",
+      "colors": [
+        "#d8ccae",
+        "#b5a47c"
+      ],
+      "count": 12
+    }
+  },
+  "stageBackground": "#1d1a24",
+  "outlineWidth": 0.06
+}
