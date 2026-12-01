@@ -2,7 +2,7 @@
   "id": "element-fire",
   "name": "Fire",
   "category": "Elements",
-  "description": "A die made of fire: its whole body burns, flames licking off its edges. Charred black numerals with a glowing rim.",
+  "description": "A die made of fire: its whole body burns and flames lick right along its edges. Charred numerals with an ember glow.",
   "foreground": "#3d0c03",
   "background": "#ffd9a8",
   "outline": "none",
@@ -30,9 +30,9 @@
     },
     {
       "kind": "flames",
-      "reach": 0.7,
-      "intensity": 2.0,
-      "shells": 5
+      "reach": 0.16,
+      "intensity": 2.2,
+      "shells": 3
     }
   ],
   "effects": {
