@@ -51,12 +51,11 @@
     {
       "kind": "firework",
       "colors": [
-        "#ffb347",
+        "#ffc46b",
         "#cdb8ff",
         "#ff8a6a"
       ],
-      "intensity": 5,
-      "thickness": 0.02
+      "period": 30
     }
   ],
   "effects": {

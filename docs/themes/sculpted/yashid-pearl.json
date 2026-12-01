@@ -2,7 +2,7 @@
   "id": "yashid-pearl",
   "name": "Yashid — Pearl",
   "category": "Puck offs",
-  "description": "Mother-of-pearl set in a twisted gold rope frame, like a jeweller's setting. Gilded numerals; his emblem on the 20.",
+  "description": "Mother-of-pearl framed in fine satin-gold wire. Gilded numerals; his emblem on the 20.",
   "foreground": "#93651a",
   "background": "#f4eee3",
   "outline": "none",
@@ -38,8 +38,8 @@
   },
   "sculpt": [
     {
-      "kind": "rope",
-      "color": "#e9bd62"
+      "kind": "wire",
+      "color": "#c9a866"
     }
   ],
   "effects": {
