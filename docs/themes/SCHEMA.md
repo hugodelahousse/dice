@@ -75,8 +75,8 @@ Dice So Nice! colorset + dice presets when exported.
 
 **Crit set pieces** (scripted scenes with sprites, lights, camera shake and particles, best for `crit`):
 `hammer` (a warhammer slams the die; `hammerColor`), `aura` (pillar and dome of holy light with a floor sigil; `auraColor`,
-`sigilColor`), `flurry` (a dozen fists strike from all sides, then a final blow; `fistColor`, `count`), `eclipse` (the scene
-dims, a crescent moon rises, stars fall; `moonColor`, `glowColor`), `coins` (a fountain of spinning gold coins; `coinColor`).
+`sigilColor`), `flurry` (a dozen fists strike from all sides, then a final blow; `fistColor`, `count`), `eclipse` (night falls, a starlit rapier
+blinks in three times and cuts a six-pointed star over the die, which bursts into falling stars; `moonColor`, `glowColor`), `coins` (a fountain of spinning gold coins; `coinColor`).
 
 Particle presets: `sparks`, `burst`, `firework` (rockets + shells; `shells`, `height`), `fizzle` (smoke puff + dying sparks;
 `sparkColors`), `ripple` (expanding ring on the floor), `motes` (slowly rising glitter).

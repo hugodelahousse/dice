@@ -2,7 +2,7 @@
   "id": "legoless-night-veil-dice",
   "title": "Legoless (Dice So Nice!)",
   "description": "Translucent midnight shot through with stars, like her cape. Silver-lavender numerals; her own emblem on the 20.",
-  "version": "2026.12.1.19",
+  "version": "2026.12.1.23",
   "authors": [
     {
       "name": "Dice Forge"
@@ -13,7 +13,7 @@
     "verified": "14"
   },
   "esmodules": [
-    "scripts/rt-2026-12-1-19/dice.js"
+    "scripts/rt-2026-12-1-23/dice.js"
   ],
   "styles": [
     "styles/fonts.css"
