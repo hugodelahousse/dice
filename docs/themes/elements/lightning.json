@@ -2,42 +2,38 @@
   "id": "element-lightning",
   "name": "Lightning",
   "category": "Elements",
-  "description": "Storm-blue glass with lightning arcing inside. Electric-white numerals.",
-  "foreground": "#eef7ff",
-  "background": "#2a3f86",
-  "outline": "#0b1430",
-  "outlineWidth": 0.05,
+  "description": "A die made of lightning: crackling arcs fill its body and crawl over its corners. Glowing ice-white numerals.",
+  "foreground": "#f6fbff",
+  "background": "#a8c4f0",
+  "outline": "#050b22",
+  "outlineWidth": 0.07,
   "edge": "none",
   "material": "pristine",
   "surface": {
-    "roughness": 0.06,
+    "roughness": 0.0,
+    "metalness": 0,
     "transmission": 1,
-    "thickness": 1.0,
-    "ior": 1.45,
-    "attenuationColor": "#4d6fd8",
-    "attenuationDistance": 3.2
+    "thickness": 0,
+    "ior": 1.0,
+    "clearcoat": 0,
+    "specularIntensity": 0.35
   },
   "font": {
     "family": "Rajdhani",
     "weight": 700,
     "url": "https://fonts.googleapis.com/css2?family=Rajdhani:wght@700&display=swap"
   },
-  "emissive": {
-    "color": "#9fd2ff",
-    "intensity": 0.6
-  },
   "sculpt": [
     {
-      "kind": "core",
-      "side": "back",
-      "color": "#1c2d66",
-      "size": 0.96,
-      "intensity": 1,
-      "glow": false
+      "kind": "body",
+      "element": "lightning"
     },
     {
       "kind": "lightning",
-      "color": "#cfe9ff"
+      "surface": true,
+      "color": "#dff0ff",
+      "bolts": 2,
+      "thickness": 0.009
     }
   ],
   "effects": {
@@ -71,5 +67,9 @@
       ]
     }
   },
-  "stageBackground": "#0e1222"
+  "stageBackground": "#0e1222",
+  "emissive": {
+    "color": "#bfe0ff",
+    "intensity": 0.45
+  }
 }

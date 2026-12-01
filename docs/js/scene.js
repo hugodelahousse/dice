@@ -208,7 +208,7 @@ export class DiceScene {
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 4;
     const m = new THREE.MeshPhysicalMaterial({ ...preset, map: tex });
-    if (preset.transmission) m.transmissionMap = numeralMask(tex, this.theme.background); // glass body, solid numerals
+    if (preset.transmission) m.transmissionMap = numeralMask(tex, this.theme.background, this.theme.foreground); // glass body, solid numerals
     if (bump) {
       // engraved numerals / recessed medallions (theme.engrave)
       const bt = new THREE.CanvasTexture(bump);

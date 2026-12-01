@@ -173,7 +173,7 @@ function buildSet(root, base, theme, assets, setId, labelMode, folder) {
     visibility: 'visible',
   };
   if (theme.texture) colorset.textureComposite = theme.texture.composite || 'source-over';
-  return { id: setId, name, textGlow: labelMode !== 'image' && !!theme.emissive, texture, colorset, presets, surface, opacity: bodyOpacity(theme), sculpt: theme.sculpt || null, background: Array.isArray(theme.background) ? theme.background[0] : theme.background, effects, font: theme.font?.url ? { family: theme.font.family, weight: theme.font.weight, url: theme.font.url } : null };
+  return { id: setId, name, textGlow: labelMode !== 'image' && !!theme.emissive, texture, colorset, presets, surface, opacity: bodyOpacity(theme), sculpt: theme.sculpt || null, foreground: theme.foreground, background: Array.isArray(theme.background) ? theme.background[0] : theme.background, effects, font: theme.font?.url ? { family: theme.font.family, weight: theme.font.weight, url: theme.font.url } : null };
 }
 
 function diceScript(title, sets, { defaults, runtime = './js/forge-runtime.js', version = '', moduleId = '' }) {
@@ -230,7 +230,7 @@ function surfaceCallback(set) {
       else if (typeof v === 'string' && material[k]?.isColor) material[k].set(v);
     }
     // glass bodies (transmission): keep the numerals solid
-    if (set.surface.transmission && sculpt && material.map) material.transmissionMap = sculpt.numeralMask(material.map, set.background) || null;
+    if (set.surface.transmission && sculpt && material.map) material.transmissionMap = sculpt.numeralMask(material.map, set.background, set.foreground) || null;
     // our values replace Dice So Nice's own roughness/metalness textures
     if ('roughness' in set.surface && 'roughnessMap' in material) material.roughnessMap = null;
     if ('metalness' in set.surface && 'metalnessMap' in material) material.metalnessMap = null;

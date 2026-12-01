@@ -2,28 +2,34 @@
   "id": "element-thunder",
   "name": "Thunder",
   "category": "Elements",
-  "description": "Storm-grey stone that booms: shockwaves roll out of every face. Pale silver numerals.",
-  "foreground": "#e7eef6",
-  "background": "#3a4352",
-  "outline": "#141922",
-  "outlineWidth": 0.05,
+  "description": "A thundercloud with a voice: it churns and flashes inside, and on every boom its skin cracks with light, the air bursts off it and a square wave of force rolls across the table (Thunderwave). Pale silver numerals.",
+  "foreground": "#f2f7ff",
+  "background": "#a9b8cc",
+  "outline": "#0b0f17",
+  "outlineWidth": 0.07,
   "edge": "none",
-  "material": "stone",
   "surface": {
-    "roughness": 0.55
+    "roughness": 0.0,
+    "metalness": 0,
+    "transmission": 1,
+    "thickness": 0,
+    "ior": 1.0,
+    "clearcoat": 0,
+    "specularIntensity": 0.35
   },
   "font": {
     "family": "Oswald",
     "weight": 700,
     "url": "https://fonts.googleapis.com/css2?family=Oswald:wght@700&display=swap"
   },
-  "engrave": {
-    "depth": 1.8
-  },
   "sculpt": [
     {
-      "kind": "waves",
-      "color": "#cfe6ff"
+      "kind": "body",
+      "element": "storm"
+    },
+    {
+      "kind": "thunder",
+      "color": "#dcecff"
     }
   ],
   "effects": {
@@ -57,5 +63,6 @@
       "count": 12
     }
   },
-  "stageBackground": "#11141b"
+  "stageBackground": "#11141b",
+  "material": "pristine"
 }
