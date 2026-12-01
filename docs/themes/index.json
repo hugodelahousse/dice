@@ -40,5 +40,23 @@
     "name": "DM — Gryphon's Gold",
     "file": "party/baptiste.json",
     "group": "Puck offs"
+  },
+  {
+    "id": "fenwick-midnight-glass",
+    "name": "Fenwick — Midnight Glass",
+    "file": "sculpted/fenwick-midnight-glass.json",
+    "group": "Fenwick"
+  },
+  {
+    "id": "yashid-pearl",
+    "name": "Yashid — Pearl",
+    "file": "sculpted/yashid-pearl.json",
+    "group": "Puck offs"
+  },
+  {
+    "id": "legoless-moonstone",
+    "name": "Legoless — Moonstone",
+    "file": "sculpted/legoless-moonstone.json",
+    "group": "Puck offs"
   }
 ]

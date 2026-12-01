@@ -8,6 +8,7 @@ const RUNTIME_FILES = {
   'scripts/js/forge-runtime.js': './forge-runtime.js',
   'scripts/js/fx3d.js': './fx3d.js',
   'scripts/js/particles.js': './particles.js',
+  'scripts/js/sculpt.js': './sculpt.js',
   'scripts/vendor/three.module.js': '../vendor/export-three/three.module.js',
   'scripts/vendor/three.core.js': '../vendor/export-three/three.core.js',
   'scripts/vendor/GLTFLoader.js': '../vendor/export-three/GLTFLoader.js',
@@ -172,7 +173,7 @@ function buildSet(root, base, theme, assets, setId, labelMode, folder) {
     visibility: 'visible',
   };
   if (theme.texture) colorset.textureComposite = theme.texture.composite || 'source-over';
-  return { id: setId, name, textGlow: labelMode !== 'image' && !!theme.emissive, texture, colorset, presets, surface, opacity: bodyOpacity(theme), effects, font: theme.font?.url ? { family: theme.font.family, weight: theme.font.weight, url: theme.font.url } : null };
+  return { id: setId, name, textGlow: labelMode !== 'image' && !!theme.emissive, texture, colorset, presets, surface, opacity: bodyOpacity(theme), sculpt: theme.sculpt || null, background: Array.isArray(theme.background) ? theme.background[0] : theme.background, effects, font: theme.font?.url ? { family: theme.font.family, weight: theme.font.weight, url: theme.font.url } : null };
 }
 
 function diceScript(title, sets, { defaults, runtime = './js/forge-runtime.js', version = '', moduleId = '' }) {
@@ -190,6 +191,8 @@ console.info(${JSON.stringify(`%c${title} — Dice Forge build ${version}`)}, 'c
 
 let runtime = null;
 const loadRuntime = () => (runtime ||= import(${JSON.stringify(runtime)}));
+// sculpted pieces (gold frames, glowing cores, fireworks inside the dice); loaded up front when a set uses them
+let sculpt = null;
 
 /** One Dice So Nice special effect per crit/fumble; the animation itself is Dice Forge's effect code. */
 function makeEffect(effect) {
@@ -224,7 +227,10 @@ function surfaceCallback(set) {
       if (!(k in material) || material[k] === undefined) continue;
       if (Array.isArray(v) && Array.isArray(material[k])) material[k] = [...v];
       else if (typeof v === 'number' || typeof v === 'boolean') material[k] = v;
+      else if (typeof v === 'string' && material[k]?.isColor) material[k].set(v);
     }
+    // glass bodies (transmission): keep the numerals solid
+    if (set.surface.transmission && sculpt && material.map) material.transmissionMap = sculpt.numeralMask(material.map, set.background) || null;
     // our values replace Dice So Nice's own roughness/metalness textures
     if ('roughness' in set.surface && 'roughnessMap' in material) material.roughnessMap = null;
     if ('metalness' in set.surface && 'metalnessMap' in material) material.metalnessMap = null;
@@ -240,6 +246,22 @@ Hooks.once('diceSoNiceReady', async (dice3d) => {
   // web fonts used by text labels (styles/fonts.css imports them): wait until they're usable before Dice So Nice draws
   await Promise.all(SETS.filter((s) => s.font).map((s) => document.fonts?.load(\`\${s.font.weight || 400} 64px "\${s.font.family}"\`).catch(() => {})));
   const defaults = [];
+  if (SETS.some((s) => s.sculpt || s.surface.transmission)) {
+    sculpt = await import(${JSON.stringify(runtime.replace('forge-runtime.js', 'sculpt.js'))});
+    // dress our dice as Dice So Nice builds them (board, showcase and settings previews alike)
+    const factory = dice3d.DiceFactory, create = factory?.create;
+    if (create) factory.create = async function (cache, type, appearance, ...rest) {
+      const mesh = await create.call(this, cache, type, appearance, ...rest);
+      const set = SETS.find((s) => s.id === appearance?.system);
+      if (set?.sculpt) {
+        try {
+          sculpt.decorate(mesh, set.sculpt);
+          if (sculpt.isAnimated(set.sculpt) && game.dice3d?.box?.diceScene) game.dice3d.box.diceScene.animatedDiceDetected = true;
+        } catch (e) { console.warn('Dice Forge: could not sculpt', type, e); }
+      }
+      return mesh;
+    };
+  }
   for (const set of SETS) {
     const system = new DiceSystem(set.id, set.name, 'default', 'Dice Forge');
     system.registerProcessMaterialCallback(surfaceCallback(set));

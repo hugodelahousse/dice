@@ -53,6 +53,12 @@ Dice So Nice! colorset + dice presets when exported.
     "fumble": { "preset": "fizzle", "dice": ["d20"], "value": "min", "colors": ["#b3abc9", "#857c9e"] }
   },
 
+  "sculpt": [                            // optional: pieces added to every die, in Dice Forge and in Dice So Nice
+    { "kind": "rope", "color": "#e9bd62" },             // twisted gold rope along the edges, beads at the corners
+    { "kind": "core", "color": "#7fa8ff", "size": 0.5 }, // glowing light inside (size: share of the die; "squash",
+                                                        //   "intensity"; "side": "back" + "glow": false = tinted backdrop)
+    { "kind": "firework", "colors": ["#ffb347", "#cdb8ff"] } // shells bursting inside on a loop ("intensity", "thickness")
+  ],                                     // pair glowing insides with a see-through body: "surface": { "transmission": 1, … }
   "stageBackground": "#1d1a24"           // optional: preview backdrop only (not exported)
 }
 ```

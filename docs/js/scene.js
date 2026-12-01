@@ -12,6 +12,7 @@ import { ParticleSystem } from './particles.js';
 import { SetPieces } from './fx3d.js';
 import { ForgeStage, warmUp } from './forge-runtime.js';
 import { MATERIAL_PRESETS } from './materials.js';
+import { decorate, isAnimated, numeralMask } from './sculpt.js';
 import { renderAtlas, bodyOpacity, isTranslucent, shapeOf, normalizeTheme, loadThemeAssets } from './faces.js';
 
 
@@ -54,6 +55,8 @@ export class DiceScene {
     this.dice = [];
     this.mode = 'preview';
     this.spin = true;
+    // animated sculpted pieces (fireworks inside the dice); automation (?spin=0) keeps the scene still
+    this.animateSculpt = new URLSearchParams(location.search).get('spin') !== '0';
     this.theme = normalizeTheme({});
     this.assets = { texture: null, labels: {} };
     this.matCache = new Map();
@@ -175,6 +178,9 @@ export class DiceScene {
     d.mesh.material = mats;
     if (d.back) { d.mesh.remove(d.back); d.back = null; }
     d.mesh.renderOrder = 0;
+    // sculpted pieces (gold frame, glowing core, fireworks inside…)
+    if (d.sculpt) { d.mesh.remove(d.sculpt); d.sculpt.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); }); d.sculpt = null; }
+    d.sculpt = decorate(d.mesh, this.theme.sculpt);
     if (mats.back) {
       d.back = new THREE.Mesh(geometry, mats.back);
       d.back.renderOrder = 1;
@@ -202,6 +208,7 @@ export class DiceScene {
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 4;
     const m = new THREE.MeshPhysicalMaterial({ ...preset, map: tex });
+    if (preset.transmission) m.transmissionMap = numeralMask(tex, this.theme.background); // glass body, solid numerals
     if (bump) {
       // engraved numerals / recessed medallions (theme.engrave)
       const bt = new THREE.CanvasTexture(bump);
@@ -712,7 +719,7 @@ export class DiceScene {
 
   _tick() {
     const dt = Math.min(this.clock.getDelta(), 1 / 15);
-    const animating = this.sfxQueue.length > 0 || (this.stages?.length > 0) || this.particles.active || this.fx.active || (this.dice.length && ((this.mode === 'roll' && (this.rolling || this.dragging)) || (this.mode === 'preview' && this.spin)));
+    const animating = this.sfxQueue.length > 0 || (this.stages?.length > 0) || this.particles.active || this.fx.active || (this.dice.length && ((this.mode === 'roll' && (this.rolling || this.dragging)) || (this.mode === 'preview' && this.spin) || (this.animateSculpt && isAnimated(this.theme.sculpt))));
     const camMoved = this.controls.update();
     if (!animating && !camMoved && !this.dirty) return; // idle: nothing to draw
     this.dirty = false;
