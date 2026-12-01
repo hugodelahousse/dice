@@ -164,7 +164,6 @@ async function useTheme(theme, baseUrl) {
   await scene.setTheme(state.theme, baseUrl);
   if (theme.stageBackground) scene.setBackground(theme.stageBackground);
   else scene.setBackground('#1d1a24');
-  $('#theme-desc').textContent = state.theme.description || '';
   renderFxButtons();
   syncCustomize();
 }
@@ -277,30 +276,11 @@ function init() {
   $('#btn-clear').onclick = () => { state.pool = {}; applyPool(); };
   $('#spin').onchange = (e) => (scene.spin = e.target.checked);
   $('#btn-export').onclick = exportModule;
-  $('#btn-json').onclick = async () => {
-    await navigator.clipboard.writeText(JSON.stringify(state.theme, null, 2));
-    $('#status').textContent = 'Theme JSON copied to clipboard.';
-  };
   $('#btn-shot').onclick = () => {
     const a = document.createElement('a');
     a.href = scene.snapshot();
     a.download = `${state.theme.id}.png`;
     a.click();
-  };
-  $('#file-theme').onchange = async (e) => {
-    const f = e.target.files[0];
-    if (!f) return;
-    try {
-      await useTheme(JSON.parse(await f.text()), location.href);
-      $('#status').textContent = `Loaded ${f.name}`;
-    } catch (err) {
-      $('#status').textContent = 'Could not load theme: ' + err.message;
-    }
-  };
-  $('#file-pack').onchange = async (e) => {
-    const f = e.target.files[0];
-    if (f) await importPack(f, f.name).catch(() => {});
-    e.target.value = '';
   };
   $('#panel-toggle').onclick = () => $('#panel').classList.toggle('collapsed');
 }

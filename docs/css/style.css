@@ -22,7 +22,6 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 #results .total { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
 #results .crit { box-shadow: 0 0 0 2px #ffd36b inset; }
 
-#hint { position: absolute; bottom: 74px; left: 0; right: 0; text-align: center; color: var(--muted); font-size: 12px; pointer-events: none; padding: 0 16px; }
 .stage-actions { position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; }
 
 button, .filebtn { font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 14px; cursor: pointer; transition: background .15s, transform .05s; }
@@ -61,7 +60,7 @@ input[type=color] { width: 100%; height: 34px; border: 1px solid var(--border); 
 
 #panel-toggle { display: none; }
 
-body.noui #panel, body.noui #hint, body.noui .stage-actions { display: none; }
+body.noui #panel, body.noui .stage-actions { display: none; }
 
 @media (max-width: 760px) {
   #app { flex-direction: column; }
@@ -71,6 +70,5 @@ body.noui #panel, body.noui #hint, body.noui .stage-actions { display: none; }
   #panel-toggle span { display: block; width: 40px; height: 4px; border-radius: 4px; background: var(--border); }
   #panel header { display: flex; align-items: baseline; gap: 10px; }
   #panel header h1 { font-size: 18px; }
-  #hint { bottom: 70px; font-size: 11px; }
   .stage-actions button { padding: 10px 22px; }
 }

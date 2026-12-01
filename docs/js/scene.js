@@ -534,6 +534,7 @@ export class DiceScene {
         this.rolling = true;
         this.rollStart = performance.now();
       }
+      if (drag?.die) drag.die.userInteracted = 0; // auto-spin picks up again as soon as the die is let go
       drag = null;
       this.dragging = false;
     };
@@ -725,7 +726,7 @@ export class DiceScene {
     } else if (this.spin) {
       const now = performance.now();
       for (const d of this.dice) {
-        if (d.userInteracted && now - d.userInteracted < 2500) continue;
+        if (d.userInteracted && now - d.userInteracted < 2500) continue; // held: don't fight the user's hand
         d.root.rotateOnWorldAxis(new THREE.Vector3(0, 1, 0), dt * 0.5);
       }
     }

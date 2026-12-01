@@ -64,9 +64,8 @@
     <main id="stage">
       <div id="canvas-host"></div>
       <div id="results" aria-live="polite"></div>
-      <div id="hint">Drag a die to spin it · pinch / scroll to zoom</div>
       <div class="stage-actions">
-        <button id="btn-preview" class="ghost" title="Line the dice up for inspection">Preview</button>
+        <button id="btn-preview" class="ghost">Preview</button>
         <button id="btn-roll" class="primary">Roll</button>
       </div>
     </main>
@@ -81,8 +80,6 @@
       <section>
         <h2>Theme</h2>
         <select id="theme-select"></select>
-        <p id="theme-desc" class="muted"></p>
-        <label class="small filebtn" title="Preview a Foundry module that adds Dice So Nice dice or special effects">Load Dice So Nice pack (.zip)<input type="file" id="file-pack" accept=".zip,application/zip" hidden /></label>
       </section>
 
       <section>
@@ -98,7 +95,6 @@
       <section id="fx-section" hidden>
         <h2>Effects</h2>
         <div class="row" id="fx-buttons"></div>
-        <p class="muted">Crit and fumble effects also play when a roll lands on them.</p>
       </section>
 
       <details id="customize">
@@ -129,8 +125,6 @@
         </label>
         <button id="btn-export" class="primary wide">Download Dice So Nice! module</button>
         <div class="row">
-          <button id="btn-json" class="small">Copy theme JSON</button>
-          <label class="small filebtn">Load theme JSON<input type="file" id="file-theme" accept=".json,application/json" hidden /></label>
           <button id="btn-shot" class="small">Screenshot</button>
         </div>
         <p id="status" class="muted"></p>
