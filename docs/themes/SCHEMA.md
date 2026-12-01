@@ -43,6 +43,7 @@ Dice So Nice! colorset + dice presets when exported.
     "d20": { "20": { "src": "assets/logo.svg", "pocket": true } },  // pocket: recessed medallion, art in relief
                                          // (with "engrave"); "behindNumeral": true keeps the numeral on top
     "*":   { "1":  { "src": "assets/fizzle.svg" } }  // "*" = every die type, keyed by label text
+                                         // "glow": 0–1 (default 1) = how much of the theme's emissive glow the image gets
   },
 
   "emissive": { "color": "#ffd27a", "intensity": 0.6 }, // optional: numerals/images glow
