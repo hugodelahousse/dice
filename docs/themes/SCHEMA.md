@@ -89,6 +89,10 @@ Dice So Nice! colorset + dice presets when exported.
 `hammer` (a warhammer slams the die; `hammerColor`), `aura` (pillar and dome of holy light with a floor sigil; `auraColor`,
 `sigilColor`), `flurry` (a dozen fists strike from all sides, then a final blow; `fistColor`, `count`), `eclipse` (night falls, a starlit rapier
 blinks in three times and cuts a six-pointed star over the die, which bursts into falling stars; `moonColor`, `glowColor`), `coins` (a fountain of spinning gold coins; `coinColor`).
+Elemental: `fireball` (a bead of flame streaks in and erupts, scorching the table), `lightningStrike` (a forked bolt
+strikes, then chain lightning crawls outward; `glowColor`), `thunderclap` (a double boom cracks the tabletop; `crackColor`),
+`eldritchBlast` (three beams of force converge, a rift opens; `color`), `divineLight` (light breaks over the die: bloom,
+soft wheeling rays, a ring of light, rising motes; `color`).
 
 Particle presets: `sparks`, `burst`, `firework` (rockets + shells; `shells`, `height`), `fizzle` (smoke puff + dying sparks;
 `sparkColors`), `ripple` (expanding ring on the floor), `motes` (slowly rising glitter).

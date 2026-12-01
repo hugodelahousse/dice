@@ -36,28 +36,13 @@
     }
   ],
   "effects": {
-    "crit": [
-      {
-        "preset": "nova",
-        "colors": [
-          "#fff1b0",
-          "#ffb13b",
-          "#ff5a1a"
-        ],
-        "count": 180,
-        "speed": 4
-      },
-      {
-        "preset": "burst",
-        "colors": [
-          "#ffd27a",
-          "#ff7a1a",
-          "#ffffff"
-        ],
-        "count": 60,
-        "speed": 8
-      }
-    ],
+    "crit": {
+      "preset": "fireball",
+      "dice": [
+        "d20"
+      ],
+      "value": "max"
+    },
     "fumble": {
       "preset": "fizzle",
       "colors": [
