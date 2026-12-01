@@ -43,14 +43,12 @@
   ],
   "effects": {
     "crit": {
-      "preset": "aura",
-      "auraColor": "#ffd98a",
-      "sigilColor": "#ffe7a6",
-      "colors": [
-        "#ffd98a",
-        "#fff6dc",
-        "#ffffff"
-      ]
+      "preset": "divineLight",
+      "color": "#ffe2a0",
+      "dice": [
+        "d20"
+      ],
+      "value": "max"
     },
     "fumble": {
       "preset": "dust",

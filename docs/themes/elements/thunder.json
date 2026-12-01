@@ -35,27 +35,14 @@
     }
   ],
   "effects": {
-    "crit": [
-      {
-        "preset": "ripple",
-        "colors": [
-          "#e7f3ff",
-          "#9fc7ff"
-        ],
-        "count": 110,
-        "speed": 9
-      },
-      {
-        "preset": "nova",
-        "colors": [
-          "#e7f3ff",
-          "#9fc7ff",
-          "#ffffff"
-        ],
-        "count": 120,
-        "speed": 5
-      }
-    ],
+    "crit": {
+      "preset": "thunderclap",
+      "crackColor": "#dcecff",
+      "dice": [
+        "d20"
+      ],
+      "value": "max"
+    },
     "fumble": {
       "preset": "dust",
       "colors": [

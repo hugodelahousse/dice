@@ -49,27 +49,14 @@
     }
   ],
   "effects": {
-    "crit": [
-      {
-        "preset": "swirl",
-        "colors": [
-          "#c84dff",
-          "#7a2cff",
-          "#f0c8ff"
-        ],
-        "count": 160
-      },
-      {
-        "preset": "burst",
-        "colors": [
-          "#e6a8ff",
-          "#c84dff",
-          "#ffffff"
-        ],
-        "count": 60,
-        "speed": 9
-      }
-    ],
+    "crit": {
+      "preset": "eldritchBlast",
+      "color": "#c84dff",
+      "dice": [
+        "d20"
+      ],
+      "value": "max"
+    },
     "fumble": {
       "preset": "fizzle",
       "colors": [

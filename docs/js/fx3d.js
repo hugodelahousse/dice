@@ -483,6 +483,46 @@ export function warmUpGroup() {
   return g;
 }
 
+
+// ---------- elemental crit helpers ----------
+const FX_NOISE = `float fh(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+  float fn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+    return mix(mix(mix(fh(i), fh(i+vec3(1,0,0)), f.x), mix(fh(i+vec3(0,1,0)), fh(i+vec3(1,1,0)), f.x), f.y),
+               mix(mix(fh(i+vec3(0,0,1)), fh(i+vec3(1,0,1)), f.x), mix(fh(i+vec3(0,1,1)), fh(i+vec3(1,1,1)), f.x), f.y), f.z); }
+  float fbm(vec3 p){ return 0.55 * fn(p) + 0.3 * fn(p * 2.1 + 3.7) + 0.15 * fn(p * 4.3 + 9.1); }`;
+/** A jagged path from a to b (midpoint displacement, perpendicular to the path), for bolts, beams and cracks. */
+function jagged(a, b, depth = 5, rough = 0.28, flat = false) {
+  let pts = [a.clone(), b.clone()];
+  let amp = a.distanceTo(b) * rough;
+  for (let d = 0; d < depth; d++) {
+    const next = [pts[0]];
+    for (let i = 1; i < pts.length; i++) {
+      const p = pts[i - 1], q = pts[i], m = p.clone().lerp(q, 0.5);
+      const off = new THREE.Vector3(Math.random() - 0.5, flat ? 0 : Math.random() - 0.5, Math.random() - 0.5);
+      const dir = q.clone().sub(p).normalize();
+      off.addScaledVector(dir, -off.dot(dir)).multiplyScalar(amp * 2);
+      next.push(m.add(off), q);
+    }
+    pts = next; amp *= 0.5;
+  }
+  return pts;
+}
+/** A tube through straight segments (keeps the jaggedness). */
+function polyTube(pts, r, mat, radial = 5) {
+  const path = new THREE.CurvePath();
+  for (let i = 1; i < pts.length; i++) path.add(new THREE.LineCurve3(pts[i - 1], pts[i]));
+  const m = new THREE.Mesh(new THREE.TubeGeometry(path, Math.max(8, (pts.length - 1) * 2), r, radial, false), mat);
+  m.frustumCulled = false;
+  return m;
+}
+const glowMat = (color, opacity = 1) => lightBlend(new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, depthTest: false }));
+/** Direction "up the screen", level with the table (Dice So Nice's camera looks straight down). */
+function screenUp(camera) {
+  const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion).setY(0);
+  if (up.lengthSq() < 1e-6) up.set(0, 0, -1);
+  return up.normalize();
+}
+
 export class SetPieces {
   constructor(scene, camera, particles, renderer, worldScale = 1) {
     this.worldScale = worldScale; // meters per unit of the group we draw into (lights work in world space)
@@ -1185,6 +1225,222 @@ export class SetPieces {
           color: new THREE.Color(Math.random() < 0.5 ? '#ffb347' : gold), size: rand(0.08, 0.16), life: rand(0.4, 0.9), gravity: 0.6, drag: 0.8, twinkle: 0.8 });
       }
     }, () => { this.scene.remove(page); page.geometry.dispose(); mat.dispose(); tex.dispose(); seal.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); }); });
+  }
+
+
+  // ---------- elemental crits ----------
+  /** Strike `group` of bolt meshes: replace them with a fresh jagged bolt (core + glow) from a to b, with forks. */
+  _bolt(group, a, b, { core = '#ffffff', glow = '#9cc4ff', r = 0.05, forks = 3, rough = 0.28 } = {}) {
+    group.children.slice().forEach((m) => { group.remove(m); m.geometry.dispose(); });
+    const main = jagged(a, b, 6, rough);
+    const add = (pts, rr) => { group.add(polyTube(pts, rr * 2.4, group.userData.glow), polyTube(pts, rr, group.userData.core)); };
+    group.userData.glow ||= glowMat(glow, 0.4);
+    group.userData.core ||= glowMat(core, 1);
+    add(main, r);
+    for (let f = 0; f < forks; f++) {
+      const i = Math.floor(rand(0.25, 0.8) * main.length), from = main[i];
+      const dir = b.clone().sub(a).normalize().add(new THREE.Vector3(rand(-1, 1), rand(-0.6, 0.2), rand(-1, 1)).multiplyScalar(0.9)).normalize();
+      add(jagged(from, from.clone().addScaledVector(dir, a.distanceTo(b) * rand(0.12, 0.3)), 4, 0.35), r * 0.55);
+    }
+  }
+  _boltGroup() { const g = new THREE.Group(); g.renderOrder = 20; this.scene.add(g); return g; }
+  _killBolt(g) { this.scene.remove(g); g.traverse((o) => o.geometry?.dispose()); g.userData.glow?.dispose(); g.userData.core?.dispose(); }
+
+  // Fire: a fireball. A bead of flame streaks in and erupts into a roiling ball of fire, scorching the table.
+  _fireball(pos, c) {
+    const up = screenUp(this.camera);
+    const from = pos.clone().addScaledVector(up, 9).add(new THREE.Vector3(0, 6, 0));
+    const bead = this.sprite('glow', '#ffd27a', { additive: true, size: 1.1, order: 20, depthTest: false });
+    const travel = 0.42;
+    this.task(0, travel, (p) => {
+      const e = ease.in(p);
+      bead.position.lerpVectors(from, pos, e);
+      bead.scale.setScalar(0.7 + 0.6 * e);
+      for (let i = 0; i < 6; i++) this.particles.glow.spawn({ x: bead.position.x + rand(-0.15, 0.15), y: bead.position.y + rand(-0.15, 0.15), z: bead.position.z + rand(-0.15, 0.15),
+        vx: rand(-0.4, 0.4), vy: rand(0.2, 1), vz: rand(-0.4, 0.4), color: new THREE.Color(Math.random() < 0.5 ? '#ffb13b' : '#ff5a14'), size: rand(0.15, 0.3), life: rand(0.25, 0.5), gravity: 2, drag: 2 });
+    }, () => this.remove(bead));
+    this.at(travel, () => {
+      this.shake(0.7, 0.6);
+      this.flash(pos, '#ffb347', 90, 0.5);
+      // the fireball: a sphere of turbulent fire swelling and burning out into smoke
+      const mat = new THREE.ShaderMaterial({
+        uniforms: { uTime: { value: 0 }, uAlpha: { value: 1 }, uAge: { value: 0 } },
+        vertexShader: 'varying vec3 vP; varying vec3 vN; varying vec3 vV; void main(){ vP = position; vN = normalize(normalMatrix * normal); vec4 mv = modelViewMatrix * vec4(position,1.0); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
+        fragmentShader: `uniform float uTime; uniform float uAlpha; uniform float uAge; varying vec3 vP; varying vec3 vN; varying vec3 vV; ${FX_NOISE}
+          void main(){
+            float facing = abs(dot(normalize(vN), normalize(vV)));
+            float n = fbm(vP * 2.2 + vec3(0.0, -uTime * 2.5, uTime * 0.7));
+            float heat = clamp(n * 1.25 + 0.55 * facing - uAge * 0.9, 0.0, 1.4);
+            vec3 c = heat > 1.0 ? mix(vec3(1.0, 0.75, 0.3), vec3(1.0, 0.96, 0.8), heat - 1.0) : heat > 0.55 ? mix(vec3(1.0, 0.33, 0.06), vec3(1.0, 0.75, 0.3), (heat - 0.55) / 0.45) : mix(vec3(0.25, 0.04, 0.0), vec3(1.0, 0.33, 0.06), heat / 0.55);
+            float a = smoothstep(0.15, 0.6, n + facing * 0.4 - uAge * 0.5) * uAlpha;
+            gl_FragColor = vec4(c * 1.8 * a, a);
+          }`,
+        transparent: true, depthWrite: false, depthTest: false,
+      });
+      lightBlend(mat);
+      const ball = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 5), mat);
+      ball.position.copy(pos); ball.renderOrder = 19; this.scene.add(ball);
+      this.task(0, 1.4, (p, dt) => {
+        mat.uniforms.uTime.value += dt; mat.uniforms.uAge.value = p;
+        ball.scale.setScalar(0.3 + 1.9 * ease.out(Math.min(1, p * 1.6)));
+        mat.uniforms.uAlpha.value = p < 0.55 ? 1 : 1 - (p - 0.55) / 0.45;
+      }, () => this.remove(ball));
+      // scorch mark on the table
+      const scorch = new THREE.Mesh(new THREE.CircleGeometry(2.4, 48), new THREE.MeshBasicMaterial({ map: artTexture('glow', '#000000'), color: '#1a0802', transparent: true, opacity: 0, depthWrite: false }));
+      scorch.rotation.x = -Math.PI / 2; scorch.position.set(pos.x, 0.03, pos.z); scorch.renderOrder = 2; this.scene.add(scorch);
+      this.task(0, 2.6, (p) => { scorch.material.opacity = 0.55 * (p < 0.1 ? p / 0.1 : 1 - Math.max(0, p - 0.5) / 0.5); }, () => this.remove(scorch));
+      this.particles.play('burst', pos, { colors: ['#fff1b0', '#ffb13b', '#ff5a14'], count: 90, speed: 8, life: 0.6, size: 0.18 }, { strength: 1.3 });
+      // embers drifting up for a while after
+      for (let k = 0; k < 6; k++) this.at(0.2 + k * 0.2, () => { for (let i = 0; i < 14; i++) this.particles.glow.spawn({ x: pos.x + rand(-1.8, 1.8), y: pos.y + rand(-0.3, 0.6), z: pos.z + rand(-1.8, 1.8), vx: rand(-0.3, 0.3), vy: rand(0.8, 2), vz: rand(-0.3, 0.3), color: new THREE.Color(Math.random() < 0.5 ? '#ffb13b' : '#ff6a1a'), size: rand(0.08, 0.16), life: rand(0.8, 1.6), gravity: -0.4, drag: 0.6, twinkle: 0.8 }); });
+    });
+  }
+
+  // Lightning: a forked bolt cracks down onto the die, flickers, then chain lightning crawls across the table.
+  _lightningStrike(pos, c) {
+    const up = screenUp(this.camera), glow = c.glowColor || '#a98cff';
+    const from = pos.clone().addScaledVector(up, 8).add(new THREE.Vector3(rand(-1.5, 1.5), 12, 0));
+    this._dim(0.45, 1.6, 0.7);
+    const bolt = this._boltGroup();
+    const strikes = [0.12, 0.2, 0.34, 0.5];
+    strikes.forEach((t, i) => this.at(t, () => {
+      this._bolt(bolt, from, pos.clone().add(new THREE.Vector3(0, 0.6, 0)), { glow, r: i === 0 ? 0.045 : 0.032, forks: 4 });
+      bolt.visible = true;
+      this.flash(pos, '#dfe8ff', i === 0 ? 110 : 50, 0.25);
+      this.shake(i === 0 ? 0.6 : 0.2, 0.25);
+      this.at(0.05, () => (bolt.visible = i === strikes.length - 1 ? true : false));
+    }));
+    this.task(0.5, 0.35, (p) => { bolt.userData.glow.opacity = 0.55 * (1 - p); bolt.userData.core.opacity = 1 - p; }, () => this._killBolt(bolt));
+    this.at(0.12, () => this.particles.play('burst', pos, { colors: ['#ffffff', '#cfe0ff', glow], count: 70, speed: 8, life: 0.4, size: 0.13 }, { strength: 1.3 }));
+    // chain lightning: arcs skittering out over the table, re-forming every few frames
+    const arcs = Array.from({ length: 6 }, () => ({ g: this._boltGroup(), to: new THREE.Vector3() }));
+    arcs.forEach((a, i) => { const ang = (i / 6) * Math.PI * 2 + rand(-0.3, 0.3), r = rand(2.6, 4.2); a.to.set(pos.x + Math.cos(ang) * r, 0.08, pos.z + Math.sin(ang) * r); });
+    let next = 0;
+    this.task(0.3, 0.9, (p) => {
+      if (this.time < next) return;
+      next = this.time + 0.06;
+      arcs.forEach((a) => {
+        const reach = Math.min(1, p * 2.2), end = new THREE.Vector3(pos.x, 0.08, pos.z).lerp(a.to, reach);
+        this._bolt(a.g, new THREE.Vector3(pos.x, 0.08, pos.z), end, { glow, r: 0.012, forks: 1, rough: 0.35 });
+        a.g.visible = Math.random() < 0.75;
+        a.g.userData.core.opacity = a.g.userData.glow.opacity = 1 - Math.max(0, p - 0.6) / 0.4;
+      });
+    }, () => arcs.forEach((a) => this._killBolt(a.g)));
+  }
+
+  // Thunder: a double boom. The table shatters in glowing cracks racing out from the die, dust leaps, everything shakes.
+  _thunderclap(pos, c) {
+    const color = c.crackColor || '#dcecff';
+    const boom = (delay, strength) => this.at(delay, () => {
+      this.shake(0.9 * strength, 0.55);
+      this.flash(pos, '#e6f0ff', 70 * strength, 0.3);
+      this.particles.play('dust', pos, { colors: ['#9aa3b2', '#6b7382'], count: Math.round(9 * strength), speed: 2.4 * strength, size: 0.45 }, { strength: strength });
+      this.particles.play('burst', pos, { colors: ['#ffffff', color], count: Math.round(50 * strength), speed: 8 * strength, life: 0.4, size: 0.14 }, { strength });
+      const n = strength > 0.8 ? 9 : 6, cracks = [];
+      for (let i = 0; i < n; i++) {
+        const ang = (i / n) * Math.PI * 2 + rand(-0.25, 0.25), r0 = 1.1, r1 = rand(3, 5.2) * strength;
+        const a = new THREE.Vector3(pos.x + Math.cos(ang) * r0, 0.04, pos.z + Math.sin(ang) * r0), b = new THREE.Vector3(pos.x + Math.cos(ang) * r1, 0.04, pos.z + Math.sin(ang) * r1);
+        const pts = jagged(a, b, 5, 0.18, true);
+        // a branch or two off each crack
+        const br = Math.random() < 0.7 ? [pts[Math.floor(pts.length * rand(0.3, 0.6))]] : [];
+        cracks.push({ pts, br: br.map((f) => jagged(f, f.clone().add(new THREE.Vector3(Math.cos(ang + rand(-1, 1)) * 1.6, 0, Math.sin(ang + rand(-1, 1)) * 1.6)), 4, 0.25, true)) });
+      }
+      const dark = new THREE.MeshBasicMaterial({ color: '#0b0d12', transparent: true, opacity: 0.85, depthWrite: false });
+      const glow = glowMat(color, 1), group = new THREE.Group(); group.renderOrder = 3; this.scene.add(group);
+      this.task(0, 2.2, (p) => {
+        group.children.slice().forEach((m) => { group.remove(m); m.geometry.dispose(); });
+        const reveal = Math.min(1, p / 0.12);
+        for (const cr of cracks) {
+          const k = Math.max(2, Math.round(cr.pts.length * reveal));
+          const part = cr.pts.slice(0, k);
+          group.add(polyTube(part, 0.05, dark, 3), polyTube(part, 0.025, glow, 3));
+          if (reveal >= 1) for (const b of cr.br) group.add(polyTube(b, 0.035, dark, 3), polyTube(b, 0.018, glow, 3));
+        }
+        glow.opacity = p < 0.1 ? 1 : Math.max(0, 1 - (p - 0.1) / 0.35);
+        dark.opacity = 0.85 * (p < 0.7 ? 1 : 1 - (p - 0.7) / 0.3);
+      }, () => { this._disposeGroup(group); dark.dispose(); glow.dispose(); });
+    });
+    boom(0, 1);
+    boom(0.38, 0.65);
+  }
+
+  // Eldritch: three beams of crackling force converge on the die from beyond the table, then a rift tears open.
+  _eldritchBlast(pos, c) {
+    const up = screenUp(this.camera), color = c.color || '#c84dff';
+    this._dim(0.5, 2.2, 0.7);
+    const target = pos.clone().add(new THREE.Vector3(0, 0.5, 0));
+    [-0.7, 0.05, 0.75].forEach((ang, i) => {
+      const dir = up.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), ang);
+      const from = pos.clone().addScaledVector(dir, 11).add(new THREE.Vector3(0, 3, 0));
+      const t0 = 0.12 + i * 0.22, beam = this._boltGroup();
+      let next = 0;
+      this.task(t0, 0.5, (p) => {
+        if (this.time < next) return;
+        next = this.time + 0.045;
+        const head = from.clone().lerp(target, Math.min(1, p / 0.25));
+        this._bolt(beam, from, head, { core: '#f6dcff', glow: color, r: 0.035, forks: 2, rough: 0.1 });
+        const f = p < 0.6 ? 1 : 1 - (p - 0.6) / 0.4;
+        beam.userData.core.opacity = f; beam.userData.glow.opacity = 0.6 * f;
+      }, () => this._killBolt(beam));
+      this.at(t0 + 0.125, () => {
+        this.shake(0.3 + 0.12 * i, 0.3);
+        this.flash(pos, color, 60, 0.3);
+        this.particles.play('burst', pos, { colors: ['#f6dcff', color, '#7a2cff'], count: 45, speed: 7, life: 0.45, size: 0.16 }, { strength: 1.2 });
+      });
+    });
+    // the rift: a tear of void under the die, violet at its lips, swirling, closing
+    this.at(0.75, () => {
+      const rift = new THREE.Mesh(new THREE.CircleGeometry(1, 64), new THREE.ShaderMaterial({
+        uniforms: { uTime: { value: 0 }, uAlpha: { value: 1 }, uColor: { value: new THREE.Color(color) } },
+        vertexShader: 'varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+        fragmentShader: `uniform float uTime; uniform float uAlpha; uniform vec3 uColor; varying vec2 vP; ${FX_NOISE}
+          void main(){ float r = length(vP); float a = atan(vP.y, vP.x);
+            float sw = fbm(vec3(cos(a + uTime * 1.5 + r * 4.0) * 2.0, sin(a + uTime * 1.5 + r * 4.0) * 2.0, uTime));
+            float edge = smoothstep(0.55, 0.95, r + 0.25 * (sw - 0.5));
+            vec3 col = mix(vec3(0.01, 0.0, 0.03), uColor * 1.1, edge) * (1.0 - smoothstep(0.92, 1.0, r));
+            float alpha = (1.0 - smoothstep(0.9, 1.0, r)) * uAlpha;
+            gl_FragColor = vec4(col, alpha); }`,
+        transparent: true, depthWrite: false,
+      }));
+      rift.rotation.x = -Math.PI / 2; rift.position.set(pos.x, 0.05, pos.z); rift.renderOrder = -1; this.scene.add(rift);
+      this.task(0, 1.6, (p, dt) => {
+        rift.material.uniforms.uTime.value += dt;
+        rift.scale.setScalar(1.7 * (p < 0.2 ? ease.out(p / 0.2) : p > 0.75 ? 1 - ease.in((p - 0.75) / 0.25) : 1));
+      }, () => this.remove(rift));
+      this.particles.play('swirl', pos, { colors: [color, '#7a2cff', '#f0c8ff'], count: 80, radius: 1.1, size: 0.14 });
+    });
+  }
+
+  // Holy: light breaks over the die. A blinding bloom from above, soft rays wheeling out across the table, a ring
+  // of light rolling outward, motes of light drifting up.
+  _divineLight(pos, c) {
+    const gold = c.color || '#ffe2a0';
+    this._dim(0.4, 2.6, 0.75);
+    // light pours down: a bright bloom gathering over the die
+    const bloom = this.sprite('glow', gold, { additive: true, size: 1, order: 18, depthTest: false });
+    bloom.position.copy(pos).add(new THREE.Vector3(0, 1.2, 0));
+    this.task(0, 2.4, (p) => {
+      const g = p < 0.2 ? ease.out(p / 0.2) : 1;
+      bloom.scale.setScalar(1.0 + 1.6 * g + 0.15 * Math.sin(p * 12));
+      bloom.material.opacity = (p < 0.2 ? g : p > 0.6 ? 1 - (p - 0.6) / 0.4 : 1) * 0.5;
+    }, () => this.remove(bloom));
+    // soft rays fanning out on the table, slowly turning (wide, feathered: light, not spikes)
+    const rays = new THREE.Group(); rays.position.set(pos.x, 0.05, pos.z); rays.renderOrder = 3; this.scene.add(rays);
+    const rayMat = lightBlend(new THREE.ShaderMaterial({
+      uniforms: { uColor: { value: new THREE.Color(gold) }, uAlpha: { value: 0 } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+      fragmentShader: 'uniform vec3 uColor; uniform float uAlpha; varying vec2 vUv; void main(){ float across = 1.0 - abs(vUv.x * 2.0 - 1.0); float a = smoothstep(0.0, 1.0, across) * pow(1.0 - vUv.y, 1.8) * uAlpha; gl_FragColor = vec4(uColor * 1.4 * a, a); }',
+      transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+    const rg = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
+    for (let i = 0; i < 9; i++) { const m = new THREE.Mesh(rg, rayMat); m.rotation.set(-Math.PI / 2, 0, (i / 9) * Math.PI * 2 + rand(-0.15, 0.15)); m.scale.set(rand(1.4, 2.0), rand(3.2, 4.6), 1); m.position.y = 0; rays.add(m); }
+    this.task(0.2, 2.2, (p, dt) => { rays.rotation.y += dt * 0.35; rayMat.uniforms.uAlpha.value = 0.55 * (p < 0.15 ? p / 0.15 : p > 0.6 ? 1 - (p - 0.6) / 0.4 : 1); rays.scale.setScalar(0.6 + 0.4 * ease.out(Math.min(1, p / 0.3))); },
+      () => { this.scene.remove(rays); rg.dispose(); rayMat.dispose(); });
+    this.at(0.25, () => {
+      this.flash(pos, '#fff1c8', 40, 0.6);
+      this.shake(0.2, 0.35);
+      this.shockwave(pos, gold, { from: 1, to: 4.5, dur: 1.1, width: 0.06 });
+      this.particles.play('halo', pos, { colors: [gold, '#fff6dc', '#ffffff'], rings: 2, count: 50, speed: 1.8, life: 1.6, size: 0.12 });
+      for (let k = 0; k < 4; k++) this.at(k * 0.3, () => this.particles.play('motes', pos, { colors: [gold, '#ffffff'], count: 30, speed: 1.4, life: 2 }));
+    });
   }
 
   // ---- helpers shared by the DM set pieces

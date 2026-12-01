@@ -48,25 +48,14 @@
     }
   ],
   "effects": {
-    "crit": [
-      {
-        "preset": "smite",
-        "colors": [
-          "#ffffff",
-          "#b8e0ff",
-          "#6fa8ff"
-        ]
-      },
-      {
-        "preset": "burst",
-        "colors": [
-          "#ffffff",
-          "#9fd2ff"
-        ],
-        "count": 50,
-        "speed": 9
-      }
-    ],
+    "crit": {
+      "preset": "lightningStrike",
+      "glowColor": "#a98cff",
+      "dice": [
+        "d20"
+      ],
+      "value": "max"
+    },
     "fumble": {
       "preset": "fizzle",
       "colors": [
