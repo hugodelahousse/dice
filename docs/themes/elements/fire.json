@@ -3,10 +3,10 @@
   "name": "Fire",
   "category": "Elements",
   "description": "A die made of fire: its whole body burns, flames licking off its edges. Charred black numerals with a glowing rim.",
-  "foreground": "#fff4d6",
+  "foreground": "#3d0c03",
   "background": "#ffd9a8",
-  "outline": "#2a0802",
-  "outlineWidth": 0.08,
+  "outline": "none",
+  "outlineWidth": 0.045,
   "edge": "none",
   "material": "pristine",
   "surface": {
@@ -71,9 +71,9 @@
   },
   "stageBackground": "#140b0a",
   "numeralStyle": {
-    "kind": "flame",
+    "kind": "halo",
     "color": "#ff9a2e",
-    "tip": "#ff4a10"
+    "line": "#ffcf7a"
   },
   "labelMode": "image"
 }
