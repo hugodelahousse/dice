@@ -2,45 +2,50 @@
   "id": "element-eldritch",
   "name": "Eldritch",
   "category": "Elements",
-  "description": "Void-violet glass with a vortex turning inside, motes falling into a dark heart. Sickly green numerals.",
-  "foreground": "#a6ffb8",
-  "background": "#2b1342",
-  "outline": "#0a0412",
-  "outlineWidth": 0.05,
+  "description": "A shard of the void: crackling violet force in the dark, an eye inside that watches you back, shadow coiling off its edges. Glowing violet numerals.",
+  "foreground": "#f0c8ff",
+  "background": "#b48cf0",
+  "outline": "#120418",
+  "outlineWidth": 0.07,
   "edge": "none",
   "material": "pristine",
   "surface": {
-    "roughness": 0.12,
+    "roughness": 0.0,
+    "metalness": 0,
     "transmission": 1,
-    "thickness": 1.2,
-    "ior": 1.4,
-    "attenuationColor": "#5a2a8c",
-    "attenuationDistance": 1.6
+    "thickness": 0,
+    "ior": 1.0,
+    "clearcoat": 0,
+    "specularIntensity": 0.35
   },
   "font": {
     "family": "Cinzel Decorative",
     "weight": 700,
     "url": "https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700&display=swap"
   },
-  "emissive": {
-    "color": "#7dff9b",
-    "intensity": 0.55
-  },
   "sculpt": [
     {
-      "kind": "core",
-      "side": "back",
-      "color": "#160a24",
-      "size": 0.96,
-      "intensity": 1,
-      "glow": false
+      "kind": "body",
+      "element": "void"
     },
     {
-      "kind": "vortex",
+      "kind": "eye",
+      "iris": "#c84dff",
+      "iris2": "#8fff9f",
+      "size": 0.82
+    },
+    {
+      "kind": "flames",
+      "dark": true,
       "colors": [
-        "#7dff9b",
-        "#b27dff"
-      ]
+        "#3a1650",
+        "#24093a",
+        "#14041f",
+        "#08020d"
+      ],
+      "reach": 0.45,
+      "intensity": 1,
+      "shells": 3
     }
   ],
   "effects": {
@@ -48,31 +53,37 @@
       {
         "preset": "swirl",
         "colors": [
-          "#7dff9b",
-          "#b27dff",
-          "#e6ffe9"
+          "#c84dff",
+          "#7a2cff",
+          "#f0c8ff"
         ],
         "count": 160
       },
       {
-        "preset": "nova",
+        "preset": "burst",
         "colors": [
-          "#7dff9b",
-          "#b27dff",
+          "#e6a8ff",
+          "#c84dff",
           "#ffffff"
-        ]
+        ],
+        "count": 60,
+        "speed": 9
       }
     ],
     "fumble": {
       "preset": "fizzle",
       "colors": [
-        "#3c2a4a",
-        "#24182e"
+        "#2a1636",
+        "#170a20"
       ],
       "sparkColors": [
-        "#7dff9b"
+        "#c84dff"
       ]
     }
   },
-  "stageBackground": "#0d0812"
+  "stageBackground": "#0d0812",
+  "emissive": {
+    "color": "#d07bff",
+    "intensity": 0.5
+  }
 }

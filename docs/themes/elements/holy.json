@@ -2,19 +2,20 @@
   "id": "element-holy",
   "name": "Holy",
   "category": "Elements",
-  "description": "Frosted white crystal with rays of light breathing out of a golden heart. Gilded numerals.",
-  "foreground": "#5c3a06",
-  "background": "#f6efe0",
-  "outline": "#fff6e0",
+  "description": "A die made of light: radiant gold-white, rays turning slowly inside, a breathing corona. Dark gilded numerals.",
+  "foreground": "#4a2c02",
+  "background": "#fff3d6",
+  "outline": "#fff8e6",
   "edge": "none",
   "material": "pristine",
   "surface": {
-    "roughness": 0.14,
+    "roughness": 0.0,
+    "metalness": 0,
     "transmission": 1,
-    "thickness": 1.0,
-    "ior": 1.45,
-    "attenuationColor": "#ffe9bf",
-    "attenuationDistance": 3
+    "thickness": 0,
+    "ior": 1.0,
+    "clearcoat": 0,
+    "specularIntensity": 0.35
   },
   "font": {
     "family": "Cinzel",
@@ -23,19 +24,12 @@
   },
   "sculpt": [
     {
-      "kind": "core",
-      "side": "back",
-      "color": "#a88a52",
-      "size": 0.96,
-      "intensity": 1,
-      "glow": false
+      "kind": "body",
+      "element": "light"
     },
     {
-      "kind": "rays",
-      "color": "#ffe6a8",
-      "rays": 16,
-      "width": 0.04,
-      "intensity": 3
+      "kind": "corona",
+      "color": "#ffe2a0"
     }
   ],
   "effects": {

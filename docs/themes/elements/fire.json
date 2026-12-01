@@ -2,38 +2,37 @@
   "id": "element-fire",
   "name": "Fire",
   "category": "Elements",
-  "description": "Charcoal shot with lava cracks, wreathed in living flame. White-hot numerals that stay readable through the fire.",
-  "foreground": "#ffe3a0",
-  "background": "#1b0e0a",
-  "outline": "#3a1206",
-  "outlineWidth": 0.05,
+  "description": "A die made of fire: its whole body burns, flames licking off its edges. Charred black numerals with a glowing rim.",
+  "foreground": "#1a0904",
+  "background": "#ffd9a8",
+  "outline": "#ffcf7a",
+  "outlineWidth": 0.06,
   "edge": "none",
   "material": "pristine",
   "surface": {
-    "roughness": 0.45,
-    "clearcoat": 0.3
+    "roughness": 0.0,
+    "metalness": 0,
+    "transmission": 1,
+    "thickness": 0,
+    "ior": 1.0,
+    "clearcoat": 0,
+    "specularIntensity": 0.35
   },
   "font": {
     "family": "Cinzel",
     "weight": 700,
     "url": "https://fonts.googleapis.com/css2?family=Cinzel:wght@700&display=swap"
   },
-  "texture": {
-    "src": "assets/tex-embers.svg",
-    "opacity": 0.7
-  },
-  "emissive": {
-    "color": "#ff9a3c",
-    "intensity": 0.6
-  },
-  "engrave": {
-    "depth": 1.6
-  },
   "sculpt": [
     {
+      "kind": "body",
+      "element": "fire"
+    },
+    {
       "kind": "flames",
-      "reach": 0.42,
-      "intensity": 1.9
+      "reach": 0.35,
+      "intensity": 1.7,
+      "shells": 3
     }
   ],
   "effects": {
