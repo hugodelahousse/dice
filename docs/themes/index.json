@@ -1,29 +1,5 @@
 [
   {
-    "id": "classic-ivory",
-    "name": "Classic Ivory",
-    "file": "classic-ivory.json",
-    "group": "Basics"
-  },
-  {
-    "id": "obsidian-gold",
-    "name": "Obsidian & Gold",
-    "file": "obsidian-gold.json",
-    "group": "Basics"
-  },
-  {
-    "id": "sea-glass",
-    "name": "Sea Glass",
-    "file": "sea-glass.json",
-    "group": "Basics"
-  },
-  {
-    "id": "fenwick-chronoburst",
-    "name": "Fenwick — Chronoburst",
-    "file": "fenwick/chronoburst.json",
-    "group": "Fenwick"
-  },
-  {
     "id": "fenwick-midnight-fireworks",
     "name": "Fenwick",
     "file": "fenwick/midnight-fireworks.json",
@@ -33,12 +9,6 @@
     "id": "fenwick-firebrand",
     "name": "Fenwick — Firebrand",
     "file": "fenwick/firebrand.json",
-    "group": "Fenwick"
-  },
-  {
-    "id": "fenwick-pocket-watch",
-    "name": "Fenwick — Pocket Watch",
-    "file": "fenwick/pocket-watch.json",
     "group": "Fenwick"
   },
   {

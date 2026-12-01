@@ -58,22 +58,23 @@ def sunrays():
     save('tex-sunrays.svg', b)
 
 # ---------------- Elandar ----------------
-def leaf(x, y, s, rot, fill, vein='#5a2e12'):
-    return (f'<g transform="translate({x} {y}) rotate({rot}) scale({s})">'
-            f'<path d="M0 -20 C14 -12 14 10 0 20 C-14 10 -14 -12 0 -20 Z" fill="{fill}" stroke="{vein}" stroke-width="2.5"/>'
-            f'<path d="M0 -16 L0 22" stroke="{vein}" stroke-width="2"/></g>')
-
-def leaves_tex():
-    random.seed(5)
+def wind_tex():
+    """Fine wind currents: long, thin flowing lines with the odd curl. No pictures, just movement."""
+    random.seed(11)
     b = ''
-    for _ in range(9):
-        b += f'<path d="M{random.uniform(-20,200):.0f} {random.uniform(0,256):.0f} q40 -18 80 0 t80 0" fill="none" stroke="#c9d3b4" stroke-width="1.6" opacity=".5"/>'
-    for _ in range(11):
-        b += leaf(random.uniform(10, 246), random.uniform(10, 246), random.uniform(.5, .9), random.uniform(0, 360),
-                  random.choice(['#a0522d', '#c27a2c', '#8a6a2a']), vein='#3a2a14')
-    save('tex-leaves.svg', b)
+    for k in range(8):
+        y = 18 + k * 31 + random.uniform(-6, 6)
+        a1, a2 = random.uniform(8, 16), random.uniform(8, 16)
+        x0 = random.uniform(-30, 10)
+        b += (f'<path d="M{x0:.0f} {y:.0f} c50 {-a1:.0f} 90 {a1:.0f} 140 0 s90 {a2:.0f} 150 0" fill="none" stroke="#d7dcc6" '
+              f'stroke-width="{random.uniform(0.9, 1.5):.1f}" stroke-linecap="round" opacity="{random.uniform(.35, .6):.2f}"/>')
+    for _ in range(3):  # a few curls where the wind turns back on itself
+        x, y, r = random.uniform(40, 216), random.uniform(40, 216), random.uniform(9, 14)
+        b += (f'<path d="M{x - 3 * r:.0f} {y + r:.0f} q{2 * r:.0f} 0 {3 * r:.0f} {-r:.0f} a{r:.0f} {r:.0f} 0 1 0 {-r:.0f} {r:.0f}" fill="none" '
+              f'stroke="#d7dcc6" stroke-width="1.1" stroke-linecap="round" opacity=".45"/>')
+    save('tex-wind.svg', b)
 
 
-for fn in (starfield, filigree, sunrays, leaves_tex):
+for fn in (starfield, filigree, sunrays, wind_tex):
     fn()
 print(sorted(os.listdir(OUT)))

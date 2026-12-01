@@ -16,7 +16,7 @@ Preview, roll and export custom 3D dice: d4, d6, d8, d10, d12, d20 and percentil
 
 ```bash
 python3 -m http.server -d docs 8000      # open http://localhost:8000
-node tools/preview.mjs --theme docs/themes/obsidian-gold.json --out shot.png   # needs playwright
+node tools/preview.mjs --theme docs/themes/party/marxim.json --out shot.png   # needs playwright
 ```
 
 ## Installing in Foundry from a link

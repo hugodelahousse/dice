@@ -5,8 +5,8 @@ Dice So Nice! colorset + dice presets when exported.
 
 ```jsonc
 {
-  "id": "fenwick-chronoburst",          // slug, also the exported module id prefix
-  "name": "Fenwick — Chronoburst",       // shown in the picker and in Dice So Nice settings
+  "id": "fenwick-firebrand",            // slug, also the exported module id prefix
+  "name": "Fenwick — Firebrand",         // shown in the picker and in Dice So Nice settings
   "description": "One sentence.",
   "category": "Fenwick",                 // Dice So Nice colorset category
   "author": "optional",

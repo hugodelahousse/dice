@@ -663,21 +663,29 @@ export class SetPieces {
     const pillarGeo = new THREE.CylinderGeometry(0.8, 1.0, 6, 64, 1, true);
     pillarGeo.translate(0, 3, 0);
     const pillar = mk(pillarGeo, 1);
-    pillar.position.set(pos.x, 0, pos.z);
+    // Seen from above, an upright pillar beside the screen centre leans outward and looks off-centre. Aim the pillar
+    // and dome along the viewer's line of sight through the die instead, so the aura always reads as centred on it.
+    const cam = this.local(this.camera);
+    const sight = cam.clone().sub(pos).normalize();
+    const foot = sight.y > 0.2 ? new THREE.Vector3().copy(pos).addScaledVector(sight, -pos.y / sight.y) : new THREE.Vector3(pos.x, 0, pos.z); // where that line meets the table
+    const aim = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), sight.y > 0.2 ? sight : new THREE.Vector3(0, 1, 0));
+    pillar.position.copy(foot);
+    pillar.quaternion.copy(aim);
     // dome
     const dome = mk(new THREE.SphereGeometry(1, 64, 24, 0, Math.PI * 2, 0, Math.PI / 2), 0);
-    dome.position.set(pos.x, 0, pos.z);
+    dome.position.copy(foot);
+    dome.quaternion.copy(aim);
     // floor sigil
     const sigilMat = lightBlend(new THREE.MeshBasicMaterial({ map: artTexture('sigil', c.sigilColor || '#ffe7a6'), transparent: true,
       depthWrite: false, blending: THREE.NormalBlending, opacity: 0 }));
     const sigil = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), sigilMat);
     sigil.rotation.x = -Math.PI / 2;
-    sigil.position.set(pos.x, 0.05, pos.z);
+    sigil.position.set(foot.x, 0.05, foot.z);
     sigil.renderOrder = 4;
     this.scene.add(sigil);
     // big soft glow behind the die
     const halo = this.sprite('glow', c.auraColor || '#ffd98a', { additive: true, size: 1, order: 3 });
-    halo.position.set(pos.x, pos.y + 1, pos.z - 0.5);
+    halo.position.copy(pos).addScaledVector(sight, 1);
 
     const total = 2.8;
     this.flash(pos, color, 30, 1.6);
@@ -811,7 +819,7 @@ export class SetPieces {
     const S = c.size || 1; // creature scale (units; a d20 is ~2.2 across)
     const path = new THREE.CatmullRomCurve3([
       at(0, 0, 0.8), at(1.0, 0.9, 2.0), at(2.2, 0.4, 2.4), at(2.0, -1.1, 2.2), at(0.4, -1.6, 2.0), at(-1.6, -1.2, 2.2),
-      at(-2.2, 0.3, 2.4), at(-1.2, 1.5, 2.2), at(0.3, 1.2, 1.8), at(0.1, 0.3, 0.9), at(0, 0, 0.6),
+      at(-2.2, 0.3, 2.4), at(-1.2, 1.5, 2.2), at(0.4, 1.3, 2.2), at(0.9, 0.3, 2.3), at(0.3, -0.5, 2.4),
     ], false, 'centripetal');
     const dur = c.duration || 4.2;
     const cols = (c.colors || ['#ffd27a', '#ff9a2e', '#ff5a1a', '#b8200e']).map((x) => new THREE.Color(x));
@@ -850,8 +858,9 @@ export class SetPieces {
       }
       body = flames[0];
     }
-    let fade = 0;
+    let fade = 0, rush = 0;
     const stepped = {};
+    const cam = this.local(this.camera);
     const ferretFrame = (t, time, dt) => {
       // head follows the path; the body trails behind along the path, rippling sideways
       const head = Math.min(0.999, t);
@@ -865,6 +874,19 @@ export class SetPieces {
         const wave = Math.sin(s * 9 - time * 8) * 0.3 * S * Math.min(1, 0.1 + s * 1.6); // serpentine
         p0.addScaledVector(side, wave);
         spine.push({ p: p0.clone(), side: side.clone(), tan: tan.clone(), s, out: raw >= 0 ? 1 : 0 }); // out: has left the die
+      }
+      // finale: it turns and flies straight at the viewer. Each point slides up its line of sight toward the camera
+      // (head first, the body following), so it swells until it fills the screen.
+      if (rush > 0) {
+        for (const sp of spine) {
+          const u = clamp01(rush * 1.4 - sp.s * 0.4);
+          sp.p.lerp(cam, 0.9 * u * u * u);
+        }
+        for (let k = 0; k <= SEG; k++) {
+          const a = spine[Math.max(0, k - 1)].p, b = spine[Math.min(SEG, k + 1)].p, sp = spine[k];
+          sp.tan.subVectors(a, b).normalize();
+          if (Math.abs(sp.tan.y) < 0.98) sp.side.set(-sp.tan.z, 0, sp.tan.x).normalize();
+        }
       }
       if (body) {
         const sc = L / len, pa = posAttr.array, na = nrmAttr.array, ta = tanAttr.array;
@@ -942,16 +964,14 @@ export class SetPieces {
     let time = 0;
     this.task(0, dur, (p, dt) => {
       time += dt;
-      fade = Math.min(1, p / 0.06) * (p > 0.96 ? 1 - (p - 0.96) / 0.04 : 1);
+      rush = clamp01((p - 0.64) / 0.36);
+      fade = Math.min(1, p / 0.06) * (p > 0.93 ? 1 - (p - 0.93) / 0.07 : 1);
       ferretFrame(ease.inOut(p) * 0.85 + p * 0.15, time, dt);
     }, () => { for (const m of flames) { this.scene.remove(m); m.material.dispose(); } body?.geometry.dispose(); });
-    // the dive: explodes into a fire burst
-    this.at(dur, () => {
-      this.shake(0.5, 0.45);
-      this.flash(pos, '#ff8a2a', SEG, 0.5);
-      this.shockwave(pos, '#ffb347', { to: 6, dur: 0.6, width: 0.05 });
-      P._shell({ x: pos.x, y: pos.y + 0.8, z: pos.z }, { count: 50, speed: 4.5, life: 1.0, size: 0.18, crackle: true }, ['#ffcf5c', '#ff8a2a', '#ff5a1a'], 'peony', true);
-      P.play('burst', { x: pos.x, y: 0.3, z: pos.z }, { colors: ['#ff8a2a', '#d8361c', '#ffcf5c'], count: SEG, speed: 7, life: 0.7 }, { strength: 1.5 });
+    // it passes through the screen in a wash of firelight
+    this.at(dur * 0.93, () => {
+      this.shake(0.45, 0.4);
+      this.flash(pos, '#ff9a2e', 110, 0.55);
     });
   }
 
@@ -1075,7 +1095,7 @@ export class SetPieces {
     // burn away, shedding embers
     this.task(t4, T.burn, (p) => {
       mat.uniforms.uBurn.value = ease.inOut(p) * 1.05;
-      seal.material.opacity = p < 0.75 ? 1 : 1 - (p - 0.75) / 0.25; // the seal outlasts the page
+      seal.material.opacity = 1 - clamp01((p - 0.45) / 0.3); // the seal goes as the fire reaches the foot of the page
       for (let i = 0; i < 10; i++) {
         const x = rand(-W / 2, W / 2), z = rand(-H / 2, H / 2);
         const wp = this.local(page, new THREE.Vector3(x, z, 0));

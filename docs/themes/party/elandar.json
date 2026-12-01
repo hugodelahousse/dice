@@ -1,7 +1,7 @@
 {
   "id": "elandar-wind",
   "name": "Elandar",
-  "description": "Matte olive with autumn leaves caught in the wind. Bone numerals; his emblem on the 20.",
+  "description": "Matte olive crossed by fine currents of wind. Bone numerals; his emblem on the 20.",
   "foreground": "#eadfc4",
   "background": "#3e4630",
   "outline": "#1b2014",
@@ -13,8 +13,8 @@
     "url": "https://fonts.googleapis.com/css2?family=Marcellus:wght@400&display=swap"
   },
   "texture": {
-    "src": "assets/tex-leaves.svg",
-    "opacity": 0.18
+    "src": "assets/tex-wind.svg",
+    "opacity": 0.3
   },
   "effects": {
     "crit": {
