@@ -129,7 +129,14 @@ function buildSet(root, base, theme, assets, setId, labelMode, folder) {
           if (!on) continue;
           preset[key] ||= preset.labels.map(() => '');
           const mpath = `${dir}labels/${type}/${v}${suffix}.png`;
-          root.file(mpath, png(renderLabelImage(theme, assets, centredFace(faceIndex), type, faceIndex, 256, mode)), B64);
+          let map = renderLabelImage(theme, assets, centredFace(faceIndex), type, faceIndex, 256, mode);
+          if (mode === 'mask') {
+            // Dice So Nice draws text numerals into the glow map at 60% grey: match it, so art and numerals glow alike
+            const dim = document.createElement('canvas'); dim.width = map.width; dim.height = map.height;
+            const dx = dim.getContext('2d'); dx.fillStyle = '#000'; dx.fillRect(0, 0, dim.width, dim.height); dx.globalAlpha = 0.6; dx.drawImage(map, 0, 0);
+            map = dim;
+          }
+          root.file(mpath, png(map), B64);
           preset[key][v - 1] = `${base}/${mpath}`;
         }
       }
@@ -165,7 +172,7 @@ function buildSet(root, base, theme, assets, setId, labelMode, folder) {
     visibility: 'visible',
   };
   if (theme.texture) colorset.textureComposite = theme.texture.composite || 'source-over';
-  return { id: setId, name, texture, colorset, presets, surface, opacity: bodyOpacity(theme), effects, font: theme.font?.url ? { family: theme.font.family, weight: theme.font.weight, url: theme.font.url } : null };
+  return { id: setId, name, textGlow: labelMode !== 'image' && !!theme.emissive, texture, colorset, presets, surface, opacity: bodyOpacity(theme), effects, font: theme.font?.url ? { family: theme.font.family, weight: theme.font.weight, url: theme.font.url } : null };
 }
 
 function diceScript(title, sets, { defaults, runtime = './js/forge-runtime.js', version = '', moduleId = '' }) {
@@ -174,6 +181,8 @@ import { DiceSystem, DiceSFX } from '../../../dice-so-nice/api.js';
 
 // One entry per dice set: system + colorset + presets, material settings and special effects.
 const SETS = ${JSON.stringify(sets, null, 1)};
+// Effects play this much larger than their size relative to the die in Dice Forge (they read small at the table).
+const FX_SCALE = 1.3;
 // Register effects as Dice So Nice defaults (d20 = 20 / 1)? Off for multi-set packs: each player picks their own.
 const SET_DEFAULTS = ${defaults};
 
@@ -195,7 +204,7 @@ function makeEffect(effect) {
     async play() {
       const { ForgeStage, warmUp } = await loadRuntime();
       await warmUp(this.box); // first time only: compile shaders before animating
-      this.stage = new ForgeStage(this.box, this.dicemesh, effect.cfg, effect.kind);
+      this.stage = new ForgeStage(this.box, this.dicemesh, effect.cfg, effect.kind, FX_SCALE);
       this.renderReady = true;
     }
     render() {
@@ -238,6 +247,9 @@ Hooks.once('diceSoNiceReady', async (dice3d) => {
     for (const p of set.presets) {
       const preset = { ...p, system: set.id, colorset: set.colorset.name };
       if (preset.emissive) preset.emissive = parseInt(String(preset.emissive).replace('#', ''), 16);
+      // Text numerals reach the glow map at 60% grey (and darker still under "Realistic lighting", which reads the map
+      // as sRGB): raise the intensity so they glow as brightly as our full-white image numerals did.
+      if (set.textGlow && preset.emissiveIntensity) preset.emissiveIntensity *= dice3d.DiceFactory?.realisticLighting ? 3.1 : 1.67;
       const shape = p.shape || SHAPES[p.type];
       delete preset.shape;
       dice3d.addDicePreset(preset, shape);

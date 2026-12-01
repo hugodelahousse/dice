@@ -2,7 +2,7 @@
   "id": "elandar-wind-dice",
   "title": "Elandar (Dice So Nice!)",
   "description": "Polished jade, clouded and veined like the real stone. Bone numerals; his emblem on the 20.",
-  "version": "2026.12.1.46",
+  "version": "2026.12.1.105",
   "authors": [
     {
       "name": "Dice Forge"
@@ -13,7 +13,7 @@
     "verified": "14"
   },
   "esmodules": [
-    "scripts/rt-2026-12-1-46/dice.js"
+    "scripts/rt-2026-12-1-105/dice.js"
   ],
   "styles": [
     "styles/fonts.css"
