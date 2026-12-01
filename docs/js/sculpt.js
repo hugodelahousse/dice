@@ -543,7 +543,7 @@ function corona(poly, o, geometry) {
  * across the table. Pair it with the "storm" body, which flashes on the same clock.
  */
 function thunder(poly, o, geometry) {
-  const g = new THREE.Group(), color = new THREE.Color(o.color || '#dcecff'), period = o.period || 3.2, beats = [0, 0.42];
+  const g = new THREE.Group(), color = new THREE.Color(o.color || '#dcecff'), period = o.period || 3.2, beats = o.beats || [0, 0.42];
   const cracks = shaderMaterial({
     uniforms: { uColor: { value: color }, uGlow: { value: 0 }, uSeed: { value: 0 }, uR: { value: poly.R } },
     vertexShader: 'varying vec3 vQ; uniform float uR; void main(){ vQ = position / uR; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
@@ -585,7 +585,8 @@ function thunder(poly, o, geometry) {
     transparent: true, depthWrite: false, side: THREE.DoubleSide,
   }));
   const waves = beats.map(() => { const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), waveMat()); m.renderOrder = 10; m.layers.enableAll(); m.frustumCulled = false; return m; });
-  g.add(skin, pulse, ...waves);
+  g.add(skin);
+  if (!o.cracksOnly) g.add(pulse, ...waves);
   const flat = new THREE.Quaternion(), wq = new THREE.Quaternion(), spin = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0);
   skin.onBeforeRender = () => {
     const t = clock(), k = Math.floor(t / period), a = t - k * period;
@@ -956,7 +957,52 @@ function quake(poly, o) {
   return g;
 }
 
-const BUILDERS = { rope, wire, core, firework, flames, lightning, vortex, rays, waves, body, corona, thunder, eye, storm, radiance, plasma, sonic, quake };
+/**
+ * Little explosions crackling in and around the die: sharp white-blue pops, each throwing jagged cracks of light
+ * outward for a blink. Busiest right after a boom (same clock as the sound body: `period`, beats at 0 and 0.35 s).
+ */
+function crackle(poly, o) {
+  const g = new THREE.Group(), R = poly.R, period = o.period || 4, M = o.pops || 16, RAYS = 8;
+  const hot = new THREE.Color(o.color || '#dff0ff').multiplyScalar(1.8);
+  const cores = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshBasicMaterial({ color: hot }), M);
+  const rays = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.25, 1, 1, 4, 1).translate(0, 0.5, 0), new THREE.MeshBasicMaterial({ color: hot }), M * RAYS);
+  for (const m of [cores, rays]) { m.frustumCulled = false; m.layers.enableAll(); g.add(m); }
+  const pops = Array.from({ length: M }, () => ({ age: 9, life: 0.2, p: new THREE.Vector3(), size: 0, dirs: [] }));
+  const Mx = new THREE.Matrix4(), q = new THREE.Quaternion(), S = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3();
+  let last = null, lastBoom = -1, next = 0;
+  const pop = (strong) => {
+    const p = pops.find((x) => x.age > x.life) || pops[0];
+    const inside = Math.random() < 0.55, dir = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
+    p.p.copy(dir).multiplyScalar(inside ? poly.inr * (0.15 + 0.55 * Math.random()) : R * (1.15 + 0.7 * Math.random()));
+    p.age = 0; p.life = 0.3 + Math.random() * 0.2; p.size = R * (strong ? 0.2 : 0.09 + 0.07 * Math.random());
+    p.dirs = Array.from({ length: RAYS }, () => ({ d: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(), l: 0.5 + Math.random() }));
+  };
+  cores.onBeforeRender = () => {
+    const t = clock(), dt = last == null ? 0 : Math.min(0.05, t - last); last = t;
+    const k = Math.floor(t / period), a = t - k * period;
+    if (k !== lastBoom && a < 0.1) { lastBoom = k; for (let i = 0; i < 6; i++) pop(true); }
+    // the ringing after a boom fades into an occasional crackle
+    const rate = 2.5 + 16 * Math.exp(-a * 1.6);
+    if (t > next) { pop(false); next = t + (-Math.log(Math.random() + 1e-6)) / rate; }
+    pops.forEach((p, i) => {
+      p.age += dt;
+      const u = p.age / p.life;
+      if (u >= 1) { cores.setMatrixAt(i, Mx.makeScale(0, 0, 0)); for (let j = 0; j < RAYS; j++) rays.setMatrixAt(i * RAYS + j, Mx.makeScale(0, 0, 0)); return; }
+      const flash = u < 0.25 ? u / 0.25 : 1 - (u - 0.25) / 0.75;
+      cores.setMatrixAt(i, Mx.compose(p.p, q.identity(), S.setScalar(p.size * (0.6 + 0.6 * flash))));
+      p.dirs.forEach((r, j) => {
+        q.setFromUnitVectors(Y, r.d);
+        const len = p.size * 4 * r.l * Math.min(1, u * 4), w = p.size * 0.2 * flash;
+        rays.setMatrixAt(i * RAYS + j, Mx.compose(P.copy(p.p), q, S.set(w, len, w)));
+      });
+    });
+    cores.instanceMatrix.needsUpdate = true; rays.instanceMatrix.needsUpdate = true;
+  };
+  g.mixer = { update() {} };
+  return g;
+}
+
+const BUILDERS = { rope, wire, core, firework, flames, lightning, vortex, rays, waves, body, corona, thunder, eye, storm, radiance, plasma, sonic, quake, crackle };
 
 /** Add a theme's sculpted pieces to a die mesh (returns the group added, or null). */
 export function decorate(mesh, sculpt) {
@@ -971,7 +1017,7 @@ export function decorate(mesh, sculpt) {
 }
 
 /** Does this theme need a continuous render (animated pieces)? */
-export const isAnimated = (sculpt) => !!sculpt?.some((o) => ['firework', 'flames', 'lightning', 'vortex', 'rays', 'waves', 'body', 'corona', 'thunder', 'eye', 'storm', 'radiance', 'plasma', 'sonic', 'quake'].includes(o.kind));
+export const isAnimated = (sculpt) => !!sculpt?.some((o) => ['firework', 'flames', 'lightning', 'vortex', 'rays', 'waves', 'body', 'corona', 'thunder', 'eye', 'storm', 'radiance', 'plasma', 'sonic', 'quake', 'crackle'].includes(o.kind));
 
 /**
  * A see-through (transmission) body would also turn its numerals to glass. Mask them out: transmission only where

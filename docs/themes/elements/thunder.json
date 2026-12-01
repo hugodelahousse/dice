@@ -2,7 +2,7 @@
   "id": "element-thunder",
   "name": "Thunder",
   "category": "Elements",
-  "description": "Thunder you can feel: a resonating storm crystal whose heart rings with pressure waves, and on every boom… boom the table jumps — grit and pebbles hop off it and a ring of dust billows out. Pale silver numerals.",
+  "description": "Thunder you can feel: a resonating storm crystal crackling with little explosions inside and around it; on every boom… boom its skin cracks with light and the table jumps — grit and dust fly. Pale silver numerals.",
   "foreground": "#f4f8ff",
   "background": "#9fb0cc",
   "outline": "#0a0f1c",
@@ -26,6 +26,20 @@
     {
       "kind": "body",
       "element": "sound"
+    },
+    {
+      "kind": "thunder",
+      "cracksOnly": true,
+      "period": 4,
+      "beats": [
+        0,
+        0.35
+      ],
+      "color": "#dcecff"
+    },
+    {
+      "kind": "crackle",
+      "period": 4
     },
     {
       "kind": "quake",
