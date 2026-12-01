@@ -1,0 +1,12 @@
+{
+  "name": "dice-forge",
+  "private": true,
+  "type": "module",
+  "description": "Design custom 3D dice and their animations, preview them online, export them to Foundry VTT (Dice So Nice!).",
+  "bin": { "forge": "tools/forge.mjs" },
+  "scripts": {
+    "forge": "node tools/forge.mjs",
+    "test": "node tools/test-roundtrip.mjs",
+    "publish-modules": "node tools/publish-modules.mjs"
+  }
+}

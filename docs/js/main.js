@@ -1,5 +1,5 @@
 import { DiceScene } from './scene.js';
-import { MATERIALS, normalizeTheme, loadThemeAssets, bodyOpacity } from './faces.js';
+import { normalizeTheme, loadThemeAssets } from './faces.js';
 import { buildDsnModule } from './export-dsn.js';
 
 const $ = (s) => document.querySelector(s);
@@ -165,7 +165,6 @@ async function useTheme(theme, baseUrl) {
   if (theme.stageBackground) scene.setBackground(theme.stageBackground);
   else scene.setBackground('#1d1a24');
   renderFxButtons();
-  syncCustomize();
 }
 
 // ---------- effects ----------
@@ -212,37 +211,26 @@ async function importPack(source, label = 'pack') {
 }
 window.importPack = importPack; // for automation
 
-// ---------- customize ----------
-function syncCustomize() {
-  const t = state.theme;
-  const toHex = (c) => (typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? c : '#888888');
-  $('#c-fg').value = toHex(t.foreground);
-  $('#c-bg').value = toHex(Array.isArray(t.background) ? t.background[0] : t.background);
-  $('#c-ol').value = toHex(t.outline);
-  $('#c-edge').value = toHex(t.edge);
-  $('#c-mat').value = t.material;
-  $('#c-noout').checked = !t.outline || t.outline === 'none';
-  $('#c-noedge').checked = !t.edge || t.edge === 'none';
-  $('#c-op').value = bodyOpacity(t);
-  $('#c-op-val').textContent = Math.round(bodyOpacity(t) * 100) + '%';
+// ---------- shared themes ----------
+// tools/forge.mjs link: the whole theme (assets inlined as data: URLs) deflated into the URL hash, #t=…
+async function themeFromHash() {
+  const m = location.hash.match(/^#t=([A-Za-z0-9_-]+)/);
+  if (!m) return null;
+  const b64 = m[1].replace(/-/g, '+').replace(/_/g, '/');
+  const bytes = Uint8Array.from(atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4)), (c) => c.charCodeAt(0));
+  const text = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+  return JSON.parse(text);
 }
-let customizeTimer;
-function onCustomize() {
-  clearTimeout(customizeTimer);
-  customizeTimer = setTimeout(async () => {
-    const t = { ...state.theme };
-    t.foreground = $('#c-fg').value;
-    t.background = $('#c-bg').value;
-    t.outline = $('#c-noout').checked ? 'none' : $('#c-ol').value;
-    t.edge = $('#c-noedge').checked ? 'none' : $('#c-edge').value;
-    t.material = $('#c-mat').value;
-    t.opacity = +$('#c-op').value;
-    $('#c-op-val').textContent = Math.round(t.opacity * 100) + '%';
-    t.id = (state.theme.id || 'custom').replace(/-custom$/, '') + '-custom';
-    t.name = (state.theme.name || 'Custom').replace(/ \(custom\)$/, '') + ' (custom)';
-    state.theme = normalizeTheme(t);
-    await scene.setTheme(state.theme, state.themeBase);
-  }, 120);
+// drop a theme .json (its assets as data: URLs or absolute URLs) anywhere on the page
+function enableDrop() {
+  addEventListener('dragover', (e) => e.preventDefault());
+  addEventListener('drop', async (e) => {
+    e.preventDefault();
+    const f = [...(e.dataTransfer?.files || [])].find((x) => /\.json$/i.test(x.name));
+    if (!f) return;
+    try { await useTheme(JSON.parse(await f.text()), location.href); $('#status').textContent = `Previewing ${f.name}`; }
+    catch (err) { $('#status').textContent = 'Could not load theme: ' + err.message; }
+  });
 }
 
 // ---------- export ----------
@@ -251,7 +239,7 @@ async function exportModule() {
   try {
     status.textContent = 'Rendering labels…';
     const assets = await loadThemeAssets(state.theme, state.themeBase);
-    const { blob, filename } = await buildDsnModule(state.theme, assets, { labelMode: $('#label-mode').value });
+    const { blob, filename } = await buildDsnModule(state.theme, assets, { labelMode: 'text' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = filename;
@@ -266,9 +254,7 @@ async function exportModule() {
 
 // ---------- wire up ----------
 function init() {
-  const mat = $('#c-mat');
-  for (const m of MATERIALS) mat.add(new Option(m, m));
-  ['#c-fg', '#c-bg', '#c-ol', '#c-edge', '#c-mat', '#c-noout', '#c-noedge', '#c-op'].forEach((s) => $(s).addEventListener('input', onCustomize));
+  enableDrop();
   $('#theme-select').onchange = (e) => selectTheme(e.target.value);
   $('#btn-roll').onclick = () => { $('#results').innerHTML = ''; scene.roll(); };
   $('#btn-preview').onclick = () => { scene.layoutPreview(); $('#results').innerHTML = ''; };
@@ -296,7 +282,13 @@ async function start() {
   if (params.get('show')) scene.showValue = +params.get('show');
   if (params.get('spin') === '0') { scene.spin = false; $('#spin').checked = false; }
   await loadThemeIndex();
-  if (params.get('pack')) {
+  const shared = await themeFromHash().catch((e) => { console.error(e); return null; });
+  if (shared) {
+    await useTheme(shared, location.href);
+    const sel = $('#theme-select');
+    sel.add(new Option(`Shared: ${shared.name || 'theme'}`, '__shared'), 0);
+    sel.value = '__shared';
+  } else if (params.get('pack')) {
     await importPack(await (await fetch(params.get('pack'))).blob(), params.get('pack')).catch(() => {});
   } else if (params.get('themeUrl')) {
     const url = new URL(params.get('themeUrl'), location.href).href;

@@ -1,13 +1,29 @@
 ---
 name: dice-designer
-description: Design custom polyhedral dice themes (d4–d20 + percentile) for a character, party or vibe, render 3D previews with the Dice Forge renderer, iterate with the user, and export them as a Foundry VTT Dice So Nice! module. Use when the user asks to make, design, theme or preview dice, or wants "dice for <character>".
+description: Design custom polyhedral dice themes and their animations (crit/fumble set pieces, sculpted pieces like gold frames or fireworks inside the dice) for a character, party or vibe; render them with the Dice Forge CLI (tools/forge.mjs), iterate with the user, share an online preview link, and ship them to Foundry VTT (Dice So Nice!). Use when the user asks to make, design, theme, animate or preview dice, or wants "dice for <character>".
 ---
 
 # Dice Designer
 
-You design dice themes for the **Dice Forge** renderer in this repo, preview them with the real 3D
-renderer, and iterate with the user until they love them. A theme is one JSON file plus optional SVG
+You design dice themes for **Dice Forge**, render them with its CLI (`tools/forge.mjs`, the real renderer in
+headless Chromium), and iterate with the user until they love them. A theme is one JSON file plus optional SVG
 assets. The exact format is in `docs/themes/SCHEMA.md`, so read it first.
+
+## The tool
+
+```bash
+node tools/forge.mjs list                                  # registered themes
+node tools/forge.mjs new <id> --from <theme>               # start from an existing theme (copies, fixes asset paths)
+node tools/forge.mjs render <theme> [--dice d20,d12,d6] [--show 20] [--closeup 0.7]   # one image
+node tools/forge.mjs sheet <theme> <theme> …               # variants side by side, labelled: show these to the user
+node tools/forge.mjs film <theme> --effect crit|fumble|idle [--times 300,800,1500,2500]  # animation as a contact sheet
+node tools/forge.mjs check <theme>                         # schema + contrast, export, load back in Dice So Nice, play effects
+node tools/forge.mjs link <theme>                          # online previewer URL with the whole theme inside (for the user)
+node tools/forge.mjs export <theme>                        # the Foundry module zip
+```
+`<theme>` is an id from `docs/themes/index.json` or a path to a theme file. Images go to `./forge-out/` at 2x
+(`--scale 1` for quick looks). `--effect idle` films the dice's own animation (sculpted fireworks…).
+**Look at every image yourself** (Read the PNG) before showing it.
 
 ## 1. Read the brief → design language
 
@@ -73,37 +89,36 @@ docs/themes/<character>/assets/*.svg
 - **Crits must feel like an event**, clearly bigger than anything else on the table. Prefer a set piece (`hammer`, `aura`, `flurry`,
   `eclipse`, `coins`) that matches the character's fighting style or magic. Check the sequence with `--effect crit --frames 250,500,900,1500` before showing the user.
 
-## 3. Register and preview
+## 3. Preview
 
-1. Add each variant to `docs/themes/index.json` with `"group": "<Character>"`.
-2. Render previews with the real renderer (it needs Playwright, which is preinstalled in the cloud
-   environment). Send the output to the scratchpad:
-   ```bash
-   # full set line-up
-   node tools/preview.mjs --theme docs/themes/<c>/<v>.json --out <scratch>/<v>-set.png --scale 2
-   # close-up of the nat 20 (and --show 1 for the nat 1)
-   node tools/preview.mjs --theme docs/themes/<c>/<v>.json --dice d20 --width 700 --height 600 --closeup 0.75 --out <scratch>/<v>-d20.png --scale 2
-   # effects: --effect crit|fumble, captured --effectWait ms later
-   node tools/preview.mjs --theme docs/themes/<c>/<v>.json --effect crit --effectWait 1100 --wait 0 --out <scratch>/<v>-crit.png
-   # a physics roll (prints results)
-   node tools/preview.mjs --theme docs/themes/<c>/<v>.json --mode roll --dice d20,d20,d8,d6 --out <scratch>/<v>-roll.png
-   ```
-3. **Look at every image yourself** (Read the PNG) before you show the user. Check:
+1. Work in `docs/themes/<character>/<variant>.json` (or anywhere: `forge` takes paths). Register a theme in
+   `docs/themes/index.json` (`"group": "<Character>"`) once it should appear on the site and in releases.
+2. `forge sheet` the variants, `forge render --dice d20 --closeup 0.75` the nat 20 (`--show 1` for the nat 1),
+   `forge film --effect crit` / `fumble` for each effect, `forge film --effect idle` for animated sculpted pieces.
+3. **Look at every image yourself** before you show the user. Check:
    - the numerals are legible on every visible face, and the outline isn't too thin or blobby;
    - the nat-20 image is recognisable and not clipped by the triangle;
    - the texture doesn't swallow the numbers; the material looks as intended (glass not grey, metal not black);
+   - effects are big enough, centred on the die, and don't hide the result for long;
    - the palette matches the brief.
    Fix problems and re-render. Don't show the user a render you haven't checked.
-4. Show the user the line-ups (one image per variant) plus d20 close-ups, each with a one-line rationale.
-   Ask what they like: variant, colours, font, nat-20 art. Mix and match from their feedback.
+4. Show the user the sheets and filmstrips, each with a one-line rationale, and give them `forge link <theme>`
+   so they can spin and roll it themselves in the online previewer. Ask what they like.
 
-## 4. Iterate and export
+## 4. Iterate and ship
 
-- Apply the user's feedback to the JSON/SVG files and re-render only what changed.
-- When a theme is final, tell the user they can open it on the Pages site (`?theme=<id>`) and press
-  **Download Dice So Nice! module**. You can also produce the zip headlessly. Load the page with
-  `?theme=<id>`, click `#btn-export` with Playwright and save the download. Prefer image labels.
-- Commit the theme files on the working branch.
+- Apply feedback to the JSON/SVG files and re-render only what changed.
+- `forge check <theme>` before you call a theme done: it must pass.
+- Register it in `docs/themes/index.json` (and in the party pack's list in `tools/publish-modules.mjs` if it belongs
+  there), commit, and push to `main`: the release workflow publishes the Foundry modules and Foundry offers the update.
+
+## Sculpted pieces and see-through bodies
+
+`sculpt` adds 3D pieces to every die, in the previewer and at the table: `wire` (fine metal frame), `rope`
+(twisted rope frame), `core` (a glowing light inside; `side: "back"` + `glow: false` tints a see-through body
+from inside), `firework` (shells bursting inside on a loop). Glowing insides need a see-through body:
+`"surface": { "transmission": 1, "roughness": 0.1, "thickness": 1.2, "attenuationColor": … }`; the numerals stay
+solid automatically. Keep frames fine and satin (not chunky, not mirror-bright) or they read as tacky.
 
 ## Gotchas
 - `labels` keys: per die type use the face value (`"20"`). For `"*"` use the label text (`"1"`, `"00"`).

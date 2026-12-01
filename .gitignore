@@ -8,3 +8,6 @@ tools/test-packs/out/
 
 # built Foundry modules (published as GitHub release assets)
 dist/
+
+# tools/forge.mjs output
+forge-out/
