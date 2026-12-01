@@ -313,26 +313,46 @@ export function loadFerretGeometry(url = new URL('../models/ferret.glb', import.
   }).catch((e) => { console.warn('ferret model unavailable', e); return null; });
   return ferretGeometryPromise;
 }
-// a body of living flame: white-hot where it faces you, deep red at the silhouette, hotter at the head than the tail
-const FLAME_VERT = `attribute float aS; varying vec3 vN; varying vec3 vV; varying float vS; varying vec3 vP;
-  void main(){ vS = aS; vP = position; vN = normalize(normalMatrix * normal); vec4 mv = modelViewMatrix * vec4(position,1.0); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`;
-const FLAME_FRAG = `uniform float uTime; uniform float uOpacity; uniform vec3 uC0; uniform vec3 uC1; uniform vec3 uC2; uniform vec3 uC3;
-  varying vec3 vN; varying vec3 vV; varying float vS; varying vec3 vP;
-  float h(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
-  float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
+// A body of actual flame. The core is drawn as flowing fire (noise scrolling toward the tail through a black-body
+// colour ramp); around it, "shells" of the same shape are pushed outward and swept backward, eroded by the same
+// noise into tongues of flame that lick off the silhouette (uShell: 0 = core, up to 1 = outermost tongues).
+const FLAME_NOISE = `float fh(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+  float fn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+    return mix(mix(mix(fh(i), fh(i+vec3(1,0,0)), f.x), mix(fh(i+vec3(0,1,0)), fh(i+vec3(1,1,0)), f.x), f.y),
+               mix(mix(fh(i+vec3(0,0,1)), fh(i+vec3(1,0,1)), f.x), mix(fh(i+vec3(0,1,1)), fh(i+vec3(1,1,1)), f.x), f.y), f.z); }
+  float fbm(vec3 p){ return 0.55 * fn(p) + 0.3 * fn(p * 2.1 + 3.7) + 0.15 * fn(p * 4.3 + 9.1); }`;
+const FLAME_VERT = `attribute float aS; attribute vec3 aRest; attribute vec3 aT;
+  uniform float uTime; uniform float uShell; uniform float uScale;
+  varying vec3 vN; varying vec3 vV; varying float vS; varying vec3 vRest;
+  ${FLAME_NOISE}
   void main(){
-    float s = clamp(vS, 0.0, 1.0);
-    vec3 col = s < 0.33 ? mix(uC0, uC1, s / 0.33) : s < 0.66 ? mix(uC1, uC2, (s - 0.33) / 0.33) : mix(uC2, uC3, (s - 0.66) / 0.34);
+    vS = aS; vRest = aRest;
+    float wob = fn(aRest * 3.0 + vec3(uTime * 5.0, uTime * 1.3, 0.0));
+    vec3 p = position + (normalize(normal) * (0.07 + 0.16 * wob) - aT * (0.12 + 0.5 * wob)) * uShell * uScale;
+    vN = normalize(normalMatrix * normal); vec4 mv = modelViewMatrix * vec4(p, 1.0); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`;
+const FLAME_FRAG = `uniform float uTime; uniform float uOpacity; uniform float uShell; uniform vec3 uC0; uniform vec3 uC1; uniform vec3 uC2; uniform vec3 uC3;
+  varying vec3 vN; varying vec3 vV; varying float vS; varying vec3 vRest;
+  ${FLAME_NOISE}
+  vec3 ramp(float h){ h = clamp(h, 0.0, 1.0);
+    return h < 0.3 ? mix(uC3 * 0.35, uC3, h / 0.3) : h < 0.55 ? mix(uC3, uC2, (h - 0.3) / 0.25) : h < 0.8 ? mix(uC2, uC1, (h - 0.55) / 0.25) : mix(uC1, uC0 + vec3(0.35), (h - 0.8) / 0.2); }
+  void main(){
     float facing = abs(dot(normalize(vN), normalize(vV)));
-    float flick = n(vec2(s * 22.0 - uTime * 7.0, uTime * 3.0 + facing * 4.0));
-    float heat = pow(facing, 1.6) * (0.75 + 0.5 * flick);
-    vec3 c = mix(uC3 * 0.7, col * 1.5 + vec3(0.25, 0.18, 0.08), clamp(heat, 0.0, 1.0));
-    gl_FragColor = vec4(c * uOpacity, uOpacity);
+    float f = fbm(vRest * vec3(2.6, 5.0, 5.0) + vec3(uTime * 4.0, uTime * 0.7, 0.0)); // fire streams toward the tail
+    float tail = clamp(vS, 0.0, 1.0);
+    if (uShell < 0.01) {
+      float heat = 0.5 + 0.75 * f + 0.2 * facing - 0.22 * tail;
+      gl_FragColor = vec4(ramp(heat) * uOpacity, uOpacity);
+    } else {
+      float a = smoothstep(0.3 + 0.3 * uShell, 0.55 + 0.3 * uShell, f + 0.12 * facing);
+      float heat = 0.72 - 0.5 * uShell + 0.45 * (f - 0.5) - 0.15 * tail;
+      a *= uOpacity * (1.0 - 0.45 * uShell);
+      gl_FragColor = vec4(ramp(heat) * a, a);
+    }
   }`;
-function flameMaterial(colors) {
+function flameMaterial(colors, shell = 0) {
   return lightBlend(new THREE.ShaderMaterial({
-    uniforms: { uTime: { value: 0 }, uOpacity: { value: 0 }, uC0: { value: new THREE.Color(colors[0]) }, uC1: { value: new THREE.Color(colors[1]) }, uC2: { value: new THREE.Color(colors[2]) }, uC3: { value: new THREE.Color(colors[3]) } },
-    vertexShader: FLAME_VERT, fragmentShader: FLAME_FRAG, transparent: true, depthWrite: true, side: THREE.FrontSide,
+    uniforms: { uTime: { value: 0 }, uOpacity: { value: 0 }, uShell: { value: shell }, uScale: { value: 1 }, uC0: { value: new THREE.Color(colors[0]) }, uC1: { value: new THREE.Color(colors[1]) }, uC2: { value: new THREE.Color(colors[2]) }, uC3: { value: new THREE.Color(colors[3]) } },
+    vertexShader: FLAME_VERT, fragmentShader: FLAME_FRAG, transparent: true, depthWrite: shell === 0, side: THREE.FrontSide,
   }));
 }
 
@@ -411,7 +431,11 @@ export function warmUpGroup() {
   const g = new THREE.Group();
   const geo = new THREE.BoxGeometry(0.01, 0.01, 0.01);
   g.add(new THREE.Mesh(geo, ghostMaterial('#ffffff')));
-  { const fg = geo.clone(); fg.setAttribute('aS', new THREE.BufferAttribute(new Float32Array(fg.attributes.position.count), 1)); g.add(new THREE.Mesh(fg, flameMaterial(['#fff', '#fff', '#fff', '#fff']))); }
+  { const fg = geo.clone(), n = fg.attributes.position.count;
+    fg.setAttribute('aS', new THREE.BufferAttribute(new Float32Array(n), 1));
+    fg.setAttribute('aRest', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+    fg.setAttribute('aT', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+    g.add(new THREE.Mesh(fg, flameMaterial(['#fff', '#fff', '#fff', '#fff'])), new THREE.Mesh(fg, flameMaterial(['#fff', '#fff', '#fff', '#fff'], 0.5))); }
   g.add(new THREE.Mesh(geo, lightBlend(new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, depthWrite: false }))));
   const beam = new THREE.ShaderMaterial({ uniforms: { uColor: { value: new THREE.Color() }, uAlpha: { value: 0 }, uTime: { value: 0 }, uStreaks: { value: 0 } },
     vertexShader: BEAM_VERT, fragmentShader: BEAM_FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide });
@@ -802,7 +826,8 @@ export class SetPieces {
     const spine = []; // per-frame spine points (world units) for legs/ears
     // the body: a sculpted weasel, bent along its flight path every frame, drawn as living flame
     const hexes = c.colors || ['#ffd27a', '#ff9a2e', '#ff5a1a', '#b8200e'];
-    let body = null, rest = null, restN = null, posAttr = null, nrmAttr = null, x1 = 0, len = 1;
+    let body = null, rest = null, restN = null, posAttr = null, nrmAttr = null, tanAttr = null, x1 = 0, len = 1;
+    const flames = []; // the core and its shells of flame
     if (ferretGeometry) {
       const geo = ferretGeometry.clone();
       rest = Float32Array.from(geo.attributes.position.array);
@@ -812,11 +837,18 @@ export class SetPieces {
       const aS = new Float32Array(rest.length / 3);
       for (let v = 0; v < aS.length; v++) aS[v] = (x1 - rest[v * 3]) / len;
       geo.setAttribute('aS', new THREE.BufferAttribute(aS, 1));
-      posAttr = geo.attributes.position; nrmAttr = geo.attributes.normal;
-      posAttr.setUsage(THREE.DynamicDrawUsage); nrmAttr.setUsage(THREE.DynamicDrawUsage);
-      body = new THREE.Mesh(geo, flameMaterial(hexes));
-      body.frustumCulled = false;
-      this.scene.add(body);
+      geo.setAttribute('aRest', new THREE.BufferAttribute(rest, 3));
+      geo.setAttribute('aT', new THREE.BufferAttribute(new Float32Array(rest.length), 3));
+      posAttr = geo.attributes.position; nrmAttr = geo.attributes.normal; tanAttr = geo.attributes.aT;
+      for (const at of [posAttr, nrmAttr, tanAttr]) at.setUsage(THREE.DynamicDrawUsage);
+      for (const shell of [0, 0.3, 0.6, 1]) {
+        const m = new THREE.Mesh(geo, flameMaterial(hexes, shell));
+        m.material.uniforms.uScale.value = L / len;
+        m.frustumCulled = false;
+        this.scene.add(m);
+        flames.push(m);
+      }
+      body = flames[0];
     }
     let fade = 0;
     const stepped = {};
@@ -835,7 +867,7 @@ export class SetPieces {
         spine.push({ p: p0.clone(), side: side.clone(), tan: tan.clone(), s, out: raw >= 0 ? 1 : 0 }); // out: has left the die
       }
       if (body) {
-        const sc = L / len, pa = posAttr.array, na = nrmAttr.array;
+        const sc = L / len, pa = posAttr.array, na = nrmAttr.array, ta = tanAttr.array;
         for (let v = 0, n3 = rest.length; v < n3; v += 3) {
           // legs stride (diagonal pairs together), as if walking on clouds: shift leg vertices along the body
           let rx = rest[v];
@@ -855,12 +887,13 @@ export class SetPieces {
           const y = rest[v + 1] * sc * grow, z = rest[v + 2] * sc * grow;
           pa[v] = px + ux * y + sx * z; pa[v + 1] = py + uy * y; pa[v + 2] = pz + uz * y + sz * z;
           const nx = restN[v], ny = restN[v + 1], nz = restN[v + 2];
+          ta[v] = tx * grow; ta[v + 1] = ty * grow; ta[v + 2] = tz * grow;
           na[v] = tx * nx + ux * ny + sx * nz; na[v + 1] = ty * nx + uy * ny; na[v + 2] = tz * nx + uz * ny + sz * nz;
         }
-        posAttr.needsUpdate = true; nrmAttr.needsUpdate = true;
-        body.material.uniforms.uOpacity.value = fade; body.material.uniforms.uTime.value = time;
+        posAttr.needsUpdate = true; nrmAttr.needsUpdate = true; tanAttr.needsUpdate = true;
+        for (const m of flames) { m.material.uniforms.uOpacity.value = fade; m.material.uniforms.uTime.value = time; }
       }
-      const rate = (c.rate || (body ? 7 : 22)) * dt; // particles per spine point per frame
+      const rate = (c.rate ?? (body ? 0 : 22)) * dt; // the sculpted body is flame already: sparks only as a fallback // particles per spine point per frame
       for (const { p, side: sd, tan: tg, s } of spine) {
         const r = radius(s) * S;
         let n = rate * (0.5 + r * 2.2); n = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0);
@@ -898,7 +931,7 @@ export class SetPieces {
         P.glow.spawn({ x: q.x, y: q.y + 0.14 * S, z: q.z, color: new THREE.Color('#ffffff'), size: 0.11, life: 0.05, gravity: 0, drag: 0 });
       }
       // embers shed from the tail
-      if (Math.random() < 0.8) {
+      if (Math.random() < 0.25) {
         const tl = spine[SEG].p;
         P.glow.spawn({ x: tl.x, y: tl.y, z: tl.z, vx: rand(-0.6, 0.6), vy: rand(-0.5, 0.4), vz: rand(-0.6, 0.6), color: cols[2], size: 0.12, life: rand(0.5, 0.9), gravity: -1.5, drag: 0.8, twinkle: 0.9 });
       }
@@ -911,7 +944,7 @@ export class SetPieces {
       time += dt;
       fade = Math.min(1, p / 0.06) * (p > 0.96 ? 1 - (p - 0.96) / 0.04 : 1);
       ferretFrame(ease.inOut(p) * 0.85 + p * 0.15, time, dt);
-    }, () => { if (body) { this.scene.remove(body); body.geometry.dispose(); body.material.dispose(); } });
+    }, () => { for (const m of flames) { this.scene.remove(m); m.material.dispose(); } body?.geometry.dispose(); });
     // the dive: explodes into a fire burst
     this.at(dur, () => {
       this.shake(0.5, 0.45);
