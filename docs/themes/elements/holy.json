@@ -36,9 +36,9 @@
     {
       "kind": "radiance",
       "color": "#ffe7a8",
-      "beams": 9,
+      "beams": 10,
       "width": 0.9,
-      "intensity": 0.5
+      "intensity": 0.9
     }
   ],
   "effects": {

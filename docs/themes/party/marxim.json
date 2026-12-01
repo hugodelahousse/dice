@@ -13,8 +13,22 @@
   },
   "texture": {
     "src": "assets/tex-sunrays.svg",
-    "opacity": 0.14
+    "opacity": 0.22
   },
+  "sculpt": [
+    {
+      "kind": "corona",
+      "color": "#ffcf70",
+      "intensity": 0.22
+    },
+    {
+      "kind": "radiance",
+      "color": "#ffe2a0",
+      "beams": 8,
+      "width": 0.9,
+      "intensity": 0.4
+    }
+  ],
   "effects": {
     "crit": {
       "preset": "hammer",

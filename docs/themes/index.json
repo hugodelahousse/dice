@@ -12,36 +12,6 @@
     "group": "Fenwick"
   },
   {
-    "id": "legoless-night-veil",
-    "name": "Legoless",
-    "file": "party/legoless.json",
-    "group": "Puck offs"
-  },
-  {
-    "id": "yashid-illumination",
-    "name": "Yashid",
-    "file": "party/yashid.json",
-    "group": "Puck offs"
-  },
-  {
-    "id": "marxim-oath",
-    "name": "Marxim",
-    "file": "party/marxim.json",
-    "group": "Puck offs"
-  },
-  {
-    "id": "elandar-wind",
-    "name": "Elandar",
-    "file": "party/elandar.json",
-    "group": "Puck offs"
-  },
-  {
-    "id": "baptiste-gryphons-gold",
-    "name": "DM — Gryphon's Gold",
-    "file": "party/baptiste.json",
-    "group": "Puck offs"
-  },
-  {
     "id": "fenwick-midnight-glass",
     "name": "Fenwick — Midnight Glass",
     "file": "sculpted/fenwick-midnight-glass.json",
@@ -88,5 +58,35 @@
     "name": "Holy",
     "file": "elements/holy.json",
     "group": "Elements"
+  },
+  {
+    "id": "legoless-night-veil",
+    "name": "Legoless",
+    "file": "party/legoless.json",
+    "group": "Puck offs"
+  },
+  {
+    "id": "yashid-illumination",
+    "name": "Yashid",
+    "file": "party/yashid.json",
+    "group": "Puck offs"
+  },
+  {
+    "id": "marxim-oath",
+    "name": "Marxim",
+    "file": "party/marxim.json",
+    "group": "Puck offs"
+  },
+  {
+    "id": "elandar-wind",
+    "name": "Elandar",
+    "file": "party/elandar.json",
+    "group": "Puck offs"
+  },
+  {
+    "id": "baptiste-gryphons-gold",
+    "name": "DM — Gryphon's Gold",
+    "file": "party/baptiste.json",
+    "group": "Puck offs"
   }
 ]

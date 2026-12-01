@@ -768,7 +768,8 @@ function radiance(poly, o) {
     m.userData = { a: (i / n) * Math.PI * 2 + Math.random() * 0.3, w: R * (o.width ?? 0.8) * (0.8 + Math.random() * 0.5), l: R * (1.0 + Math.random() * 0.7), ph: Math.random() * 6 };
     m.renderOrder = 8; m.frustumCulled = false; m.layers.enableAll(); fan.add(m); beams.push(m);
   }
-  const glow = new THREE.Sprite(lightBlend(new THREE.SpriteMaterial({ map: glowTexture(), color: color.clone().multiplyScalar(1.2), transparent: true, depthWrite: false, depthTest: false, opacity: 0.55 })));
+  // the die hides the glow's centre (depth tested), so the light spills around it without washing out its faces
+  const glow = new THREE.Sprite(lightBlend(new THREE.SpriteMaterial({ map: glowTexture(), color: color.clone().multiplyScalar(1.2), transparent: true, depthWrite: false, depthTest: !o.overDie, opacity: 0.55 })));
   glow.renderOrder = 7; lv.add(glow);
   const e = new THREE.Euler();
   beams[0].onBeforeRender = () => {
