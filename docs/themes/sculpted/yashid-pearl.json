@@ -1,0 +1,66 @@
+{
+  "id": "yashid-pearl",
+  "name": "Yashid — Pearl",
+  "category": "Puck offs",
+  "description": "Mother-of-pearl set in a twisted gold rope frame, like a jeweller's setting. Gilded numerals; his emblem on the 20.",
+  "foreground": "#93651a",
+  "background": "#f4eee3",
+  "outline": "none",
+  "edge": "none",
+  "material": "pristine",
+  "surface": {
+    "roughness": 0.22,
+    "clearcoat": 1,
+    "clearcoatRoughness": 0.06,
+    "iridescence": 0.9,
+    "iridescenceIOR": 1.6,
+    "iridescenceThicknessRange": [
+      300,
+      700
+    ],
+    "sheen": 0.4,
+    "sheenColor": "#ffe9f4"
+  },
+  "font": {
+    "family": "Cinzel",
+    "weight": 700,
+    "url": "https://fonts.googleapis.com/css2?family=Cinzel:wght@700&display=swap"
+  },
+  "engrave": {
+    "depth": 1.6
+  },
+  "labels": {
+    "d20": {
+      "20": {
+        "src": "../party/assets/yashid-nat20.svg"
+      }
+    }
+  },
+  "sculpt": [
+    {
+      "kind": "rope",
+      "color": "#e9bd62"
+    }
+  ],
+  "effects": {
+    "crit": {
+      "preset": "aura",
+      "auraColor": "#ffd98a",
+      "sigilColor": "#ffe7a6",
+      "colors": [
+        "#ffd98a",
+        "#fff6dc",
+        "#ffffff"
+      ]
+    },
+    "fumble": {
+      "preset": "dust",
+      "colors": [
+        "#d8ccae",
+        "#b5a47c"
+      ],
+      "count": 14
+    }
+  },
+  "stageBackground": "#1d1a24"
+}

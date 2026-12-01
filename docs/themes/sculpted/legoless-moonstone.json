@@ -1,0 +1,83 @@
+{
+  "id": "legoless-moonstone",
+  "name": "Legoless — Moonstone",
+  "category": "Puck offs",
+  "description": "Milky moonstone with a blue light moving under the surface. Deep violet numerals; her emblem on the 20.",
+  "foreground": "#3e3378",
+  "background": "#e9edf6",
+  "outline": "none",
+  "edge": "none",
+  "material": "pristine",
+  "surface": {
+    "roughness": 0.3,
+    "transmission": 1,
+    "thickness": 1.6,
+    "ior": 1.5,
+    "attenuationColor": "#f2f5fb",
+    "attenuationDistance": 3,
+    "iridescence": 0.6,
+    "iridescenceIOR": 1.4,
+    "iridescenceThicknessRange": [
+      350,
+      650
+    ],
+    "sheen": 1,
+    "sheenColor": "#9cc3ff",
+    "sheenRoughness": 0.35
+  },
+  "font": {
+    "family": "Cormorant Garamond",
+    "weight": 700,
+    "url": "https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@700&display=swap"
+  },
+  "engrave": {
+    "depth": 1.6
+  },
+  "labels": {
+    "d20": {
+      "20": {
+        "src": "../party/assets/legoless-nat20.svg"
+      }
+    }
+  },
+  "sculpt": [
+    {
+      "kind": "core",
+      "side": "back",
+      "color": "#b9c6de",
+      "size": 0.97,
+      "intensity": 1,
+      "glow": false
+    },
+    {
+      "kind": "core",
+      "color": "#6f9bff",
+      "size": 0.48,
+      "squash": 0.55,
+      "intensity": 1.5
+    }
+  ],
+  "effects": {
+    "crit": {
+      "preset": "eclipse",
+      "moonColor": "#e2ddff",
+      "glowColor": "#9b8cff",
+      "colors": [
+        "#e8e4ff",
+        "#b9a6ff",
+        "#ffffff"
+      ]
+    },
+    "fumble": {
+      "preset": "fizzle",
+      "colors": [
+        "#6f6890",
+        "#4a4566"
+      ],
+      "sparkColors": [
+        "#b9a6ff"
+      ]
+    }
+  },
+  "stageBackground": "#110f1c"
+}

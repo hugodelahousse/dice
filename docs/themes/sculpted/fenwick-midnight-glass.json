@@ -1,0 +1,123 @@
+{
+  "id": "fenwick-midnight-glass",
+  "name": "Fenwick — Midnight Glass",
+  "category": "Fenwick",
+  "description": "Violet glass with fireworks bursting inside it, over and over. Glowing gold numerals; the chrysanthemum on the 20.",
+  "foreground": "#fff0cf",
+  "background": "#5a49a6",
+  "outline": "#1a1233",
+  "outlineWidth": 0.04,
+  "edge": "none",
+  "material": "pristine",
+  "surface": {
+    "roughness": 0.08,
+    "transmission": 1,
+    "thickness": 1.2,
+    "ior": 1.4,
+    "attenuationColor": "#6a58c8",
+    "attenuationDistance": 2.6
+  },
+  "font": {
+    "family": "Marcellus SC",
+    "weight": 400,
+    "url": "https://fonts.googleapis.com/css2?family=Marcellus+SC&display=swap"
+  },
+  "fontScale": {
+    "d100": 0.95
+  },
+  "labels": {
+    "d20": {
+      "20": {
+        "src": "../fenwick/assets/nat20-chrysanthemum.svg"
+      },
+      "1": {
+        "src": "../fenwick/assets/nat1-spent-shell.svg"
+      }
+    }
+  },
+  "emissive": {
+    "color": "#ffcf5c",
+    "intensity": 0.5
+  },
+  "sculpt": [
+    {
+      "kind": "core",
+      "side": "back",
+      "color": "#4a3898",
+      "size": 0.97,
+      "intensity": 1,
+      "glow": false
+    },
+    {
+      "kind": "firework",
+      "colors": [
+        "#ffb347",
+        "#cdb8ff",
+        "#ff8a6a"
+      ],
+      "intensity": 5,
+      "thickness": 0.02
+    }
+  ],
+  "effects": {
+    "crit": [
+      {
+        "preset": "firework",
+        "dice": [
+          "d20"
+        ],
+        "value": "max",
+        "colors": [
+          "#ffcf5c",
+          "#ff8fb8",
+          "#cdb8ff",
+          "#ffffff",
+          "#8fe3ff"
+        ],
+        "shells": 7,
+        "interval": 230,
+        "styles": [
+          "peony",
+          "ring",
+          "crossette",
+          "willow",
+          "peony",
+          "crossette",
+          "peony"
+        ],
+        "crackle": true,
+        "finale": true,
+        "count": 50,
+        "speed": 4.2,
+        "height": 2.6,
+        "size": 0.2
+      },
+      {
+        "preset": "burst",
+        "colors": [
+          "#ffcf5c",
+          "#fff3c4",
+          "#ff8fb8"
+        ],
+        "count": 40,
+        "speed": 6,
+        "life": 0.7
+      }
+    ],
+    "fumble": {
+      "preset": "fizzle",
+      "dice": [
+        "d20"
+      ],
+      "value": "min",
+      "colors": [
+        "#b3abc9",
+        "#857c9e"
+      ],
+      "sparkColors": [
+        "#ffcf5c"
+      ]
+    }
+  },
+  "stageBackground": "#17131f"
+}
