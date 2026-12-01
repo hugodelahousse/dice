@@ -1248,6 +1248,7 @@ export class SetPieces {
 
   // Fire: a fireball. A bead of flame streaks in and erupts into a roiling ball of fire, scorching the table.
   _fireball(pos, c) {
+    const k = c.intensity ?? 1, quiet = !!c.quiet;
     const up = screenUp(this.camera);
     const from = pos.clone().addScaledVector(up, 9).add(new THREE.Vector3(0, 6, 0));
     const bead = this.sprite('glow', '#ffd27a', { additive: true, size: 1.1, order: 20, depthTest: false });
@@ -1260,8 +1261,8 @@ export class SetPieces {
         vx: rand(-0.4, 0.4), vy: rand(0.2, 1), vz: rand(-0.4, 0.4), color: new THREE.Color(Math.random() < 0.5 ? '#ffb13b' : '#ff5a14'), size: rand(0.15, 0.3), life: rand(0.25, 0.5), gravity: 2, drag: 2 });
     }, () => this.remove(bead));
     this.at(travel, () => {
-      this.shake(0.7, 0.6);
-      this.flash(pos, '#ffb347', 90, 0.5);
+      this.shake(0.7 * k * (quiet ? 0.4 : 1), 0.5);
+      this.flash(pos, '#ffb347', 90 * k, 0.5);
       // the fireball: a sphere of turbulent fire swelling and burning out into smoke
       const mat = new THREE.ShaderMaterial({
         uniforms: { uTime: { value: 0 }, uAlpha: { value: 1 }, uAge: { value: 0 } },
@@ -1280,42 +1281,43 @@ export class SetPieces {
       lightBlend(mat);
       const ball = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 5), mat);
       ball.position.copy(pos); ball.renderOrder = 19; this.scene.add(ball);
-      this.task(0, 1.4, (p, dt) => {
+      this.task(0, quiet ? 0.9 : 1.4, (p, dt) => {
         mat.uniforms.uTime.value += dt; mat.uniforms.uAge.value = p;
-        ball.scale.setScalar(0.3 + 1.9 * ease.out(Math.min(1, p * 1.6)));
+        ball.scale.setScalar((0.3 + 1.9 * ease.out(Math.min(1, p * 1.6))) * k);
         mat.uniforms.uAlpha.value = p < 0.55 ? 1 : 1 - (p - 0.55) / 0.45;
       }, () => this.remove(ball));
       // scorch mark on the table
-      const scorch = new THREE.Mesh(new THREE.CircleGeometry(2.4, 48), new THREE.MeshBasicMaterial({ map: artTexture('glow', '#000000'), color: '#1a0802', transparent: true, opacity: 0, depthWrite: false }));
+      const scorch = new THREE.Mesh(new THREE.CircleGeometry(2.4 * k, 48), new THREE.MeshBasicMaterial({ map: artTexture('glow', '#000000'), color: '#1a0802', transparent: true, opacity: 0, depthWrite: false }));
       scorch.rotation.x = -Math.PI / 2; scorch.position.set(pos.x, 0.03, pos.z); scorch.renderOrder = 2; this.scene.add(scorch);
       this.task(0, 2.6, (p) => { scorch.material.opacity = 0.55 * (p < 0.1 ? p / 0.1 : 1 - Math.max(0, p - 0.5) / 0.5); }, () => this.remove(scorch));
-      this.particles.play('burst', pos, { colors: ['#fff1b0', '#ffb13b', '#ff5a14'], count: 90, speed: 8, life: 0.6, size: 0.18 }, { strength: 1.3 });
+      this.particles.play('burst', pos, { colors: ['#fff1b0', '#ffb13b', '#ff5a14'], count: Math.round(90 * k), speed: 8 * k, life: 0.6, size: 0.18 }, { strength: 1.3 * k });
       // embers drifting up for a while after
-      for (let k = 0; k < 6; k++) this.at(0.2 + k * 0.2, () => { for (let i = 0; i < 14; i++) this.particles.glow.spawn({ x: pos.x + rand(-1.8, 1.8), y: pos.y + rand(-0.3, 0.6), z: pos.z + rand(-1.8, 1.8), vx: rand(-0.3, 0.3), vy: rand(0.8, 2), vz: rand(-0.3, 0.3), color: new THREE.Color(Math.random() < 0.5 ? '#ffb13b' : '#ff6a1a'), size: rand(0.08, 0.16), life: rand(0.8, 1.6), gravity: -0.4, drag: 0.6, twinkle: 0.8 }); });
+      for (let e = 0; e < (quiet ? 2 : 6); e++) this.at(0.2 + e * 0.2, () => { for (let i = 0; i < 14 * k; i++) this.particles.glow.spawn({ x: pos.x + rand(-1.8, 1.8), y: pos.y + rand(-0.3, 0.6), z: pos.z + rand(-1.8, 1.8), vx: rand(-0.3, 0.3), vy: rand(0.8, 2), vz: rand(-0.3, 0.3), color: new THREE.Color(Math.random() < 0.5 ? '#ffb13b' : '#ff6a1a'), size: rand(0.08, 0.16), life: rand(0.8, 1.6), gravity: -0.4, drag: 0.6, twinkle: 0.8 }); });
     });
   }
 
   // Lightning: a forked bolt cracks down onto the die, flickers, then chain lightning crawls across the table.
   _lightningStrike(pos, c) {
+    const k = c.intensity ?? 1, quiet = !!c.quiet;
     const up = screenUp(this.camera), glow = c.glowColor || '#a98cff';
-    const from = pos.clone().addScaledVector(up, 8).add(new THREE.Vector3(rand(-1.5, 1.5), 12, 0));
-    this._dim(0.45, 1.6, 0.7);
+    const from = pos.clone().addScaledVector(up, quiet ? 6 : 8).add(new THREE.Vector3(rand(-1.5, 1.5), quiet ? 5 : 12, 0));
+    if (!quiet) this._dim(0.45, 1.6, 0.7);
     const bolt = this._boltGroup();
-    const strikes = [0.12, 0.2, 0.34, 0.5];
+    const strikes = quiet ? [0.1, 0.2] : [0.12, 0.2, 0.34, 0.5];
     strikes.forEach((t, i) => this.at(t, () => {
       this._bolt(bolt, from, pos.clone().add(new THREE.Vector3(0, 0.6, 0)), { glow, r: i === 0 ? 0.045 : 0.032, forks: 4 });
       bolt.visible = true;
-      this.flash(pos, '#dfe8ff', i === 0 ? 110 : 50, 0.25);
-      this.shake(i === 0 ? 0.6 : 0.2, 0.25);
+      this.flash(pos, '#dfe8ff', (i === 0 ? 110 : 50) * k * (quiet ? 0.5 : 1), 0.25);
+      this.shake((i === 0 ? 0.6 : 0.2) * k * (quiet ? 0.4 : 1), 0.25);
       this.at(0.05, () => (bolt.visible = i === strikes.length - 1 ? true : false));
     }));
-    this.task(0.5, 0.35, (p) => { bolt.userData.glow.opacity = 0.55 * (1 - p); bolt.userData.core.opacity = 1 - p; }, () => this._killBolt(bolt));
-    this.at(0.12, () => this.particles.play('burst', pos, { colors: ['#ffffff', '#cfe0ff', glow], count: 70, speed: 8, life: 0.4, size: 0.13 }, { strength: 1.3 }));
+    this.task(strikes.at(-1), 0.35, (p) => { bolt.userData.glow.opacity = 0.55 * (1 - p); bolt.userData.core.opacity = 1 - p; }, () => this._killBolt(bolt));
+    this.at(0.12, () => this.particles.play('burst', pos, { colors: ['#ffffff', '#cfe0ff', glow], count: Math.round(70 * k), speed: 8 * k, life: 0.4, size: 0.13 }, { strength: 1.3 * k }));
     // chain lightning: arcs skittering out over the table, re-forming every few frames
-    const arcs = Array.from({ length: 6 }, () => ({ g: this._boltGroup(), to: new THREE.Vector3() }));
-    arcs.forEach((a, i) => { const ang = (i / 6) * Math.PI * 2 + rand(-0.3, 0.3), r = rand(2.6, 4.2); a.to.set(pos.x + Math.cos(ang) * r, 0.08, pos.z + Math.sin(ang) * r); });
+    const nArcs = quiet ? 3 : 6, arcs = Array.from({ length: nArcs }, () => ({ g: this._boltGroup(), to: new THREE.Vector3() }));
+    arcs.forEach((a, i) => { const ang = (i / nArcs) * Math.PI * 2 + rand(-0.3, 0.3), r = rand(2.6, 4.2) * k; a.to.set(pos.x + Math.cos(ang) * r, 0.08, pos.z + Math.sin(ang) * r); });
     let next = 0;
-    this.task(0.3, 0.9, (p) => {
+    this.task(0.3, quiet ? 0.6 : 0.9, (p) => {
       if (this.time < next) return;
       next = this.time + 0.06;
       arcs.forEach((a) => {
@@ -1329,10 +1331,11 @@ export class SetPieces {
 
   // Thunder: a double boom. The table shatters in glowing cracks racing out from the die, dust leaps, everything shakes.
   _thunderclap(pos, c) {
+    const k = c.intensity ?? 1, quiet = !!c.quiet;
     const color = c.crackColor || '#dcecff';
     const boom = (delay, strength) => this.at(delay, () => {
-      this.shake(0.9 * strength, 0.55);
-      this.flash(pos, '#e6f0ff', 70 * strength, 0.3);
+      this.shake(0.9 * strength * (quiet ? 0.4 : 1), 0.45);
+      this.flash(pos, '#e6f0ff', 70 * strength * (quiet ? 0.5 : 1), 0.3);
       this.particles.play('dust', pos, { colors: ['#9aa3b2', '#6b7382'], count: Math.round(9 * strength), speed: 2.4 * strength, size: 0.45 }, { strength: strength });
       this.particles.play('burst', pos, { colors: ['#ffffff', color], count: Math.round(50 * strength), speed: 8 * strength, life: 0.4, size: 0.14 }, { strength });
       const n = strength > 0.8 ? 9 : 6, cracks = [];
@@ -1346,7 +1349,7 @@ export class SetPieces {
       }
       const dark = new THREE.MeshBasicMaterial({ color: '#0b0d12', transparent: true, opacity: 0.85, depthWrite: false });
       const glow = glowMat(color, 1), group = new THREE.Group(); group.renderOrder = 3; this.scene.add(group);
-      this.task(0, 2.2, (p) => {
+      this.task(0, quiet ? 1.3 : 2.2, (p) => {
         group.children.slice().forEach((m) => { group.remove(m); m.geometry.dispose(); });
         const reveal = Math.min(1, p / 0.12);
         for (const cr of cracks) {
@@ -1359,16 +1362,17 @@ export class SetPieces {
         dark.opacity = 0.85 * (p < 0.7 ? 1 : 1 - (p - 0.7) / 0.3);
       }, () => { this._disposeGroup(group); dark.dispose(); glow.dispose(); });
     });
-    boom(0, 1);
-    boom(0.38, 0.65);
+    boom(0, k);
+    if (!quiet) boom(0.38, 0.65 * k);
   }
 
   // Eldritch: three beams of crackling force converge on the die from beyond the table, then a rift tears open.
   _eldritchBlast(pos, c) {
+    const k = c.intensity ?? 1, quiet = !!c.quiet;
     const up = screenUp(this.camera), color = c.color || '#c84dff';
-    this._dim(0.5, 2.2, 0.7);
+    if (!quiet) this._dim(0.5, 2.2, 0.7);
     const target = pos.clone().add(new THREE.Vector3(0, 0.5, 0));
-    [-0.7, 0.05, 0.75].forEach((ang, i) => {
+    (quiet ? [0.05] : [-0.7, 0.05, 0.75]).forEach((ang, i) => {
       const dir = up.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), ang);
       const from = pos.clone().addScaledVector(dir, 11).add(new THREE.Vector3(0, 3, 0));
       const t0 = 0.12 + i * 0.22, beam = this._boltGroup();
@@ -1382,13 +1386,13 @@ export class SetPieces {
         beam.userData.core.opacity = f; beam.userData.glow.opacity = 0.6 * f;
       }, () => this._killBolt(beam));
       this.at(t0 + 0.125, () => {
-        this.shake(0.3 + 0.12 * i, 0.3);
+        this.shake((0.3 + 0.12 * i) * (quiet ? 0.4 : 1), 0.3);
         this.flash(pos, color, 60, 0.3);
         this.particles.play('burst', pos, { colors: ['#f6dcff', color, '#7a2cff'], count: 45, speed: 7, life: 0.45, size: 0.16 }, { strength: 1.2 });
       });
     });
     // the rift: a tear of void under the die, violet at its lips, swirling, closing
-    this.at(0.75, () => {
+    this.at(quiet ? 0.32 : 0.75, () => {
       const rift = new THREE.Mesh(new THREE.CircleGeometry(1, 64), new THREE.ShaderMaterial({
         uniforms: { uTime: { value: 0 }, uAlpha: { value: 1 }, uColor: { value: new THREE.Color(color) } },
         vertexShader: 'varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
@@ -1402,25 +1406,26 @@ export class SetPieces {
         transparent: true, depthWrite: false,
       }));
       rift.rotation.x = -Math.PI / 2; rift.position.set(pos.x, 0.05, pos.z); rift.renderOrder = -1; this.scene.add(rift);
-      this.task(0, 1.6, (p, dt) => {
+      this.task(0, quiet ? 1.0 : 1.6, (p, dt) => {
         rift.material.uniforms.uTime.value += dt;
-        rift.scale.setScalar(1.7 * (p < 0.2 ? ease.out(p / 0.2) : p > 0.75 ? 1 - ease.in((p - 0.75) / 0.25) : 1));
+        rift.scale.setScalar(1.7 * k * (p < 0.2 ? ease.out(p / 0.2) : p > 0.75 ? 1 - ease.in((p - 0.75) / 0.25) : 1));
       }, () => this.remove(rift));
-      this.particles.play('swirl', pos, { colors: [color, '#7a2cff', '#f0c8ff'], count: 80, radius: 1.1, size: 0.14 });
+      this.particles.play('swirl', pos, { colors: [color, '#7a2cff', '#f0c8ff'], count: Math.round(80 * k), radius: 1.1, size: 0.14 });
     });
   }
 
   // Holy: light breaks over the die. A blinding bloom from above, soft rays wheeling out across the table, a ring
   // of light rolling outward, motes of light drifting up.
   _divineLight(pos, c) {
+    const k = c.intensity ?? 1, quiet = !!c.quiet, T = quiet ? 0.6 : 1;
     const gold = c.color || '#ffe2a0';
-    this._dim(0.4, 2.6, 0.75);
+    if (!quiet) this._dim(0.4, 2.6, 0.75);
     // light pours down: a bright bloom gathering over the die
     const bloom = this.sprite('glow', gold, { additive: true, size: 1, order: 18, depthTest: false });
     bloom.position.copy(pos).add(new THREE.Vector3(0, 1.2, 0));
-    this.task(0, 2.4, (p) => {
+    this.task(0, 2.4 * T, (p) => {
       const g = p < 0.2 ? ease.out(p / 0.2) : 1;
-      bloom.scale.setScalar(1.0 + 1.6 * g + 0.15 * Math.sin(p * 12));
+      bloom.scale.setScalar(1.0 + 1.6 * k * g + 0.15 * Math.sin(p * 12));
       bloom.material.opacity = (p < 0.2 ? g : p > 0.6 ? 1 - (p - 0.6) / 0.4 : 1) * 0.5;
     }, () => this.remove(bloom));
     // soft rays fanning out on the table, slowly turning (wide, feathered: light, not spikes)
@@ -1432,14 +1437,14 @@ export class SetPieces {
       transparent: true, depthWrite: false, side: THREE.DoubleSide }));
     const rg = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
     for (let i = 0; i < 9; i++) { const m = new THREE.Mesh(rg, rayMat); m.rotation.set(-Math.PI / 2, 0, (i / 9) * Math.PI * 2 + rand(-0.15, 0.15)); m.scale.set(rand(1.4, 2.0), rand(3.2, 4.6), 1); m.position.y = 0; rays.add(m); }
-    this.task(0.2, 2.2, (p, dt) => { rays.rotation.y += dt * 0.35; rayMat.uniforms.uAlpha.value = 0.55 * (p < 0.15 ? p / 0.15 : p > 0.6 ? 1 - (p - 0.6) / 0.4 : 1); rays.scale.setScalar(0.6 + 0.4 * ease.out(Math.min(1, p / 0.3))); },
+    this.task(0.2, 2.2 * T, (p, dt) => { rays.rotation.y += dt * 0.35; rayMat.uniforms.uAlpha.value = 0.55 * k * (p < 0.15 ? p / 0.15 : p > 0.6 ? 1 - (p - 0.6) / 0.4 : 1); rays.scale.setScalar(k * 0.6 + k * 0.4 * ease.out(Math.min(1, p / 0.3))); },
       () => { this.scene.remove(rays); rg.dispose(); rayMat.dispose(); });
     this.at(0.25, () => {
-      this.flash(pos, '#fff1c8', 40, 0.6);
-      this.shake(0.2, 0.35);
-      this.shockwave(pos, gold, { from: 1, to: 4.5, dur: 1.1, width: 0.06 });
-      this.particles.play('halo', pos, { colors: [gold, '#fff6dc', '#ffffff'], rings: 2, count: 50, speed: 1.8, life: 1.6, size: 0.12 });
-      for (let k = 0; k < 4; k++) this.at(k * 0.3, () => this.particles.play('motes', pos, { colors: [gold, '#ffffff'], count: 30, speed: 1.4, life: 2 }));
+      this.flash(pos, '#fff1c8', 40 * k, 0.6);
+      if (!quiet) this.shake(0.2, 0.35);
+      if (!quiet) this.shockwave(pos, gold, { from: 1, to: 1 + 3.5 * k, dur: 1.1 * T, width: 0.06 });
+      this.particles.play('halo', pos, { colors: [gold, '#fff6dc', '#ffffff'], rings: 2, count: Math.round(50 * k), speed: 1.8, life: 1.6 * T, size: 0.12 });
+      for (let e = 0; e < (quiet ? 2 : 4); e++) this.at(e * 0.3, () => this.particles.play('motes', pos, { colors: [gold, '#ffffff'], count: Math.round(30 * k), speed: 1.4, life: 2 }));
     });
   }
 

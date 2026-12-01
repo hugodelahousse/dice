@@ -92,7 +92,8 @@ blinks in three times and cuts a six-pointed star over the die, which bursts int
 Elemental: `fireball` (a bead of flame streaks in and erupts, scorching the table), `lightningStrike` (a forked bolt
 strikes, then chain lightning crawls outward; `glowColor`), `thunderclap` (a double boom cracks the tabletop; `crackColor`),
 `eldritchBlast` (three beams of force converge, a rift opens; `color`), `divineLight` (light breaks over the die: bloom,
-soft wheeling rays, a ring of light, rising motes; `color`).
+soft wheeling rays, a ring of light, rising motes; `color`). These take `intensity` (size, 1 = full) and `quiet: true`
+(shorter, no screen dimming, little shake) for effects that fire often, such as max damage on every damage die.
 
 Particle presets: `sparks`, `burst`, `firework` (rockets + shells; `shells`, `height`), `fizzle` (smoke puff + dying sparks;
 `sparkColors`), `ripple` (expanding ring on the floor), `motes` (slowly rising glitter).
