@@ -3,10 +3,10 @@
   "name": "Eldritch",
   "category": "Elements",
   "description": "A shard of the void: crackling violet force in the dark, an eye inside that watches you back, shadow coiling off its edges. Glowing violet numerals.",
-  "foreground": "#f0c8ff",
+  "foreground": "#f6dcff",
   "background": "#b48cf0",
   "outline": "#120418",
-  "outlineWidth": 0.07,
+  "outlineWidth": 0.05,
   "edge": "none",
   "material": "pristine",
   "surface": {
@@ -19,9 +19,9 @@
     "specularIntensity": 0.35
   },
   "font": {
-    "family": "Cinzel Decorative",
-    "weight": 700,
-    "url": "https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700&display=swap"
+    "family": "UnifrakturMaguntia",
+    "weight": 400,
+    "url": "https://fonts.googleapis.com/css2?family=UnifrakturMaguntia&display=swap"
   },
   "sculpt": [
     {
@@ -85,5 +85,11 @@
   "emissive": {
     "color": "#d07bff",
     "intensity": 0.5
-  }
+  },
+  "numeralStyle": {
+    "kind": "eldritch",
+    "color": "#c84dff",
+    "second": "#8fff9f"
+  },
+  "labelMode": "image"
 }

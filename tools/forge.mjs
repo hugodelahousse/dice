@@ -245,7 +245,7 @@ function validate(t) {
     const [a, b] = [lum(j.foreground), lum(bg)].sort((x, y) => y - x), ratio = (a + 0.05) / (b + 0.05);
     if (ratio < 3 && !j.emissive && (!j.outline || j.outline === 'none')) p.push(`numerals hard to read: contrast ${ratio.toFixed(1)}:1 (aim for 4.5:1, or add an outline or glow)`);
   }
-  const kinds = { rope: 1, wire: 1, core: 1, firework: 1, flames: 1, lightning: 1, vortex: 1, rays: 1, waves: 1, body: 1, corona: 1, thunder: 1, eye: 1, storm: 1, radiance: 1, plasma: 1, sonic: 1 };
+  const kinds = { rope: 1, wire: 1, core: 1, firework: 1, flames: 1, lightning: 1, vortex: 1, rays: 1, waves: 1, body: 1, corona: 1, thunder: 1, eye: 1, storm: 1, radiance: 1, plasma: 1, sonic: 1, quake: 1 };
   for (const s of j.sculpt || []) if (!kinds[s.kind]) p.push(`unknown sculpt kind "${s.kind}"`);
   return p;
 }

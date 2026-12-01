@@ -464,7 +464,7 @@ const BODY_SAMPLES = {
       return uC3 * (0.25 + 0.5 * cl) + uC2 * cl * 0.35 + uC0 * cl * lit + uC1 * lit * 0.25; }`,
   sound: `vec3 sampleK(vec3 q){
       // pressure waves ringing out from the heart of a resonating crystal; they surge on each boom (period 2.4 s, beats 0 and 0.35 s)
-      float P = 2.4; float a = uTime - floor(uTime / P) * P;
+      float P = 4.0; float a = uTime - floor(uTime / P) * P;
       float env = exp(-a * 4.0) + 0.7 * step(0.35, a) * exp(-(a - 0.35) * 4.0);
       float r = length(q);
       float bands = pow(0.5 + 0.5 * sin(r * 16.0 - uTime * 5.0 - env * 6.0), 5.0);
@@ -894,7 +894,69 @@ function sonic(poly, o) {
   return g;
 }
 
-const BUILDERS = { rope, wire, core, firework, flames, lightning, vortex, rays, waves, body, corona, thunder, eye, storm, radiance, plasma, sonic };
+/**
+ * Thunder you can feel: on every boom (boom… boom) the table jumps. Grit and pebble shards hop off it around the
+ * die, bounce and settle; a ring of dust billows outward. Lives in a level frame, so it hugs the real table.
+ */
+function quake(poly, o) {
+  const g = new THREE.Group(), lv = levelFrame(g), R = poly.R, period = o.period || 2.4, beats = [0, 0.35];
+  const table = -poly.inr * 0.98, K = o.shards || 20, D = o.dust || 10;
+  // shards: small rough stones, instanced, lit like the dice
+  const rock = new THREE.DodecahedronGeometry(1, 0);
+  const shards = new THREE.InstancedMesh(rock, new THREE.MeshStandardMaterial({ color: o.stone || '#7d8594', roughness: 0.85, flatShading: true }), K * 2);
+  shards.castShadow = true; shards.frustumCulled = false; lv.add(shards);
+  const st = Array.from({ length: K * 2 }, () => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), q: new THREE.Quaternion(), w: new THREE.Vector3(), s: 0, age: 9 }));
+  const dust = Array.from({ length: D * 2 }, () => {
+    const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffTexture(), color: new THREE.Color(o.dustColor || '#a39a8a'), transparent: true, depthWrite: false, opacity: 0 }));
+    m.userData = { a: 0, age: 9, r0: 0, s0: 0 }; m.renderOrder = 6; lv.add(m); return m;
+  });
+  const M = new THREE.Matrix4(), S = new THREE.Vector3(), dq = new THREE.Quaternion();
+  let last = null, lastBeat = -1;
+  const burst = (b) => {
+    const strength = b % 2 ? 0.65 : 1;
+    for (let i = 0; i < K; i++) {
+      const s = st[(b % 2) * K + i], a = Math.random() * Math.PI * 2, out = (2.2 + Math.random() * 2.6) * R * strength;
+      s.p.set(Math.cos(a) * R * (0.75 + Math.random() * 0.3), table + R * 0.02, Math.sin(a) * R * (0.75 + Math.random() * 0.3));
+      s.v.set(Math.cos(a) * out, (2.2 + Math.random() * 3) * R * strength, Math.sin(a) * out);
+      s.q.setFromEuler(new THREE.Euler(Math.random() * 6, Math.random() * 6, Math.random() * 6));
+      s.w.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(14);
+      s.s = R * (0.025 + Math.random() * 0.045); s.age = 0;
+    }
+    for (let i = 0; i < D; i++) {
+      const m = dust[(b % 2) * D + i], d = m.userData;
+      d.a = (i / D) * Math.PI * 2 + Math.random() * 0.3; d.age = 0; d.r0 = R * (0.8 + Math.random() * 0.2); d.s0 = R * (0.45 + Math.random() * 0.3); d.k = strength;
+    }
+  };
+  shards.onBeforeRender = () => {
+    lv.userData.level();
+    const t = clock(), dt = last == null ? 0 : Math.min(0.05, t - last); last = t;
+    const k = Math.floor(t / period), a = t - k * period;
+    beats.forEach((b, i) => { const id = k * 2 + i; if (a >= b && id > lastBeat) { lastBeat = id; burst(i); } });
+    st.forEach((s, i) => {
+      s.age += dt;
+      if (s.age > 1.6) { shards.setMatrixAt(i, M.makeScale(0, 0, 0)); return; }
+      s.v.y -= 22 * R * dt; s.p.addScaledVector(s.v, dt);
+      if (s.p.y < table + s.s) { s.p.y = table + s.s; s.v.y = Math.abs(s.v.y) * 0.32; s.v.x *= 0.55; s.v.z *= 0.55; s.w.multiplyScalar(0.6); }
+      s.q.multiply(dq.setFromEuler(new THREE.Euler(s.w.x * dt, s.w.y * dt, s.w.z * dt)));
+      const fade = s.age < 1.1 ? 1 : 1 - (s.age - 1.1) / 0.5;
+      shards.setMatrixAt(i, M.compose(s.p, s.q, S.setScalar(s.s * fade)));
+    });
+    shards.instanceMatrix.needsUpdate = true;
+    for (const m of dust) {
+      const d = m.userData; d.age += dt;
+      if (d.age > 1.3) { m.material.opacity = 0; continue; }
+      const u = d.age / 1.3, e = 1 - Math.pow(1 - u, 3);
+      const r = d.r0 + R * 1.5 * d.k * e;
+      m.position.set(Math.cos(d.a) * r, table + R * (0.08 + 0.15 * e), Math.sin(d.a) * r);
+      m.scale.setScalar(d.s0 * (1 + 1.6 * e));
+      m.material.opacity = 0.38 * d.k * (u < 0.08 ? u / 0.08 : 1 - u);
+    }
+  };
+  g.mixer = { update() {} };
+  return g;
+}
+
+const BUILDERS = { rope, wire, core, firework, flames, lightning, vortex, rays, waves, body, corona, thunder, eye, storm, radiance, plasma, sonic, quake };
 
 /** Add a theme's sculpted pieces to a die mesh (returns the group added, or null). */
 export function decorate(mesh, sculpt) {
@@ -909,7 +971,7 @@ export function decorate(mesh, sculpt) {
 }
 
 /** Does this theme need a continuous render (animated pieces)? */
-export const isAnimated = (sculpt) => !!sculpt?.some((o) => ['firework', 'flames', 'lightning', 'vortex', 'rays', 'waves', 'body', 'corona', 'thunder', 'eye', 'storm', 'radiance', 'plasma', 'sonic'].includes(o.kind));
+export const isAnimated = (sculpt) => !!sculpt?.some((o) => ['firework', 'flames', 'lightning', 'vortex', 'rays', 'waves', 'body', 'corona', 'thunder', 'eye', 'storm', 'radiance', 'plasma', 'sonic', 'quake'].includes(o.kind));
 
 /**
  * A see-through (transmission) body would also turn its numerals to glass. Mask them out: transmission only where

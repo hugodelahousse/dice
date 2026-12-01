@@ -6,7 +6,7 @@
   "foreground": "#ffffff",
   "background": "#8fa6d8",
   "outline": "#060a1e",
-  "outlineWidth": 0.08,
+  "outlineWidth": 0.05,
   "edge": "none",
   "material": "pristine",
   "surface": {
@@ -19,9 +19,9 @@
     "specularIntensity": 0.5
   },
   "font": {
-    "family": "Rajdhani",
-    "weight": 700,
-    "url": "https://fonts.googleapis.com/css2?family=Rajdhani:wght@700&display=swap"
+    "family": "Audiowide",
+    "weight": 400,
+    "url": "https://fonts.googleapis.com/css2?family=Audiowide&display=swap"
   },
   "sculpt": [
     {
@@ -72,5 +72,10 @@
   "emissive": {
     "color": "#cfe2ff",
     "intensity": 0.15
-  }
+  },
+  "numeralStyle": {
+    "kind": "electric",
+    "color": "#b48cff"
+  },
+  "labelMode": "image"
 }
