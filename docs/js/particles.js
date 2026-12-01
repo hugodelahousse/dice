@@ -40,7 +40,7 @@ const FRAG_GLOW = /* glsl */ `
     float d = length(gl_PointCoord - 0.5) * 2.0;
     if (d > 1.0) discard;
     float core = smoothstep(0.45, 0.0, d);
-    float halo = pow(1.0 - d, 2.0);
+    float halo = pow(max(0.0, 1.0 - d), 2.0);
     vec3 col = mix(vColor, vec3(1.0), core * 0.35);
     gl_FragColor = vec4(col * (halo + core * 0.6) * vAlpha * (1.0 - 0.8 * uBloom), 1.0);
   }`;

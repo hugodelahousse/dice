@@ -266,12 +266,12 @@ function flames(poly, o, geometry) {
         varying vec3 vW; varying vec3 vN; varying vec3 vV; ${NOISE}
         void main(){
           float facing = abs(dot(normalize(vN), normalize(vV)));
-          float rim = pow(1.0 - facing, 1.6);                       // fire at the silhouette, clear over the numbers
+          float rim = pow(max(0.0, 1.0 - facing), 1.6);                       // fire at the silhouette, clear over the numbers
           float f = fbm(vW * vec3(3.0, 1.6, 3.0) + vec3(0.0, -uTime * 2.6, 0.0)); // tongues rising
           float heat = f * (0.55 + 0.9 * rim) - 0.25 * uShell;
           float a = smoothstep(0.42 + 0.1 * uShell, 0.75, heat) * (0.25 + 0.75 * rim);
-          vec3 c = heat > 0.75 ? mix(uC1, uC0, (heat - 0.75) / 0.25) : heat > 0.6 ? mix(uC2, uC1, (heat - 0.6) / 0.15) : mix(uC3, uC2, clamp((heat - 0.45) / 0.15, 0.0, 1.0));
-          gl_FragColor = vec4(c * uIntensity, a);
+          vec3 c = heat > 0.75 ? mix(uC1, uC0, clamp((heat - 0.75) / 0.25, 0.0, 1.0)) : heat > 0.6 ? mix(uC2, uC1, (heat - 0.6) / 0.15) : mix(uC3, uC2, clamp((heat - 0.45) / 0.15, 0.0, 1.0));
+          gl_FragColor = vec4(max(c * uIntensity, 0.0), clamp(a, 0.0, 1.0));
         }`,
       transparent: true, depthWrite: false, side: THREE.FrontSide,
     }));
@@ -406,7 +406,7 @@ function waves(poly, o, geometry) {
     const mat = lightBlend(shaderMaterial({
       uniforms: { uColor: { value: color }, uAlpha: { value: 0 } },
       vertexShader: 'varying vec3 vN; varying vec3 vV; void main(){ vec4 w = modelMatrix * vec4(position,1.0); vN = normalize(mat3(modelMatrix) * normal); vV = normalize(cameraPosition - w.xyz); gl_Position = projectionMatrix * viewMatrix * w; }',
-      fragmentShader: 'uniform vec3 uColor; uniform float uAlpha; varying vec3 vN; varying vec3 vV; void main(){ float rim = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 4.0); gl_FragColor = vec4(uColor * 1.6, rim * uAlpha); }',
+      fragmentShader: 'uniform vec3 uColor; uniform float uAlpha; varying vec3 vN; varying vec3 vV; void main(){ float rim = pow(max(0.0, 1.0 - abs(dot(normalize(vN), normalize(vV)))), 4.0); gl_FragColor = vec4(uColor * 1.6, rim * uAlpha); }',
       transparent: true, depthWrite: false, side: THREE.FrontSide,
     }));
     // spheres: a sound wave is round whatever the die's shape, and its rim fades smoothly
@@ -441,15 +441,15 @@ const BODY_SAMPLES = {
       return c * (0.55 + 0.75 * heat); }`,
   lightning: `vec3 sampleK(vec3 q){
       float tq = floor(uTime * 9.0) / 9.0;                       // arcs jump rather than glide
-      float r1 = pow(ridge(q * 1.8 + vec3(tq * 1.7, tq * 0.9, -tq)), 60.0);
-      float r2 = pow(ridge(q * 3.4 + vec3(-tq, tq * 2.1, tq * 1.3) + 5.0), 80.0) * 0.6;
+      float r1 = pow(max(0.0, ridge(q * 1.8 + vec3(tq * 1.7, tq * 0.9, -tq))), 60.0);
+      float r2 = pow(max(0.0, ridge(q * 3.4 + vec3(-tq, tq * 2.1, tq * 1.3) + 5.0)), 80.0) * 0.6;
       float plasma = fbm(q * 2.0 + uTime * 0.6);
       float flash = step(0.9, fh(vec3(floor(uTime * 6.0)))) * 0.5;
       return uC3 * (0.3 + 0.4 * plasma) + uC2 * plasma * plasma * 0.35 + uC0 * (r1 + r2) * 5.0 + uC1 * flash * 0.6; }`,
   light: `vec3 sampleK(vec3 q){
       float l = length(q);
       vec3 d = normalize(q + 1e-4);
-      float rays = pow(fn(d * 7.0 + vec3(uTime * 0.18, -uTime * 0.11, 0.0)), 5.0);
+      float rays = pow(max(0.0, fn(d * 7.0 + vec3(uTime * 0.18, -uTime * 0.11, 0.0))), 5.0);
       float shimmer = fbm(q * 1.8 + uTime * 0.12);
       vec3 c = mix(uC3, uC1, 0.45 + 0.35 * shimmer) * 0.5 + uC0 * pow(max(0.0, 1.0 - l), 2.0) * 0.8 + uC0 * rays * smoothstep(0.05, 0.8, l) * 2.2;
       return c; }`,
@@ -467,7 +467,7 @@ const BODY_SAMPLES = {
       float P = 4.0; float a = uTime - floor(uTime / P) * P;
       float env = exp(-a * 4.0) + 0.7 * step(0.35, a) * exp(-(a - 0.35) * 4.0);
       float r = length(q);
-      float bands = pow(0.5 + 0.5 * sin(r * 16.0 - uTime * 5.0 - env * 6.0), 5.0);
+      float bands = pow(max(0.0, 0.5 + 0.5 * sin(r * 16.0 - uTime * 5.0 - env * 6.0)), 5.0);
       float fade = smoothstep(1.05, 0.15, r);
       float haze = fbm(q * 1.7 + uTime * 0.1);
       return uC3 * 0.35 + uC2 * haze * 0.3 + uC0 * bands * fade * (0.28 + 1.4 * env) + uC1 * env * fade * 0.25; }`,
@@ -492,7 +492,7 @@ const BODY_SAMPLES = {
       return uC3 * (0.45 + 0.45 * body) + uC2 * body * body * 0.3 + uC0 * wall * front * heal * flick * 2.6 + uC1 * blast; }`,
   void: `vec3 sampleK(vec3 q){
       float tq = floor(uTime * 7.0) / 7.0;
-      float veins = pow(ridge(q * 2.2 + vec3(tq * 0.8, -tq * 0.5, tq * 0.3)), 18.0);
+      float veins = pow(max(0.0, ridge(q * 2.2 + vec3(tq * 0.8, -tq * 0.5, tq * 0.3))), 18.0);
       float neb = fbm(q * 1.6 + vec3(uTime * 0.07, 0.0, -uTime * 0.05));
       return uC3 * 0.08 + uC2 * neb * neb * 0.35 + uC1 * veins * 2.2; }`,
 };
@@ -519,7 +519,7 @@ function body(poly, o, geometry) {
           if (length(p) > uR * 1.02) break;
           acc += sampleK(p / uR) / 8.0;
         }
-        gl_FragColor = vec4(acc * uIntensity * 1.8, 1.0);
+        gl_FragColor = vec4(clamp(acc * uIntensity * 1.8, 0.0, 8.0), 1.0); // never negative or NaN-prone
       }`,
     side: THREE.BackSide,
   });
@@ -543,7 +543,7 @@ function corona(poly, o, geometry) {
     const mat = lightBlend(shaderMaterial({
       uniforms: { uColor: { value: color }, uAlpha: { value: 0.5 } },
       vertexShader: 'varying vec3 vN; varying vec3 vV; void main(){ vec4 w = modelMatrix * vec4(position,1.0); vN = normalize(mat3(modelMatrix) * normal); vV = normalize(cameraPosition - w.xyz); gl_Position = projectionMatrix * viewMatrix * w; }',
-      fragmentShader: 'uniform vec3 uColor; uniform float uAlpha; varying vec3 vN; varying vec3 vV; void main(){ float rim = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.2); gl_FragColor = vec4(uColor * 1.5, rim * uAlpha); }',
+      fragmentShader: 'uniform vec3 uColor; uniform float uAlpha; varying vec3 vN; varying vec3 vV; void main(){ float rim = pow(max(0.0, 1.0 - abs(dot(normalize(vN), normalize(vV)))), 2.2); gl_FragColor = vec4(uColor * 1.5, rim * uAlpha); }',
       transparent: true, depthWrite: false,
     }));
     const m = new THREE.Mesh(geometry.clone().scale(sc, sc, sc), mat);
@@ -584,7 +584,7 @@ function thunder(poly, o, geometry) {
   const rimMat = () => lightBlend(shaderMaterial({
     uniforms: { uColor: { value: color }, uAlpha: { value: 0 } },
     vertexShader: 'varying vec3 vN; varying vec3 vV; void main(){ vec4 w = modelMatrix * vec4(position,1.0); vN = normalize(mat3(modelMatrix) * normal); vV = normalize(cameraPosition - w.xyz); gl_Position = projectionMatrix * viewMatrix * w; }',
-    fragmentShader: 'uniform vec3 uColor; uniform float uAlpha; varying vec3 vN; varying vec3 vV; void main(){ float rim = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 4.0); gl_FragColor = vec4(uColor * 1.6, rim * uAlpha); }',
+    fragmentShader: 'uniform vec3 uColor; uniform float uAlpha; varying vec3 vN; varying vec3 vV; void main(){ float rim = pow(max(0.0, 1.0 - abs(dot(normalize(vN), normalize(vV)))), 4.0); gl_FragColor = vec4(uColor * 1.6, rim * uAlpha); }',
     transparent: true, depthWrite: false, side: THREE.FrontSide,
   }));
   const pulse = new THREE.Mesh(geometry.clone(), rimMat());
@@ -644,17 +644,17 @@ function eye(poly, o) {
         vec2 v = vP.xy; float d = length(v); float front = step(0.0, vP.z);
         float ang = atan(v.y, v.x);
         // sclera: near-black, threaded with glowing veins
-        vec3 c = vec3(0.02, 0.0, 0.04) + uIris * pow(ridge(vP * 4.0 + uTime * 0.05), 14.0) * 0.8;
+        vec3 c = vec3(0.02, 0.0, 0.04) + uIris * pow(max(0.0, ridge(vP * 4.0 + uTime * 0.05)), 14.0) * 0.8;
         if (front > 0.5 && d < 0.62) {
           float stri = 0.5 + 0.5 * sin(ang * 46.0 + fn(vec3(v * 8.0, uTime * 0.3)) * 5.0);
           vec3 iris = mix(uIris2, uIris, smoothstep(0.1, 0.62, d)) * (0.55 + 0.75 * stri);
           iris += uIris * 2.0 * smoothstep(0.5, 0.62, d) * (1.0 - smoothstep(0.6, 0.62, d));
-          float w = (0.05 + 0.12 * uDilate) * (1.0 - pow(v.y / 0.58, 2.0));
+          float w = (0.05 + 0.12 * uDilate) * (1.0 - (v.y / 0.58) * (v.y / 0.58));
           float pupil = 1.0 - smoothstep(w, w + 0.02, abs(v.x));
           c = mix(iris, vec3(0.0), pupil * step(abs(v.y), 0.58));
         }
         // eyelids: the void closes over it, the opening is an almond
-        float lid = uOpen * 0.8 * (1.0 - pow(v.x / 1.0, 2.0));
+        float lid = uOpen * 0.8 * (1.0 - v.x * v.x);
         if (front < 0.5 || abs(v.y) > lid) c = vec3(0.025, 0.0, 0.045);
         gl_FragColor = vec4(c, 1.0);
       }`,
@@ -757,7 +757,7 @@ function radiance(poly, o) {
   const beamMat = lightBlend(shaderMaterial({
     uniforms: { uColor: { value: color }, uAlpha: { value: o.intensity ?? 0.9 } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-    fragmentShader: 'uniform vec3 uColor; uniform float uAlpha; varying vec2 vUv; void main(){ float across = 1.0 - abs(vUv.x * 2.0 - 1.0); float a = smoothstep(0.0, 1.0, across) * pow(1.0 - vUv.y, 2.2) * smoothstep(0.0, 0.2, vUv.y); gl_FragColor = vec4(uColor * 1.5, a * uAlpha); }',
+    fragmentShader: 'uniform vec3 uColor; uniform float uAlpha; varying vec2 vUv; void main(){ float across = 1.0 - abs(vUv.x * 2.0 - 1.0); float a = smoothstep(0.0, 1.0, across) * pow(max(0.0, 1.0 - vUv.y), 2.2) * smoothstep(0.0, 0.2, vUv.y); gl_FragColor = vec4(uColor * 1.5, a * uAlpha); }',
     transparent: true, depthWrite: false, side: THREE.DoubleSide,
   }));
   const geo = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
