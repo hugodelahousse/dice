@@ -50,7 +50,7 @@ npm test                                         # every theme exported and load
 - **Theme format**: [`docs/themes/SCHEMA.md`](docs/themes/SCHEMA.md): colours, materials, fonts, textures, custom
   face art, glow, sculpted pieces (frames, inner light, fireworks), crit and fumble effects.
 - **Claude skill**: `.claude/skills/dice-designer` is the design workflow for agents, built on the CLI: from research
-  on the character to a shipped set, plus the rules users gave on earlier sets. Ask Claude Code for "dice for <character>".
+  on the character to a shipped set, plus the rules users gave on earlier sets. Ask Claude Code for "dice for Fenwick" (any character).
 
 ## How a set is built
 
