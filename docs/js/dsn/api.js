@@ -33,7 +33,15 @@ export class DiceSystem {
   get settings() { return this._settings; }
   get roleDefaults() { return this._roleDefaults; }
   set roleDefaults(v) { this._roleDefaults = v || {}; }
-  setRoleDefaults(roleId, scope = {}) { this._roleDefaults[roleId] = scope; return this; }
+  // as in Dice So Nice 6: the scope is per die slot ({ global: {...}, d20: {...} }) and each slot gets the system id
+  // (a flat { colorset } scope throws there: "Cannot create property 'system' on string")
+  setRoleDefaults(roleId, scope = {}) {
+    const slots = structuredClone(scope);
+    if (!Object.keys(slots).length) slots.global = {};
+    for (const fields of Object.values(slots)) fields.system = this.id;
+    this._roleDefaults[roleId] = { ...(this._roleDefaults[roleId] || {}), ...slots };
+    return this;
+  }
   includeRoles() { return this; }
   excludeRoles() { return this; }
   isAvailableForRole() { return true; }

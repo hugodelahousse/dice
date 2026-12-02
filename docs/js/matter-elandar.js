@@ -235,7 +235,8 @@ export function gale(poly, o, geometry) {
     const m = new THREE.Mesh(ribbonGeometry(R * rnd(1.05, 1.25), Math.PI * rnd(1.2, 1.7), R * rnd(0.3, 0.7) * (i % 2 ? -1 : 1), R * 0.11), mat);
     m.name = 'ribbon'; m.frustumCulled = false; m.renderOrder = 15;
     m.rotation.set(rnd(-0.35, 0.35), rnd(0, 6.28), rnd(-0.35, 0.35));
-    m.userData = { t0: rnd(0, 3), period: rnd(1.6, 2.6), spin: rnd(1.6, 2.4), y: R * rnd(-0.35, 0.45) };
+    // U kept: Dice So Nice's glow pass swaps meshes' materials while it renders
+    m.userData = { t0: rnd(0, 3), period: rnd(1.6, 2.6), spin: rnd(1.6, 2.4), y: R * rnd(-0.35, 0.45), U: mat.uniforms };
     m.position.y = m.userData.y;
     lv.add(m);
     return m;
@@ -306,8 +307,8 @@ export function gale(poly, o, geometry) {
       const u = m.userData;
       m.rotation.y -= dt * u.spin * speed;
       const k = ((t - u.t0) / u.period) % 1;
-      m.material.uniforms.uHead.value = k * 1.6;
-      m.material.uniforms.uA.value = (0.2 + 0.8 * gust + 1.2 * surge) * (1 - calm) * (o.ribbonAlpha ?? 0.9) * (ts < 0.5 ? 1.4 : 1);
+      u.U.uHead.value = k * 1.6;
+      u.U.uA.value =(0.2 + 0.8 * gust + 1.2 * surge) * (1 - calm) * (o.ribbonAlpha ?? 0.9) * (ts < 0.5 ? 1.4 : 1);
       m.scale.setScalar(1 + 0.45 * surge);
       m.position.y = u.y + surge * R * 0.4;
     });
