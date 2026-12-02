@@ -1,505 +1,330 @@
-#!/usr/bin/env node
-// Dice Forge CLI: design dice and their animations from the command line (made for agents iterating on themes).
-// Everything renders with the real Dice Forge renderer in headless Chromium, so what you see is what ships.
-//
-//   forge render <theme> [--dice d20,d12,d6] [--show 20] [--closeup 0.7] [--size 1100x520] [--out file.png]
-//   forge sheet  <theme> [<theme> …] [--dice …] [--cols 3] [--out file.png]   one labelled cell per theme
-//   forge film   <theme> [--effect crit|fumble|idle] [--times 300,800,1500,2500] [--dice d20] [--out file.png]
-//                one contact sheet of an effect over time (idle = the dice's own animation, e.g. fireworks). Time is
-//                stepped, so each frame shows exactly its label's moment (--realtime: wall clock, --step ms: tick size)
-//   forge clip   <theme> [--effect idle|crit|fumble] [--transparent] [--size 360x360] [--fps 20] [--duration ms]
-//                a looping animated WebP (shows inline on GitHub): idle turns the dice once round, effects play out
-//   forge check  <theme> [<theme> …]         validate, export as a Dice So Nice module, load it back, play effects
-//   forge perf   <theme> [<theme> …] [--profile] [--size 1440x900] [--budget 16.7] [--try '<js run first>']
-//                frame time on the REAL GPU (not the software renderer): a full set of dice, idle and during the
-//                crit. Fails (exit 1) over budget: every theme must hold 60 fps. --profile: ms saved by hiding each
-//                kind of piece, the bloom pass, glass transmission, shadows (GPU timer queries are unreliable on
-//                ANGLE/Metal, so cost is measured by switching things off and timing GPU-synced frames)
-//   forge export <theme> [--out file.zip]    the Foundry module for one theme
-//   forge link   <theme>                     a previewer URL with the whole theme in it (share with a human)
-//   forge new    <id> [--from <theme>] [--dir docs/themes/<folder>]    start a theme from another one
-//   forge kind   <name>                      scaffold a new sculpt kind: docs/js/matter-<name>.js (the die's build) and
-//                fx-<name>.js (its crit / fumble set pieces), registered in matter.js, fx3d.js and the exporter
-//   forge list                               themes registered in docs/themes/index.json
-//
-// <theme> is a theme id from docs/themes/index.json or a path to a theme .json file.
-// --transparent (render, sheet, film): no backdrop, PNG with alpha, for docs. Crits are additive light, so film them
-// on the stage (without it).
-// Outputs default to ./forge-out/. Images are PNG at 2x unless --scale 1.
-import http from 'node:http';
-import fs from 'node:fs';
-import path from 'node:path';
-import zlib from 'node:zlib';
-import { fileURLToPath } from 'node:url';
-import { createRequire } from 'node:module';
+#!/usr/bin/env bun
+// Dice Forge CLI. `bun forge help` lists the commands, `bun forge help <command>` (or `<command> --help`) documents one.
+// The COMMANDS table below is the single source of truth: argument parsing, validation and help all come from it.
+// Runs on Bun (preferred: `bun forge …`) and on Node 22+ (`node tools/forge.mjs …`).
+import { EnvError, UsageError } from './forge/lib.mjs';
+import * as views from './forge/views.mjs';
+import * as checks from './forge/checks.mjs';
+import * as themes from './forge/themes.mjs';
+import { serve } from './forge/serve.mjs';
+import { publish } from './forge/publish.mjs';
 
-const require = createRequire(import.meta.url);
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const SITE = 'https://hugodelahousse.github.io/dice/';
-const [cmd, ...rest] = process.argv.slice(2);
-const pos = [], opt = {};
-for (let i = 0; i < rest.length; i++) {
-  if (rest[i].startsWith('--')) { const k = rest[i].slice(2); opt[k] = rest[i + 1] && !rest[i + 1].startsWith('--') ? rest[++i] : true; }
-  else pos.push(rest[i]);
-}
-const outDir = path.resolve(opt.dir && cmd !== 'new' ? opt.dir : 'forge-out');
-const die = (msg) => { console.error(msg); process.exit(1); };
-const index = JSON.parse(fs.readFileSync(path.join(root, 'docs/themes/index.json'), 'utf8'));
+// ---------- options shared by the image commands ----------
+const o = (type, arg, help, def) => ({ type, arg, help, def });
+const VIEW = {
+  dice: o('list', 'list', 'which dice, comma-separated', 'd4,d6,d8,d10,d12,d20,d%'),
+  show: o('number', 'n', 'face value turned toward the camera', 'the highest'),
+  closeup: o('number', 'k', 'multiply the camera distance by k (<1 = closer)', '1'),
+  size: o('size', 'WxH', 'viewport in CSS pixels', '1100x520'),
+  scale: o('number', 'n', 'device pixel ratio (images are size × scale pixels)', '2'),
+  transparent: o('bool', null, 'no backdrop: PNG with alpha (for docs). Crits are additive light, so film them without it'),
+  glow: o('string', 'mode', '"dsn": draw the glow exactly like Dice So Nice (slower)'),
+  try: o('string', 'js', 'JavaScript run in the page once the dice are built, with `scene` (the DiceScene) and `THREE` in scope: try a change without editing the theme'),
+  out: o('string', 'file', 'output file', './forge-out/<name>'),
+  dir: o('string', 'folder', 'output folder (when --out is not given)', './forge-out'),
+};
+const pick = (keys, over = {}) => ({ ...Object.fromEntries(keys.map((k) => [k, VIEW[k]])), ...over });
 
-/** Resolve a theme id or path to { file, json, id }. */
-function theme(ref) {
-  if (!ref) die('missing <theme>: an id from docs/themes/index.json or a path to a theme .json');
-  const entry = index.find((t) => t.id === ref);
-  const file = entry ? path.join(root, 'docs/themes', entry.file) : path.resolve(ref);
-  if (!fs.existsSync(file)) die(`no theme "${ref}" (not an id in docs/themes/index.json, not a file)`);
-  const json = JSON.parse(fs.readFileSync(file, 'utf8'));
-  return { file, json, id: json.id || path.basename(file, '.json') };
-}
-const out = (name, ext) => { fs.mkdirSync(path.dirname(path.resolve(opt.out || path.join(outDir, name + ext))), { recursive: true }); return path.resolve(opt.out || path.join(outDir, name + ext)); };
-
-// ---------- headless renderer ----------
-let browser, server, base;
-async function start({ gpu = false } = {}) {
-  let pw; try { pw = require('playwright'); } catch { pw = require('playwright-core'); }
-  const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.glb': 'model/gltf-binary', '.zip': 'application/zip', '.hdr': 'application/octet-stream' };
-  server = http.createServer((req, res) => {
-    const u = decodeURIComponent(new URL(req.url, 'http://x').pathname);
-    let f = u.startsWith('/@abs/') ? u.slice(5) : path.join(root, 'docs', u);
-    if (fs.existsSync(f) && fs.statSync(f).isDirectory()) f = path.join(f, 'index.html');
-    if (!fs.existsSync(f)) { res.writeHead(404); return res.end(); }
-    res.writeHead(200, { 'content-type': MIME[path.extname(f).toLowerCase()] || 'application/octet-stream' });
-    fs.createReadStream(f).pipe(res);
-  });
-  await new Promise((r) => server.listen(0, r));
-  base = `http://localhost:${server.address().port}`;
-  // screenshots use the software renderer (deterministic, runs anywhere); perf needs the machine's real GPU
-  const args = gpu ? ['--use-angle=' + (process.platform === 'darwin' ? 'metal' : 'default'), '--enable-gpu', '--ignore-gpu-blocklist'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
-  browser = await pw.chromium.launch({ channel: process.env.PW_CHANNEL || undefined, args });
-}
-async function stop() { await browser?.close(); server?.close(); }
-const [W, H] = String(opt.size || '1100x520').split('x').map(Number);
-const scale = +(opt.scale || 2);
-
-/** A page showing a theme; errors are collected and reported. */
-async function open(t, { dice = opt.dice || 'd4,d6,d8,d10,d12,d20,d%', spin = false, w = W, h = H, virtualClock = false } = {}) {
-  const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: scale, acceptDownloads: true });
-  const page = await ctx.newPage();
-  // a clock the caller can freeze and step (films): performance.now() and requestAnimationFrame run in real time until
-  // window.__vt is set, then time only moves when the caller advances it, so a frame's label is its true effect time
-  if (virtualClock) await page.addInitScript(() => {
-    const real = performance.now.bind(performance), raf = window.requestAnimationFrame.bind(window);
-    window.__vt = null;
-    performance.now = () => (window.__vt == null ? real() : window.__vt);
-    window.requestAnimationFrame = (cb) => raf((t) => { if (window.__vt == null) cb(t); });
-  });
-  const errors = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => { if (m.type() === 'error' && !/GL Driver|favicon|404/.test(m.text())) errors.push(m.text()); });
-  const q = new URLSearchParams({ themeUrl: '/@abs' + t.file, dice, ui: '0' });
-  if (!spin) q.set('spin', '0');
-  if (opt.glow) q.set('glow', opt.glow); // --glow dsn: render the glow exactly like Dice So Nice (slower)
-  if (opt.show) q.set('show', opt.show);
-  if (opt.transparent) q.set('transparent', '1'); // --transparent: no backdrop, PNGs with alpha (for docs)
-  await page.goto(`${base}/index.html?${q}`);
-  await page.waitForSelector('body[data-ready="1"]', { timeout: 120000 });
-  if (opt.transparent) await page.evaluate(() => {
-    for (let e = window.diceScene.renderer.domElement; e; e = e.parentElement) e.style.background = 'transparent';
-  });
-  if (opt.try) await page.evaluate((js) => new Function('scene', 'THREE', js)(window.diceScene, window.THREE), opt.try);
-  if (opt.closeup) await page.evaluate((k) => { const s = window.diceScene; s.camera.position.multiplyScalar(+k); s.controls.update(); s.invalidate(); }, opt.closeup);
-  await page.waitForTimeout(400);
-  return { ctx, page, errors };
-}
-const report = (errors) => { if (errors.length) console.warn('page errors:\n  ' + [...new Set(errors)].slice(0, 8).join('\n  ')); };
-
-/** Lay labelled images out in a grid and screenshot it. */
-async function contact(cells, cols, file, title) {
-  const ctx = await browser.newContext({ deviceScaleFactor: 1, viewport: { width: 200, height: 100 } }); // fullPage grows to fit
-  const page = await ctx.newPage();
-  // transparent sheets get a mid-grey text that reads on light and dark pages
-  const [bg, fg, cap] = opt.transparent ? ['transparent', '#8a8498', '#8a8498'] : ['#121019', '#d6cdee', '#a49cb6'];
-  const html = `<html style="background:${bg}"><body style="margin:0;background:${bg};font:600 22px system-ui,sans-serif;color:${fg}">
-    ${title ? `<div style="padding:14px 18px 0;white-space:nowrap">${title}</div>` : ''}
-    <div style="display:grid;grid-template-columns:repeat(${cols},auto);gap:10px;padding:14px;width:max-content">
-    ${cells.map((c) => `<figure style="margin:0;width:${c.w}px"><img src="data:image/png;base64,${c.png.toString('base64')}" style="display:block;width:${c.w}px">
-      <figcaption style="padding:6px 4px 0;font-size:18px;color:${cap}">${c.label}</figcaption></figure>`).join('')}</div></body></html>`;
-  await page.setContent(html);
-  await page.waitForTimeout(100);
-  await page.screenshot({ path: file, fullPage: true, omitBackground: !!opt.transparent });
-  await ctx.close();
-}
-
-// ---------- commands ----------
-const commands = {
-  async render() {
-    const t = theme(pos[0]);
-    await start();
-    const { ctx, page, errors } = await open(t);
-    const file = out(`${t.id}`, '.png');
-    await page.screenshot({ path: file, omitBackground: !!opt.transparent });
-    report(errors); await ctx.close();
-    console.log(file);
+const COMMANDS = {
+  render: {
+    group: 'design', args: '<theme>', min: 0, max: 1, run: views.render,
+    summary: 'one image of a theme\'s dice (or a frame of an effect, or a roll)',
+    about: `Renders the theme with the real renderer (headless Chromium, SwiftShader: deterministic pixels) and saves a PNG.
+By default the whole set, face up, no spin. --effect shows one exact moment of a crit / fumble (stepped clock).
+--roll throws the dice with physics and reports the faces they land on. --pack renders a Dice So Nice module zip instead of a theme.`,
+    options: {
+      ...VIEW,
+      effect: o('enum:crit,fumble', 'kind', 'play this effect and shoot it --at ms in (stepped clock: exact)'),
+      at: o('number', 'ms', 'with --effect: ms into the effect (default 900); with --roll: ms into the roll (wall clock) instead of waiting for the dice to settle'),
+      roll: o('bool', null, 'roll the dice (physics), wait for them to settle, report the results'),
+      pack: o('string', 'zip', 'render this Dice So Nice module zip (as Foundry would load it) instead of <theme>'),
+      bg: o('string', 'colour', 'solid backdrop colour, e.g. "#00ff00" for chroma-key cut-outs'),
+      noshadow: o('bool', null, 'hide the floor shadow (clean cut-outs)'),
+      topdown: o('bool', null, 'camera straight above the table'),
+      ui: o('bool', null, 'show the previewer\'s UI panel too'),
+    },
+    prints: 'the PNG path (with --roll, then a line `results [...]`). --json: { file, theme, results?, pageErrors }',
+    examples: ['bun forge render yashid-codex --dice d20 --closeup 0.75 --show 20', 'bun forge render marxim-oni-bane --dice d20 --effect crit --at 1200', 'bun forge render docs/themes/fenwick/dunamancy.json --transparent --out shots/dun.png'],
   },
-
-  async sheet() {
-    if (!pos.length) die('forge sheet <theme> [<theme> …]');
-    await start();
-    const cells = [];
-    for (const ref of pos) {
-      const t = theme(ref);
-      const { ctx, page, errors } = await open(t);
-      cells.push({ png: await page.screenshot({ omitBackground: !!opt.transparent }), w: W, label: `${t.json.name || t.id} · ${t.id}` });
-      report(errors); await ctx.close();
-    }
-    const file = out(`sheet-${pos.length}`, '.png');
-    await contact(cells, Math.max(1, +(opt.cols || 1)), file);
-    console.log(file);
+  sheet: {
+    group: 'design', args: '<theme> [<theme> …]', min: 1, run: views.sheet,
+    summary: 'several themes side by side in one labelled image (compare variants)',
+    about: 'One render per theme (same flags as render), laid out in a grid with each theme\'s name and id under it.',
+    options: { ...pick(['dice', 'show', 'closeup', 'size', 'scale', 'transparent', 'glow', 'try', 'out', 'dir']), cols: o('number', 'n', 'columns in the grid', '1') },
+    prints: 'the PNG path. --json: { file, themes, pageErrors: { <id>: [...] } }',
+    examples: ['bun forge sheet yashid-pearl legoless-moonstone --cols 2'],
   },
-
-  async film() {
-    const t = theme(pos[0]);
-    const kind = opt.effect || 'crit';
-    const times = String(opt.times || (kind === 'idle' ? '500,2000,4000,6000,8000,10000' : '250,600,1000,1500,2200,3000')).split(',').map(Number);
-    await start();
-    opt.closeup ??= 0.6; // effects read better close
-    const real = !!opt.realtime; // --realtime: wall-clock frames (the old way: labels drift on the slow software renderer)
-    const { ctx, page, errors } = await open(t, { dice: opt.dice || 'd20', w: opt.size ? W : 640, h: opt.size ? H : 460, spin: kind === 'idle', virtualClock: !real });
-    // stepped clock: freeze time, then run the app's own tick in fixed steps up to each frame's time
-    const step = +(opt.step || 33);
-    const advance = (ms) => page.evaluate(([ms, step]) => { const s = window.diceScene; for (let t = 0; t < ms; t += step) { window.__vt += step; s._tick(); } }, [ms, step]);
-    if (!real) { await page.evaluate(() => { window.__vt = performance.now(); }); await advance(100); }
-    const start0 = Date.now();
-    if (kind === 'idle') await page.evaluate(() => { const s = window.diceScene; s.spin = false; s.scene.traverse((o) => o.userData.restart?.()); });
-    else if (!(await page.evaluate((k) => window.diceScene.previewEffect(k), kind))) die(`${t.id} has no ${kind} effect`);
-    const cells = [];
-    let at0 = 0;
-    for (const ms of times) {
-      if (real) await page.waitForTimeout(Math.max(0, ms - (Date.now() - start0)));
-      else { await advance(ms - at0); at0 = ms; }
-      const at = real ? Date.now() - start0 : ms;
-      cells.push({ png: await page.screenshot({ omitBackground: !!opt.transparent }), w: opt.size ? W : 640, label: `${ms} ms${at - ms > 150 ? ` (taken at ${at})` : ''}` });
-    }
-    report(errors); await ctx.close();
-    const file = out(`${t.id}-${kind}`, '.png');
-    await contact(cells, Math.min(3, cells.length), file, `${t.json.name || t.id} · ${kind}`);
-    console.log(file);
+  film: {
+    group: 'design', args: '<theme>', min: 1, max: 1, run: views.film,
+    summary: 'an effect over time, as one contact sheet of labelled frames',
+    about: `Plays the crit, the fumble, or the dice's own idle animation (fireworks, gears…) and shoots it at each time in --times.
+Time is stepped (a virtual clock drives the app's own tick), so each frame shows exactly the moment on its label,
+however slow the software renderer is. --realtime uses the wall clock instead (labels then say when a frame was really taken).`,
+    options: {
+      effect: o('enum:crit,fumble,idle', 'kind', 'what to play', 'crit'),
+      times: o('list', 'ms,ms…', 'frame times in ms', 'crit/fumble 250,600,1000,1500,2200,3000; idle 500,2000,4000,6000,8000,10000'),
+      step: o('number', 'ms', 'clock tick size', '33'),
+      realtime: o('bool', null, 'wall-clock frames instead of the stepped clock'),
+      ...pick(['dice', 'closeup', 'size', 'scale', 'show', 'transparent', 'glow', 'try', 'out', 'dir']),
+      dice: o('list', 'list', 'which dice', 'd20'), closeup: o('number', 'k', 'camera distance factor', '0.6'), size: o('size', 'WxH', 'one frame\'s viewport', '640x460'),
+    },
+    prints: 'the PNG path (forge-out/<theme>-<effect>.png). --json: { file, theme, effect, frames: [{ ms, at }], pageErrors }',
+    examples: ['bun forge film marxim-oni-bane --effect crit', 'bun forge film fenwick-midnight-glass --effect idle --times 500,1500,3000'],
   },
-
-  /** An animated WebP (loops, alpha with --transparent, shows inline on GitHub): the dice turning, or an effect. */
-  async clip() {
-    const t = theme(pos[0]);
-    const kind = opt.effect || 'idle';
-    const fps = +(opt.fps || 20), ms = +(opt.duration || (kind === 'idle' ? 6000 : 4000)), n = Math.round((ms / 1000) * fps);
-    const [w, h] = String(opt.size || '360x360').split('x').map(Number);
-    opt.closeup ??= 0.5;
-    await start();
-    const { ctx, page, errors } = await open(t, { dice: opt.dice || 'd20', w, h, virtualClock: true });
-    const step = 1000 / fps / Math.ceil(1000 / fps / 33); // ticks of at most 33 ms, a whole number per frame
-    const advance = (ms) => page.evaluate(([ms, step]) => { const s = window.diceScene; for (let t = 0; t < ms - 1e-6; t += step) { window.__vt += step; s._tick(); } }, [ms, step]);
-    await page.evaluate(() => { window.__vt = performance.now(); window.diceScene.spin = false; });
-    await advance(200);
-    if (kind === 'idle') await page.evaluate(() => window.diceScene.scene.traverse((o) => o.userData.restart?.()));
-    else if (!(await page.evaluate((k) => window.diceScene.previewEffect(k), kind))) die(`${t.id} has no ${kind} effect`);
-    // idle clips turn the dice once round (--turn 0 to hold still), so the loop closes
-    const turn = +(opt.turn ?? (kind === 'idle' ? 1 : 0));
-    const frames = [];
-    for (let i = 0; i < n; i++) {
-      if (turn) await page.evaluate((a) => { const s = window.diceScene; for (const d of s.dice) d.root.rotateOnWorldAxis(new d.root.position.constructor(0, 1, 0), a); s.dirty = true; }, (turn * Math.PI * 2) / n);
-      await advance(1000 / fps);
-      frames.push(await page.screenshot({ omitBackground: !!opt.transparent }));
-    }
-    report(errors); await ctx.close();
-    const file = out(`${t.id}-${kind}`, '.webp');
-    fs.writeFileSync(file, await animatedWebp(frames, w * scale, h * scale, Math.round(1000 / fps), +(opt.quality || 0.85)));
-    console.log(`${file}  (${n} frames, ${(fs.statSync(file).size / 1024).toFixed(0)} KB)`);
+  clip: {
+    group: 'design', args: '<theme>', min: 1, max: 1, run: views.clip,
+    summary: 'a looping animated WebP (shows inline on GitHub): the dice turning, or an effect',
+    about: `idle (default) turns the dice once round while their own animation plays, so the loop closes; crit / fumble play the
+effect. Stepped clock, so the timing is exact. Frames are encoded by Chromium and muxed into one animated WebP
+(alpha kept with --transparent). The README's media: \`clip <id> --transparent --size 200x200 --closeup 0.34 --fps 10
+--duration 4000\` for the sets, \`clip <id> --effect crit --size 400x300 --closeup 1 --fps 12\` for the crits.`,
+    options: {
+      effect: o('enum:idle,crit,fumble', 'kind', 'what to play', 'idle'),
+      fps: o('number', 'n', 'frames per second', '20'),
+      duration: o('number', 'ms', 'clip length', 'idle 6000, effects 4000'),
+      turn: o('number', 'n', 'full turns of the dice over the clip (0 = hold still)', 'idle 1, effects 0'),
+      quality: o('number', '0-1', 'WebP quality', '0.85'),
+      ...pick(['dice', 'closeup', 'size', 'scale', 'show', 'transparent', 'glow', 'try', 'out', 'dir']),
+      dice: o('list', 'list', 'which dice', 'd20'), closeup: o('number', 'k', 'camera distance factor', '0.5'), size: o('size', 'WxH', 'viewport', '360x360'),
+    },
+    prints: 'the WebP path, frame count and size. --json: { file, theme, effect, frames, bytes, pageErrors }',
+    examples: ['bun forge clip damage-acid --transparent --size 200x200 --closeup 0.34 --fps 10 --duration 4000', 'bun forge clip fenwick-grimoire --effect crit --size 400x300 --closeup 1 --fps 12'],
   },
-
-  async check() {
-    if (!pos.length) die('forge check <theme> [<theme> …]');
-    await start({ gpu: process.platform === 'darwin' }); // no screenshots here, so the real GPU is fine and much faster
-    // one browser, a few themes at a time (the software renderer runs on the CPU, so they overlap well)
-    const queue = pos.map(theme), jobs = Math.max(1, +(opt.jobs || 4));
-    let failed = 0;
-    await Promise.all(Array.from({ length: Math.min(jobs, queue.length) }, async () => {
-      for (let t; (t = queue.shift()); ) if (!(await checkOne(t))) failed++;
-    }));
-    process.exitCode = failed ? 1 : 0;
+  link: {
+    group: 'design', args: '<theme>', min: 1, max: 1, run: themes.link,
+    summary: 'an online previewer URL with the whole theme inside (share with a human)',
+    about: 'Inlines the theme\'s local assets as data: URLs, deflates it into the URL hash of the public previewer. Nothing is uploaded.',
+    options: {},
+    prints: 'the URL (warns on stderr when it is over 60 KB). --json: { url, length }',
+    examples: ['bun forge link yashid-pearl'],
   },
-
-  async export() {
-    const t = theme(pos[0]);
-    await start();
-    const { ctx, page, errors } = await open(t, { dice: 'd20' });
-    const res = await page.evaluate(async () => {
-      const { buildDsnModule } = await import('./js/export-dsn.js');
-      const { loadThemeAssets } = await import('./js/faces.js');
-      const s = window.diceScene;
-      const { blob, filename } = await buildDsnModule(s.theme, await loadThemeAssets(s.theme, window.__themeBase || location.href), { labelMode: 'text' });
-      const buf = new Uint8Array(await blob.arrayBuffer()); let bin = '';
-      for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
-      return { filename, b64: btoa(bin) };
-    });
-    report(errors); await ctx.close();
-    const file = out(res.filename.replace(/\.zip$/, ''), '.zip');
-    fs.writeFileSync(file, Buffer.from(res.b64, 'base64'));
-    console.log(file);
+  new: {
+    group: 'design', args: '<id>', min: 1, max: 1, run: themes.newTheme,
+    summary: 'start a theme as a copy of another (asset paths fixed up)',
+    about: 'Writes docs/themes/<first part of id>/<id>.json (or --dir). It is not in the site\'s picker until you add it to docs/themes/index.json.',
+    options: { from: o('string', 'theme', 'theme to copy', 'fenwick-midnight-fireworks'), dir: o('string', 'folder', 'where to write it', 'docs/themes/<first part of id>') },
+    prints: 'the new file and the index.json entry to add. --json: { file, from, indexEntry }',
+    examples: ['bun forge new fenwick-ember --from fenwick-firebrand'],
   },
-
-  async link() {
-    const t = theme(pos[0]);
-    const json = inline(t);
-    const packed = zlib.deflateRawSync(Buffer.from(JSON.stringify(json)), { level: 9 }).toString('base64url');
-    const url = `${SITE}#t=${packed}`;
-    console.log(url);
-    if (url.length > 60000) console.warn(`(long link: ${Math.round(url.length / 1024)} KB; some chat apps truncate links this size — simplify the SVG assets if it doesn't open)`);
+  kind: {
+    group: 'design', args: '<name>', min: 1, max: 1, run: themes.kind,
+    summary: 'scaffold a new sculpt kind (a die "made of" something) and its effects module',
+    about: `Creates docs/js/matter-<name>.js (the die's build) and docs/js/fx-<name>.js (its crit / fumble set pieces) and registers
+them in matter.js, fx3d.js and export-dsn.js (shipped in the Foundry module). Use it in a theme: "sculpt": [{ "kind": "<name>" }].`,
+    options: {},
+    prints: 'what was created and registered. --json: { kind, created, registered }',
+    examples: ['bun forge kind dunamancy'],
   },
-
-  async new() {
-    const id = pos[0];
-    if (!id || !/^[a-z0-9-]+$/.test(id)) die('forge new <id> (lowercase letters, digits and dashes) [--from <theme>] [--dir docs/themes/<folder>]');
-    const from = theme(opt.from || 'fenwick-midnight-fireworks');
-    const dir = path.resolve(opt.dir || path.join(root, 'docs/themes', id.split('-')[0]));
-    const file = path.join(dir, `${id}.json`);
-    if (fs.existsSync(file)) die(`${file} exists`);
-    const json = { ...from.json, id, name: id.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) };
-    // keep the source theme's assets reachable from the new folder
-    const rel = (src) => (/^(data:|https?:)/.test(src) ? src : path.relative(dir, path.resolve(path.dirname(from.file), src)).split(path.sep).join('/'));
-    if (json.texture?.src) json.texture = { ...json.texture, src: rel(json.texture.src) };
-    if (json.labels) json.labels = Object.fromEntries(Object.entries(json.labels).map(([d, m]) => [d, Object.fromEntries(Object.entries(m).map(([v, l]) => [v, l.src ? { ...l, src: rel(l.src) } : l]))]));
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(file, JSON.stringify(json, null, 2) + '\n');
-    console.log(`${file}\n(not in the site's picker yet: add { "id": "${id}", "name": …, "file": "${path.relative(path.join(root, 'docs/themes'), file).split(path.sep).join('/')}", "group": … } to docs/themes/index.json)`);
+  list: {
+    group: 'design', args: '', min: 0, max: 0, run: themes.list,
+    summary: 'the themes registered in docs/themes/index.json',
+    about: 'One line per theme: id, name, file (relative to docs/themes/).',
+    options: {},
+    prints: 'id, name and file per line. --json: [{ id, name, group, file }]',
+    examples: ['bun forge list', 'bun forge list --json'],
   },
-
-  async perf() {
-    if (!pos.length) die('forge perf <theme> [<theme> …] [--profile] [--size 1440x900] [--budget 16.7]');
-    const budget = +(opt.budget || 16.7);
-    const [pw_, ph_] = String(opt.size || '1440x900').split('x').map(Number);
-    await start({ gpu: true });
-    let failed = false;
-    for (const ref of pos) {
-      const t = theme(ref);
-      // a laptop-sized window at retina density, a full set of dice, animated (what players see)
-      const ctx = await browser.newContext({ viewport: { width: pw_, height: ph_ }, deviceScaleFactor: +(opt.scale || 2) });
-      const page = await ctx.newPage();
-      const errors = [];
-      page.on('pageerror', (e) => errors.push(e.message));
-      const q = new URLSearchParams({ themeUrl: '/@abs' + t.file, dice: opt.dice || 'd4,d6,d8,d10,d12,d20,d%', ui: '0' });
-      if (opt.glow) q.set('glow', opt.glow);
-      await page.goto(`${base}/index.html?${q}`);
-      await page.waitForSelector('body[data-ready="1"]', { timeout: 120000 });
-      if (opt.try) await page.evaluate((js) => new Function('scene', 'THREE', js)(window.diceScene, window.THREE), opt.try);
-      await page.waitForTimeout(1500); // shaders compiled, textures up
-      const r = await page.evaluate(async ({ profile }) => {
-        const s = window.diceScene, gl = s.renderer.getContext(), px = new Uint8Array(4);
-        const gpu = (() => { const d = gl.getExtension('WEBGL_debug_renderer_info'); return d ? gl.getParameter(d.UNMASKED_RENDERER_WEBGL) : '?'; })();
-        // a frame = the app's own tick (animation, effects, physics, render), then wait for the GPU to finish it
-        const frame = () => { s.dirty = true; const t0 = performance.now(); s._tick(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return performance.now() - t0; };
-        const run = (n) => { for (let i = 0; i < 5; i++) frame(); const ts = Array.from({ length: n }, frame).sort((a, b) => a - b); return { med: ts[n >> 1], p95: ts[Math.floor(n * 0.95)] }; };
-        const out = { gpu, px: [s.renderer.domElement.width, s.renderer.domElement.height], idle: run(60) };
-        if (profile) {
-          // what each kind of piece costs: hide it, measure again
-          const sig = (o) => {
-            const m = o.material, u = m?.uniforms || {};
-            if (u.uS && u.uSoot) return 'fire envelope'; if (u.uS && u.uPeriod) return 'cloud envelope';
-            if (m?.side === 1 && u.uIntensity) return 'interior volume';
-            if (u.uPl) return 'skin / shell';
-            if (o.isInstancedMesh) return 'instanced geometry';
-            if (o.isPoints) return 'particles';
-            return null;
-          };
-          const groups = new Map();
-          s.scene.traverse((o) => { const k = o.material && o.visible && sig(o); if (k) (groups.get(k) || groups.set(k, []).get(k)).push(o); });
-          out.pieces = {};
-          for (const [k, list] of groups) { list.forEach((o) => (o.visible = false)); out.pieces[`${k} ×${list.length}`] = out.idle.med - run(20).med; list.forEach((o) => (o.visible = true)); }
-          const th = s.theme.emissive; s.theme.emissive = null; out.pieces['bloom pass (emissive glow)'] = out.idle.med - run(20).med; s.theme.emissive = th;
-          const mats = new Set(); s.scene.traverse((o) => [o.material].flat().forEach((m) => m?.transmission > 0 && mats.add(m)));
-          if (mats.size) { mats.forEach((m) => (m.transmission = 0)); out.pieces[`glass transmission (${mats.size} materials)`] = out.idle.med - run(20).med; mats.forEach((m) => (m.transmission = 1)); }
-          if (s.renderer.shadowMap.enabled) { s.renderer.shadowMap.enabled = false; out.pieces['shadow map (all casters)'] = out.idle.med - run(20).med; s.renderer.shadowMap.enabled = true; }
-        }
-        // the crit, on every die at once (worst case: everything rolled max)
-        if (s.previewEffect && s.previewEffect('crit')) { const ts = []; const t0 = performance.now(); while (performance.now() - t0 < 2500) ts.push(frame()); ts.sort((a, b) => a - b); out.crit = { med: ts[ts.length >> 1], p95: ts[Math.floor(ts.length * 0.95)] }; }
-        return out;
-      }, { profile: !!opt.profile });
-      const fps = (ms) => Math.round(1000 / ms);
-      const worst = Math.max(r.idle.p95, r.crit?.p95 ?? 0);
-      const ok = worst <= budget;
-      failed ||= !ok;
-      console.log(`${ok ? '✓' : '✗'} ${t.id.padEnd(22)} idle ${r.idle.med.toFixed(1)} ms (p95 ${r.idle.p95.toFixed(1)}, ~${fps(r.idle.p95)} fps)` +
-        (r.crit ? `   crit ${r.crit.med.toFixed(1)} ms (p95 ${r.crit.p95.toFixed(1)}, ~${fps(r.crit.p95)} fps)` : '') + `   budget ${budget} ms`);
-      if (r.pieces) for (const [k, v] of Object.entries(r.pieces).sort((a, b) => b[1] - a[1])) console.log(`    ${v.toFixed(1).padStart(5)} ms  ${k}`);
-      report(errors); await ctx.close();
-      if (ref === pos[0]) console.log(`    (${r.gpu}, ${r.px.join('x')} px)`);
-    }
-    if (failed) process.exitCode = 1;
+  check: {
+    group: 'verify', args: '<theme> [<theme> …]', min: 1, run: checks.check,
+    summary: 'validate, export as a Dice So Nice module, load it back, play the effects',
+    about: `Static checks (required fields, assets exist, numeral contrast, known sculpt kinds), then an export through the site's own
+exporter, loaded back through the Dice So Nice compatibility layer, crit and fumble played; any page error fails it.
+Runs on the real GPU on macOS. Pass several themes in one call: they share one browser and run --jobs at a time.`,
+    options: { jobs: o('number', 'n', 'themes checked at once', '4'), glow: VIEW.glow, try: VIEW.try, dir: o('string', 'folder', 'where the exported zips go', './forge-out') },
+    prints: '✓ or ✗ per theme, with each problem. Exit 1 if any fails. --json: { ok, themes: [{ id, ok, problems, effects, zip }] }',
+    examples: ['bun forge check fenwick-dunamancy fenwick-grimoire damage-acid'],
   },
-
-  /** Scaffold a new sculpt kind (a die "made of" something) with its own effects module, registered everywhere. */
-  async kind() {
-    const k = pos[0];
-    if (!/^[a-z][a-z0-9]*$/.test(k || '')) die('forge kind <name>   (lowercase letters and digits, e.g. "dunamancy")');
-    if (sculptKinds().has(k)) die(`sculpt kind "${k}" already exists`);
-    const K = k[0].toUpperCase() + k.slice(1), js = path.join(root, 'docs/js');
-    const matterFile = path.join(js, `matter-${k}.js`), fxFile = path.join(js, `fx-${k}.js`);
-    for (const f of [matterFile, fxFile]) if (fs.existsSync(f)) die(`${path.relative(root, f)} already exists`);
-    fs.writeFileSync(matterFile, `// =====================================================================================================
-// ${K.toUpperCase()}: the \`${k}\` sculpt kind, a die made of … (describe it). Shared helpers live in matter.js (volume, skin, cloud,
-// levelFrame, halo, bloom, shapeUniforms…) and sculpt.js (shaderMaterial, NOISE, clock…).
-// matter.js imports this module and we may import matter.js back (a cycle): only touch those imports inside functions,
-// never at the top level (they are not initialised yet when this module is evaluated).
-// =====================================================================================================
-import * as THREE from '../vendor/three.module.js';
-
-/** poly = { planes, verts, edges, inr, R } of this die (planes.length === 20 on the d20); o = the theme's sculpt options. */
-export function ${k}(poly, o, geometry) {
-  const g = new THREE.Group();
-  g.mixer = { update(dt) {} }; // called every frame: animate here
-  return g;
-}
-`);
-    fs.writeFileSync(fxFile, `// =====================================================================================================
-// ${K.toUpperCase()}: crit / fumble set pieces. Methods here are mixed into SetPieces (fx3d.js): a theme's
-// \`effects.crit.preset: "foo"\` calls \`_foo(pos, c)\`, with \`this\` the SetPieces instance (this.task, this.at, this.shake,
-// this._dim, this.shockwave, this._floorDisc, this.particles, this.sprite, this.remove, this._dieFrame…).
-// Shared helpers come from fx3d.js as \`fxKit\`. fx3d.js imports this file and we import it back (a cycle): only touch
-// fxKit inside the methods, never at the top level.
-// =====================================================================================================
-// eslint-disable-next-line no-unused-vars
-import { fxKit } from './fx3d.js';
-
-export const fx${K} = {};
-`);
-    // register: matter.js (MATTER), fx3d.js (SetPieces mixin), export-dsn.js (files shipped in the Foundry module)
-    const edit = (file, fn) => { const f = path.join(js, file), s = fs.readFileSync(f, 'utf8'), t = fn(s); if (t === s) die(`could not register ${k} in ${file}: add it by hand`); fs.writeFileSync(f, t); };
-    const afterLast = (s, re, line) => { const m = [...s.matchAll(re)].pop(); return m ? s.slice(0, m.index + m[0].length) + '\n' + line + s.slice(m.index + m[0].length) : s; };
-    edit('matter.js', (s) => afterLast(s, /^import \{ \w+ \} from '\.\/matter-[\w-]+\.js';$/gm, `import { ${k} } from './matter-${k}.js';`).replace(/(export const MATTER = \{[^}]*?)\s*\}/, `$1, ${k} }`));
-    edit('fx3d.js', (s) => afterLast(s, /^import \{ fx\w+ \} from '\.\/fx-[\w-]+\.js';$/gm, `import { fx${K} } from './fx-${k}.js';`).replace(/(Object\.assign\(SetPieces\.prototype[^)]*)\)/, `$1, fx${K})`));
-    edit('export-dsn.js', (s) => afterLast(s, /^ {2}'scripts\/js\/fx-[\w-]+\.js': '\.\/fx-[\w-]+\.js',$/gm, `  'scripts/js/matter-${k}.js': './matter-${k}.js',\n  'scripts/js/fx-${k}.js': './fx-${k}.js',`));
-    console.log(`created docs/js/matter-${k}.js and docs/js/fx-${k}.js, registered in matter.js, fx3d.js and export-dsn.js
-use it in a theme: "sculpt": [{ "kind": "${k}" }]   (then register the theme in docs/themes/index.json)`);
+  perf: {
+    group: 'verify', args: '<theme> [<theme> …]', min: 1, run: checks.perf,
+    summary: 'frame time on the real GPU, idle and during the crit, against the 60 fps budget',
+    about: `A laptop-sized window at retina density with a full set of dice: median and p95 frame time idle, then during the crit on
+every die at once. Fails (exit 1) when a p95 is over --budget: every theme must hold 60 fps. --profile adds the ms saved
+by hiding each kind of piece, the bloom pass, glass transmission and shadows (GPU timer queries are unreliable on
+ANGLE/Metal, so cost is measured by switching things off and timing GPU-synced frames). Compare against a baseline
+theme in the same call (e.g. damage-acid): numbers vary between machines.`,
+    options: {
+      budget: o('number', 'ms', 'max p95 frame time', '16.7'), profile: o('bool', null, 'cost of each kind of piece'),
+      size: o('size', 'WxH', 'window', '1440x900'), scale: o('number', 'n', 'device pixel ratio', '2'), dice: VIEW.dice, glow: VIEW.glow, try: VIEW.try,
+    },
+    prints: '✓/✗ per theme with idle and crit median / p95 ms, then the GPU and canvas size. --json: { ok, budget, gpu, px, themes: [{ id, ok, idle, crit, worstP95, pieces?, pageErrors }] }',
+    examples: ['bun forge perf damage-acid fenwick-grimoire', 'bun forge perf fenwick-dunamancy --profile'],
   },
-
-  async list() {
-    for (const t of index) console.log(`${t.id.padEnd(30)} ${t.name.padEnd(28)} ${t.file}`);
+  test: {
+    group: 'verify', args: '[<id> …]', min: 0, run: checks.test,
+    summary: 'round-trip every registered theme (or the ids given): export, load in Dice So Nice, play effects',
+    about: `<id>: a theme id from docs/themes/index.json (\`bun forge list\`); no ids = all of them.
+Exports each theme with the previewer's own Export button, loads the zip back through the Dice So Nice
+compatibility layer, plays its crit and fumble (screenshots of each), and fails on any page error. Also loads the
+hand-written fixture pack (tools/test-packs/dsn-test-pack.zip) and lints effect code for world-space positions.
+Runs --jobs pages at once, on the GPU on macOS (~30 s for everything). Same cases as \`bun test\`
+(tools/forge/roundtrip.test.mjs, which filters with -t <id>).`,
+    options: {
+      only: o('list', 'id,id…', 'same as listing the themes as arguments'),
+      jobs: o('number', 'n', 'pages at once', '6'),
+      swiftshader: o('bool', null, 'force the software renderer (what Linux CI has anyway)'),
+      out: o('string', 'folder', 'where zips and screenshots go', 'tools/test-packs/out'),
+    },
+    prints: 'PASS/FAIL per case with its effects and errors, then "N/M passed". Exit 1 if any fails. --json: { ok, passed, total, outDir, results: [{ label, ok, theme, effects, errors, screenshots }] }',
+    examples: ['bun forge test', 'bun forge test damage-acid fenwick-grimoire --json'],
+  },
+  export: {
+    group: 'ship', args: '<theme>', min: 1, max: 1, run: themes.exportCmd,
+    summary: 'the Foundry (Dice So Nice) module zip for one theme',
+    about: 'The same export as the previewer\'s Export button: a zip with the module folder inside, ready to unzip into Foundry\'s Data/modules/.',
+    options: { out: VIEW.out, dir: VIEW.dir, try: VIEW.try },
+    prints: 'the zip path. --json: { file, module, bytes, pageErrors }',
+    examples: ['bun forge export yashid-codex --out /tmp/codex.zip'],
+  },
+  publish: {
+    group: 'ship', args: '', min: 0, max: 0, run: publish,
+    summary: 'build every module + the combined packs into dist/foundry/ (--release: GitHub release)',
+    about: `Builds each registered theme's module and the combined packs (puck-offs-dice, forge-damage-dice; their theme lists live in
+tools/forge/publish.mjs) into dist/foundry/<id>.zip + <id>.json with a date-based version, and rewrites the install page
+docs/foundry/index.html. --release then publishes them as a new GitHub release (gh CLI with push access); installs follow
+releases/latest, so Foundry offers the update. Without --release nothing leaves this machine. CI runs this on push to main.`,
+    options: { only: o('list', 'id,id…', 'only these themes (no combined packs)'), release: o('bool', null, 'publish a GitHub release (needs `gh auth login`)') },
+    prints: 'a line per module built, then the summary. --json: { version, dir, modules: [{ id, name, bundle, manifest }], release }',
+    examples: ['bun forge publish', 'bun forge publish --only damage-acid'],
+  },
+  og: {
+    group: 'ship', args: '', min: 0, max: 0, run: views.og,
+    summary: 'rebuild the share card docs/og-image.png from the current themes',
+    about: 'One d20 per party theme, 20 face up, feathered next to the title, 1200×630. Re-run after changing those themes.',
+    options: { out: o('string', 'file', 'output file', 'docs/og-image.png') },
+    prints: 'the PNG path. --json: { file }',
+    examples: ['bun forge og'],
+  },
+  serve: {
+    group: 'run', args: '', min: 0, max: 0, run: serve,
+    summary: 'the previewer locally, uncached, with live reload',
+    about: `Serves docs/ (the online previewer) until Ctrl-C. Pages reload when anything under docs/ changes (themes, js, css).
+Open /?theme=<id> for a registered theme, or /?themeUrl=/@abs/<absolute path to a .json> for any theme file in the repo.`,
+    options: {
+      port: o('number', 'n', 'port', '$PORT or 8811'), host: o('string', 'addr', 'address to listen on', '$HOST or 127.0.0.1'),
+      live: o('bool', null, 'live reload (on by default; --no-live turns it off)', 'on'),
+    },
+    prints: 'the URL, then runs until stopped. --json: one line { url, port, live } as soon as it listens',
+    examples: ['bun forge serve', 'PORT=9000 bun forge serve --no-live'],
+  },
+  help: {
+    group: 'run', args: '[<command>]', min: 0, max: 1, run: null,
+    summary: 'this list, or one command\'s flags, output and examples',
+    about: 'Every command also takes --help. `help --json` prints the whole command table (flags, defaults, outputs) as JSON.',
+    options: {},
+    prints: 'help text. --json: the command table',
+    examples: ['bun forge help check', 'bun forge render --help'],
   },
 };
+const GLOBAL = { json: o('bool', null, 'machine-readable: one JSON document on stdout, human text on stderr'), help: o('bool', null, 'this help') };
 
-/** check one theme: validate, export through the real exporter, load it back as a Dice So Nice module, play effects. */
-async function checkOne(t) {
-  const problems = validate(t);
-    // export through the same code the site and the release use, then load the module back like Dice So Nice would
-    const { ctx, page, errors } = await open(t, { dice: 'd20,d6' });
-    const zip = await page.evaluate(async () => {
-      const { buildDsnModule } = await import('./js/export-dsn.js');
-      const { loadThemeAssets } = await import('./js/faces.js');
-      const s = window.diceScene;
-      const { blob } = await buildDsnModule(s.theme, await loadThemeAssets(s.theme, window.__themeBase || location.href), { labelMode: 'text' });
-      const buf = new Uint8Array(await blob.arrayBuffer()); let bin = '';
-      for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
-      return btoa(bin);
-    });
-    await ctx.close();
-    const zfile = path.join(outDir, `${t.id}-check.zip`);
-    fs.mkdirSync(outDir, { recursive: true });
-    fs.writeFileSync(zfile, Buffer.from(zip, 'base64'));
-    const c2 = await browser.newContext({ viewport: { width: 700, height: 460 } });
-    const p2 = await c2.newPage();
-    const errs2 = [];
-    p2.on('pageerror', (e) => errs2.push(e.message));
-    await p2.goto(`${base}/index.html?ui=0&spin=0&dice=d20,d6&pack=${encodeURIComponent('/@abs' + zfile)}`);
-    await p2.waitForSelector('body[data-ready="1"]', { timeout: 120000 });
-    const sfx = await p2.evaluate(() => Object.keys(window.diceScene.sfx));
-    for (const k of ['crit', 'fumble']) if (await p2.evaluate((x) => window.diceScene.previewEffect(x), k)) await p2.waitForTimeout(1200);
-    await c2.close();
-    const fx = Object.keys(t.json.effects || {});
-    if (fx.length && sfx.length < fx.length) problems.push(`only ${sfx.length} of ${fx.length} effects registered in Dice So Nice`);
-    for (const e of [...new Set([...errors, ...errs2])]) problems.push('page error: ' + e);
-    console.log(problems.length ? `✗ ${t.id}\n  - ${problems.join('\n  - ')}` : `✓ ${t.id}: valid, exports, loads back as a Dice So Nice module, effects play (${sfx.join(', ') || 'none'})`);
-    return !problems.length;
+// ---------- help ----------
+const optLine = (k, s) => {
+  const flag = s.type === 'bool' ? `--${k}` : `--${k} <${s.arg || s.type.replace(/^enum:/, '').replace(/,/g, '|')}>`;
+  const choices = s.type.startsWith('enum:') ? ` (${s.type.slice(5).split(',').join(' | ')})` : '';
+  return `  ${flag.padEnd(24)} ${s.help}${choices}${s.def ? ` [default: ${s.def}]` : ''}`;
+};
+function helpAll() {
+  const groups = { design: 'design', verify: 'verify', ship: 'ship', run: 'run' };
+  const lines = [
+    'Dice Forge: design 3D dice themes and their animations, render them with the real renderer (headless Chromium),',
+    'check them, and ship them to Foundry VTT (Dice So Nice!).',
+    '',
+    'usage: bun forge <command> [arguments] [--flags]        (also: bun run forge …, node tools/forge.mjs …)',
+  ];
+  for (const [g, title] of Object.entries(groups)) {
+    lines.push('', title);
+    for (const [name, c] of Object.entries(COMMANDS)) if (c.group === g) lines.push(`  ${(name + ' ' + c.args).padEnd(30)} ${c.summary}`);
+  }
+  lines.push('',
+    '<theme> is an id from docs/themes/index.json (`bun forge list`) or a path to a theme .json file.',
+    'Every command takes --help and --json (one JSON document on stdout; human text goes to stderr).',
+    'Images, zips and clips go to ./forge-out/ unless --out / --dir say otherwise.',
+    'Each call starts a browser (~3 s): batch themes into one call (`check a b c`, `perf a b`, `sheet a b`).',
+    '',
+    'exit codes: 0 ok · 1 a check failed (check, perf, test) · 2 bad usage (the message says what to fix)',
+    '            3 missing setup (browser, port in use) · 4 unexpected error (renderer crash, timeout)',
+    '',
+    'bun forge help <command> for its flags, output and examples.');
+  return lines.join('\n');
+}
+function helpOne(name) {
+  const c = COMMANDS[name];
+  const lines = [`bun forge ${name}${c.args ? ' ' + c.args : ''}${Object.keys(c.options).length ? ' [flags]' : ''}`, '', c.summary + '.', '', c.about];
+  if (/<theme>/.test(c.args)) lines.push('', '<theme>: an id from docs/themes/index.json (`bun forge list`) or a path to a theme .json file.');
+  lines.push('', 'flags');
+  for (const [k, s] of Object.entries(c.options)) lines.push(optLine(k, s));
+  for (const [k, s] of Object.entries(GLOBAL)) lines.push(optLine(k, s));
+  lines.push('', 'prints', '  ' + c.prints, '', c.examples.length > 1 ? 'examples' : 'example', ...c.examples.map((e) => '  ' + e));
+  return lines.join('\n');
 }
 
-/**
- * PNG frames -> one looping animated WebP. Chromium encodes each frame (lossy, with an alpha plane), and we mux them:
- * RIFF WEBP = VP8X (animation, alpha) + ANIM (loop forever) + one ANMF per frame wrapping that frame's ALPH + VP8.
- */
-async function animatedWebp(pngs, w, h, frameMs, quality) {
-  const ctx = await browser.newContext();
-  const page = await ctx.newPage();
-  const stills = [];
-  for (const png of pngs) {
-    const b64 = await page.evaluate(async ([src, q]) => {
-      const bmp = await createImageBitmap(await (await fetch(src)).blob());
-      const c = new OffscreenCanvas(bmp.width, bmp.height); c.getContext('2d').drawImage(bmp, 0, 0);
-      const buf = new Uint8Array(await (await c.convertToBlob({ type: 'image/webp', quality: q })).arrayBuffer());
-      let s = ''; for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000));
-      return btoa(s);
-    }, ['data:image/png;base64,' + png.toString('base64'), quality]);
-    stills.push(Buffer.from(b64, 'base64'));
-  }
-  await ctx.close();
-  const chunk = (id, data) => { const head = Buffer.alloc(8); head.write(id, 0, 'ascii'); head.writeUInt32LE(data.length, 4); return Buffer.concat([head, data, data.length & 1 ? Buffer.alloc(1) : Buffer.alloc(0)]); };
-  const u24 = (b, o, v) => { b.writeUIntLE(v, o, 3); };
-  const frames = stills.map((webp) => {
-    const parts = [];
-    for (let o = 12; o + 8 <= webp.length; ) { // the still's chunks: keep the image data (ALPH, VP8 / VP8L)
-      const id = webp.toString('ascii', o, o + 4), size = webp.readUInt32LE(o + 4);
-      if (id === 'ALPH' || id === 'VP8 ' || id === 'VP8L') parts.push(webp.subarray(o, o + 8 + size + (size & 1)));
-      o += 8 + size + (size & 1);
+// ---------- arguments ----------
+function parse(name, argv) {
+  const spec = { ...COMMANDS[name].options, ...GLOBAL };
+  const pos = [], opt = {};
+  const bad = (msg) => { throw new UsageError(`${name}: ${msg}`, `see \`bun forge help ${name}\``); };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '-h') { opt.help = true; continue; }
+    if (!a.startsWith('--') || a === '--') { pos.push(a); continue; }
+    let [k, v] = a.slice(2).split(/=(.*)/s);
+    let neg = false;
+    if (!spec[k] && k.startsWith('no-') && spec[k.slice(3)]?.type === 'bool') { k = k.slice(3); neg = true; }
+    const s = spec[k];
+    if (!s) {
+      const near = Object.keys(spec).find((x) => x.startsWith(k.slice(0, 3)));
+      bad(`unknown flag --${k}${near ? ` (did you mean --${near}?)` : ''}`);
     }
-    const head = Buffer.alloc(16);
-    u24(head, 0, 0); u24(head, 3, 0); u24(head, 6, w - 1); u24(head, 9, h - 1); u24(head, 12, frameMs);
-    head[15] = 0b10; // don't blend onto the previous frame: each frame replaces it (alpha stays right)
-    return chunk('ANMF', Buffer.concat([head, ...parts]));
-  });
-  const vp8x = Buffer.alloc(10); vp8x[0] = 0b10010; u24(vp8x, 4, w - 1); u24(vp8x, 7, h - 1); // alpha + animation
-  const anim = Buffer.alloc(6); // background transparent, loop forever
-  const body = Buffer.concat([Buffer.from('WEBP'), chunk('VP8X', vp8x), chunk('ANIM', anim), ...frames]);
-  const riff = Buffer.alloc(8); riff.write('RIFF', 0, 'ascii'); riff.writeUInt32LE(body.length, 4);
-  return Buffer.concat([riff, body]);
-}
-
-/** The sculpt kinds the renderer knows, read from sculpt.js's BUILDERS and matter.js's MATTER (no list to keep in sync). */
-function sculptKinds() {
-  const names = (file, re) => (fs.readFileSync(path.join(root, 'docs/js', file), 'utf8').match(re)?.[1] || '').split(',').map((s) => s.trim()).filter((s) => /^\w+$/.test(s));
-  return new Set([...names('sculpt.js', /const BUILDERS = \{([^}]*)\}/), ...names('matter.js', /export const MATTER = \{([^}]*)\}/)]);
-}
-
-/** Static checks: required fields, files that exist, numeral contrast. */
-function validate(t) {
-  const p = [], j = t.json, dir = path.dirname(t.file);
-  for (const k of ['id', 'name', 'foreground', 'background']) if (!j[k]) p.push(`missing "${k}"`);
-  const srcs = [j.texture?.src, ...Object.values(j.labels || {}).flatMap((m) => Object.values(m).map((l) => l.src))].filter(Boolean);
-  for (const s of srcs) if (!/^(data:|https?:)/.test(s) && !fs.existsSync(path.resolve(dir, s))) p.push(`asset not found: ${s}`);
-  const lum = (hex) => { const n = parseInt(String(hex).slice(1, 7), 16); const c = [n >> 16, (n >> 8) & 255, n & 255].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
-  const bg = Array.isArray(j.background) ? j.background[0] : j.background;
-  if (/^#[0-9a-f]{6}/i.test(j.foreground) && /^#[0-9a-f]{6}/i.test(bg)) {
-    const [a, b] = [lum(j.foreground), lum(bg)].sort((x, y) => y - x), ratio = (a + 0.05) / (b + 0.05);
-    // only flag numerals that are truly lost: carved, glowing or outlined numerals read by their relief or light, and a
-    // see-through body shows its interior, not its base colour, so the ratio says little there
-    const seeThrough = (j.surface?.transmission ?? 0) > 0 || (j.opacity ?? 1) < 0.8;
-    if (ratio < 1.6 && !j.emissive && !j.engrave && !seeThrough && (!j.outline || j.outline === 'none')) p.push(`numerals hard to read: contrast ${ratio.toFixed(1)}:1 (add an outline, a glow or "engrave", or change a colour)`);
+    if (s.type === 'bool') {
+      if (v != null) bad(`--${k} takes no value`);
+      opt[k] = !neg; continue;
+    }
+    if (v == null) {
+      if (i + 1 >= argv.length || (argv[i + 1].startsWith('--') && s.type !== 'string')) bad(`--${k} needs a value <${s.arg || s.type}>`);
+      v = argv[++i];
+    }
+    if (s.type === 'number' && !Number.isFinite(+v)) bad(`--${k} must be a number, got "${v}"`);
+    if (s.type === 'size' && !/^\d+x\d+$/.test(v)) bad(`--${k} must look like 1100x520, got "${v}"`);
+    if (s.type.startsWith('enum:') && !s.type.slice(5).split(',').includes(v)) bad(`--${k} must be one of ${s.type.slice(5).split(',').join(', ')}; got "${v}"`);
+    opt[k] = v;
   }
-  const kinds = sculptKinds();
-  for (const s of j.sculpt || []) if (!kinds.has(s.kind)) p.push(`unknown sculpt kind "${s.kind}"`);
-  return p;
+  const { min = 0, max = Infinity } = COMMANDS[name];
+  if (!opt.help && pos.length < min) bad(`missing ${COMMANDS[name].args}`);
+  if (pos.length > max) bad(`unexpected argument${pos.length - max > 1 ? 's' : ''}: ${pos.slice(max).join(' ')}${max ? '' : ' (this command takes none)'}`);
+  return { pos, opt };
 }
 
-/** The theme with every local asset inlined as a data: URL (for links and sharing). */
-function inline(t) {
-  const j = JSON.parse(JSON.stringify(t.json)), dir = path.dirname(t.file);
-  const data = (src) => {
-    if (/^(data:|https?:)/.test(src)) return src;
-    const f = path.resolve(dir, src), ext = path.extname(f).slice(1).toLowerCase();
-    const mime = { svg: 'image/svg+xml', png: 'image/png', webp: 'image/webp', jpg: 'image/jpeg', jpeg: 'image/jpeg' }[ext] || 'application/octet-stream';
-    return `data:${mime};base64,${fs.readFileSync(f).toString('base64')}`;
-  };
-  if (j.texture?.src) j.texture.src = data(j.texture.src);
-  for (const m of Object.values(j.labels || {})) for (const l of Object.values(m)) if (l.src) l.src = data(l.src);
-  return j;
+// ---------- main ----------
+const [first, ...rest] = process.argv.slice(2);
+const wantsJson = process.argv.includes('--json');
+const emit = (x) => console.log(JSON.stringify(x, null, 2));
+let code = 0;
+try {
+  if (!first || first === '--help' || first === '-h') { console.log(helpAll()); }
+  else if (first === 'help' || first === '--json') {
+    const { pos, opt } = parse('help', first === 'help' ? rest : process.argv.slice(2));
+    if (pos[0] && !COMMANDS[pos[0]]) throw new UsageError(`no command "${pos[0]}"`, 'run `bun forge help` for the list');
+    if (opt.json) emit(Object.fromEntries(Object.entries(pos[0] ? { [pos[0]]: COMMANDS[pos[0]] } : COMMANDS).map(([n, { run, group, min, max, ...c }]) => [n, { ...c, options: { ...c.options, ...GLOBAL } }])));
+    else console.log(pos[0] ? helpOne(pos[0]) : helpAll());
+  } else if (!COMMANDS[first]) {
+    const near = Object.keys(COMMANDS).filter((n) => n[0] === first[0]);
+    throw new UsageError(`no command "${first}"${near.length ? ` (did you mean ${near.join(' or ')}?)` : ''}`, 'run `bun forge help` for the list');
+  } else {
+    const { pos, opt } = parse(first, rest);
+    if (opt.help) console.log(helpOne(first));
+    else {
+      const log = opt.json ? (...a) => console.error(...a) : (...a) => console.log(...a);
+      const result = await COMMANDS[first].run({ pos, opt, log });
+      if (result && typeof result === 'object' && 'exitCode' in result) { code = result.exitCode; delete result.exitCode; }
+      if (opt.json && result !== undefined) emit(result);
+    }
+  }
+} catch (e) {
+  const known = e instanceof UsageError || e instanceof EnvError;
+  code = known ? e.exit : 4;
+  const message = known ? e.message : e?.message?.split('\n')[0] || String(e);
+  console.error(`forge: ${message}${e.hint ? `\n  → ${e.hint}` : ''}`);
+  if (!known && process.env.FORGE_DEBUG) console.error(e.stack);
+  else if (!known) console.error('  (FORGE_DEBUG=1 for the stack trace)');
+  if (wantsJson) emit({ ok: false, error: message, hint: e.hint ?? null, exitCode: code });
 }
-
-if (!commands[cmd]) {
-  console.log(fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 20).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
-  process.exit(cmd ? 1 : 0);
-}
-try { await commands[cmd](); } finally { await stop(); }
+process.exitCode = code; // not process.exit(): let a long --json document finish writing to a pipe

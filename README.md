@@ -61,28 +61,23 @@ A full set (d4 to d20 and percentile), here Yashid's codex:
 
 ## Getting started
 
+Needs [Bun](https://bun.sh).
+
 ```bash
-npm install && npx playwright install chromium   # the CLI renders in headless Chromium
-npm run serve                                    # the previewer at http://localhost:8811 (or $PORT)
-node tools/forge.mjs list                        # the registered themes
-npm test                                         # every theme exported and loaded back in Dice So Nice (~30 s)
+bun install && bunx playwright install chromium   # the CLI renders with the real renderer in headless Chromium
+bun forge help                                    # every command; `bun forge help <command>` for its flags
 ```
 
-- **CLI** (`tools/forge.mjs`, `npm run forge -- <command>`): render, compare variants, film effects, check, export
-  and share a theme. Run it with no arguments for the full usage.
-  ```bash
-  node tools/forge.mjs sheet yashid-pearl legoless-moonstone      # variants side by side
-  node tools/forge.mjs film fenwick-midnight-glass --effect idle   # the fireworks inside, over time
-  node tools/forge.mjs film marxim-oni-bane --effect crit          # a crit set piece, frame by frame
-  node tools/forge.mjs check yashid-codex legoless-starlit         # valid? exports? loads in Dice So Nice?
-  node tools/forge.mjs perf damage-acid yashid-codex               # 60 fps on the real GPU (exits 1 over budget)
-  node tools/forge.mjs link yashid-pearl                           # an online preview link with the theme inside
-  node tools/forge.mjs kind dunamancy                              # scaffold a new "made of" sculpt kind + its effects
-  ```
-  Films step a virtual clock, so each frame shows exactly the moment on its label. `forge clip` makes a looping
-  animated WebP (the images here: `clip <id> --transparent --size 200x200 --closeup 0.34 --fps 10 --duration 4000`
-  for the dice, `clip <id> --effect crit --size 400x300 --closeup 1 --fps 12` for the crits). Batch themes into one
-  call (`check a b c`): each call starts a browser.
+Everything is one CLI, `bun forge <command>`: render, compare variants, film effects, make clips, check, measure
+frame time, run the round-trip test, serve the previewer, export and publish. Its help is the reference (every
+flag, an example, what it prints; `--json` for machine-readable output), so agents can drive it from the help alone.
+
+```bash
+bun forge serve                                   # the previewer locally, live reload, on $PORT or 8811
+bun forge film marxim-oni-bane --effect crit      # a crit set piece, frame by frame
+bun forge test                                    # every theme exported and loaded back in Dice So Nice (~30 s)
+```
+
 - **Online previewer** (`docs/`, GitHub Pages: https://hugodelahousse.github.io/dice/): spin, roll, play effects,
   download the Foundry module. It opens themes from the picker, from `forge link` URLs, from `?themeUrl=`, or
   dropped onto the page as a `.json`.
@@ -105,8 +100,8 @@ The Foundry modules (one per theme, plus the combined party pack `puck-offs-dice
 [GitHub release](https://github.com/hugodelahousse/dice/releases) assets, not committed:
 
 ```bash
-node tools/publish-modules.mjs            # build into dist/foundry/ (ignored by git)
-node tools/publish-modules.mjs --release  # …and publish them as a new release (needs gh with push access)
+bun forge publish             # build into dist/foundry/ (ignored by git)
+bun forge publish --release   # …and publish them as a new release (needs gh with push access; CI does this on main)
 ```
 
 Each module's manifest URL is `https://github.com/hugodelahousse/dice/releases/latest/download/<module-id>.json`, so
@@ -115,14 +110,3 @@ lists them. In Foundry: Setup → Add-on Modules → Install Module → paste th
 
 `docs/foundry/<module-id>/module.json` are one-time redirects for installs made before the move to releases:
 they point those installs at the release manifests. They can be deleted once everyone has updated.
-
-## Tools
-
-- `tools/forge.mjs`: the CLI above. `tools/preview.mjs` is its lower-level screenshot driver (more knobs).
-- `tools/test-roundtrip.mjs` (`npm test`): exports every theme, loads each module back through the Dice So Nice
-  compatibility layer and plays its effects, several at a time (on the GPU on macOS; `--swiftshader` forces software).
-- `tools/serve.mjs` (`npm run serve`): the previewer locally, uncached, on `$PORT` (default 8811).
-- `tools/make-og.mjs`: rebuilds the share card (`docs/og-image.png`) from the current themes.
-- `tools/build_party_themes.py`, `tools/party_textures.py`: generate the party themes and their textures.
-- `tools/make_fist.py`, `tools/make_ferret.py`: sculpt the effect models in `docs/models/`.
-- `tools/dsn-harness/`: runs effects inside Dice So Nice's own renderer, outside Foundry.
