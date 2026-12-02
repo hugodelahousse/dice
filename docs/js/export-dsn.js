@@ -207,6 +207,64 @@ const SET_DEFAULTS = ${defaults};
 
 console.info(${JSON.stringify(`%c${title} — Dice Forge build ${version}`)}, 'color:#b79cff');
 
+// ---------- effects follow the dice set ----------
+// When a player picks one of our character sets for their d20 and saves Dice So Nice's settings, the set's own crit and
+// fumble replace those of our other character sets in their effects list. Other lines (other modules' effects, damage
+// sets, sounds) are never touched. Each player can turn it off ("Effects follow my dice set"). Every Dice Forge module
+// shares one coordinator (the first one loaded owns the setting and the hooks), so packs and single sets agree.
+const SWAP = (globalThis.__diceForgeSwap ||= { owner: ${JSON.stringify(moduleId)}, sets: new Map(), effects: new Set() });
+if (SWAP.owner === ${JSON.stringify(moduleId)}) {
+  const SETTING = 'followSet';
+  const enabled = () => { try { return game.settings.get(SWAP.owner, SETTING) !== false; } catch { return true; } };
+  const flag = (k) => game.user.getFlag('dice-so-nice', k);
+  // the dice set on the player's d20 (its own tab, else the global one)
+  const d20System = () => { const a = flag('appearance') || {}; return a.d20?.system || a.global?.system || null; };
+  let last;
+  async function currentList() {
+    if (flag('saved')?.sfx) return foundry.utils.deepClone(flag('sfxList') || []);
+    // never saved: they're on the packages' default lines, so start from those
+    try { const m = await import('../../../dice-so-nice/module/sfx/DiceSFXManager.js'); return foundry.utils.deepClone(m.DiceSFXManager?.DEFAULT_LINES || []); } catch { return []; }
+  }
+  async function follow({ firstLoad = false } = {}) {
+    if (typeof game.user?.getFlag !== 'function') return; // not in Foundry (Dice Forge's previewer)
+    const system = d20System();
+    const changed = system !== last;
+    last = system;
+    if (!enabled() || !changed) return;
+    const set = SWAP.sets.get(system);
+    if (!set?.effects.length) return;            // not one of our character sets: leave everything as it is
+    let list = await currentList();
+    if (!Array.isArray(list)) list = Object.values(list);
+    const ours = (l) => SWAP.effects.has(l.specialEffect);
+    // on load, only fill in when the player has none of our character effects yet (never undo their own choices)
+    if (firstLoad && list.some(ours)) return;
+    const next = list.filter((l) => !ours(l));
+    for (const e of set.effects) for (const t of e.triggers) next.push({ ...t, specialEffect: e.id, options: {} });
+    if (JSON.stringify(next) === JSON.stringify(list)) return;
+    await game.user.unsetFlag('dice-so-nice', 'sfxList');
+    await game.user.setFlag('dice-so-nice', 'sfxList', next);
+    await game.user.setFlag('dice-so-nice', 'saved', { ...(flag('saved') || {}), sfx: true });
+    ui.notifications?.info(set.name + ': its critical and fumble effects are now on your d20.');
+  }
+  Hooks.once('init', () => {
+    game.settings?.register?.(SWAP.owner, SETTING, {
+      name: 'Effects follow my dice set',
+      hint: "When you pick one of these character dice sets for your d20, its own critical and fumble effects replace the other sets' ones. Your other effects are never changed.",
+      scope: 'client', config: true, type: Boolean, default: true,
+    });
+  });
+  // Dice So Nice saves the look first and the effects list after it: act once its save has settled
+  let timer = null;
+  Hooks.on('updateUser', (user, changes) => {
+    if (user.id !== game.user?.id || !changes.flags?.['dice-so-nice']) return;
+    clearTimeout(timer);
+    timer = setTimeout(() => follow().catch((e) => console.warn('Dice Forge: effects swap', e)), 800);
+  });
+  // each module calls kick() once its sets are registered; the first check runs after the last of them
+  let kickTimer = null;
+  SWAP.kick = () => { clearTimeout(kickTimer); kickTimer = setTimeout(() => follow({ firstLoad: true }).catch((e) => console.warn('Dice Forge: effects swap', e)), 500); };
+}
+
 let runtime = null;
 const loadRuntime = () => (runtime ||= import(${JSON.stringify(runtime)}));
 // sculpted pieces (gold frames, glowing cores, fireworks inside the dice); loaded up front when a set uses them
@@ -302,11 +360,17 @@ Hooks.once('diceSoNiceReady', async (dice3d) => {
       await dice3d.addSFXMode(makeEffect(effect));
       for (const t of effect.triggers) defaults.push({ ...t, specialEffect: effect.id });
     }
+    // character sets (no damage role) take part in "effects follow my dice set"
+    if (!set.roles?.length && set.effects.length) {
+      SWAP.sets.set(set.id, { name: set.name, effects: set.effects.map((e) => ({ id: e.id, triggers: e.triggers })) });
+      for (const e of set.effects) SWAP.effects.add(e.id);
+    }
   }
   // players who already customised their effects pick them in Dice So Nice's settings
   if (SET_DEFAULTS && defaults.length) dice3d.addSFXDefaults(defaults);
   // recommended by Dice So Nice: load the images now so the first roll with a set doesn't stall
   for (const set of SETS) await dice3d.preloadPresets?.(set.id);
+  SWAP.kick?.();
 });
 `;
 }
