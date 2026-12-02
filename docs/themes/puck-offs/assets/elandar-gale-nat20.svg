@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+<defs><mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="256" height="256"><rect width="256" height="256" fill="#fff"/><g transform="rotate(38 128 128)"><path d="M30,98 L150,98 C184,98 192,56 162,50 C144,47 136,66 148,76" fill="none" stroke="#000" stroke-width="24" stroke-linecap="round"/><path d="M14,132 L198,132 C226,132 234,104 214,96" fill="none" stroke="#000" stroke-width="24" stroke-linecap="round"/><path d="M44,166 L152,166 C186,166 194,208 164,214 C146,217 138,198 150,188" fill="none" stroke="#000" stroke-width="24" stroke-linecap="round"/></g><rect x="100" y="35" width="56" height="23" fill="#000"/><rect x="100" y="198" width="56" height="23" fill="#000"/></mask>
+<mask id="mb" maskUnits="userSpaceOnUse" x="0" y="0" width="256" height="256"><rect width="256" height="256" fill="#fff"/><g transform="rotate(38 128 128)"><path d="M30,98 L150,98 C184,98 192,56 162,50 C144,47 136,66 148,76" fill="none" stroke="#000" stroke-width="24" stroke-linecap="round"/><path d="M14,132 L198,132 C226,132 234,104 214,96" fill="none" stroke="#000" stroke-width="24" stroke-linecap="round"/><path d="M44,166 L152,166 C186,166 194,208 164,214 C146,217 138,198 150,188" fill="none" stroke="#000" stroke-width="24" stroke-linecap="round"/></g></mask></defs>
+<g transform="rotate(-38 128 128)" fill="#f4ead0">
+<g mask="url(#m)"><rect x="115" y="4" width="26" height="248" rx="13"/></g>
+<g mask="url(#mb)"><rect x="110" y="40" width="36" height="13" rx="4"/><rect x="110" y="203" width="36" height="13" rx="4"/></g>
+</g>
+<g fill="none" stroke="#f4ead0" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"><path d="M30,98 L150,98 C184,98 192,56 162,50 C144,47 136,66 148,76"/><path d="M14,132 L198,132 C226,132 234,104 214,96"/><path d="M44,166 L152,166 C186,166 194,208 164,214 C146,217 138,198 150,188"/></g>
+<g transform="translate(222 158) rotate(70) scale(1.25)" fill="#f4ead0"><path d="M0,-17 C11,-6 8,10 0,17 C-8,10 -11,-6 0,-17Z"/><path d="M-1.3,16 L1.3,16 L0.9,24 L-0.9,24Z"/></g>
+</svg>
