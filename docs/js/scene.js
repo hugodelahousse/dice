@@ -745,7 +745,10 @@ export class DiceScene {
     // Dice So Nice's rule: the glow pass runs whenever anything visible has a non-black emissive colour (not only
     // themes with an "emissive" glow), and it swaps every other mesh's material while it renders
     let hasEmissive = false;
-    if (this.dice.length) this.scene.traverseVisible((o) => { if (!hasEmissive && o.material?.emissive && (o.material.emissive.r || o.material.emissive.g || o.material.emissive.b)) hasEmissive = true; });
+    // (dice carry one material per face: check every material of a mesh, not only a single one)
+    const glows = (m) => m?.emissive && (m.emissive.r || m.emissive.g || m.emissive.b);
+    if (this.dice.length) this.scene.traverseVisible((o) => { if (!hasEmissive && o.material && (Array.isArray(o.material) ? o.material.some(glows) : glows(o.material))) hasEmissive = true; });
+    this.glowPass = hasEmissive; // read by `forge check`: a glowing theme must run the glow pass
     if (!hasEmissive) { this.renderer.render(this.scene, this.camera); return; }
     if (!this.finalComposer) this._setupBloom();
     const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());

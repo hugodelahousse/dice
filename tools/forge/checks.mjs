@@ -48,6 +48,9 @@ export function validate(t) {
 async function checkOne(s, opt, t) {
   const problems = validate(t);
   const { ctx, page, errors } = await open(s, { ...opt, transparent: false, closeup: null }, t, { dice: 'd20,d6' });
+  // a theme with an emissive glow must run the glow pass (its numerals render flat without it)
+  const glowOff = (where) => `glow pass not running ${where} although the theme has "emissive"`;
+  if (t.json.emissive && !(await page.evaluate(() => window.diceScene.glowPass))) problems.push(glowOff('in the previewer'));
   const { zip } = await exportModule(page);
   await ctx.close();
   const zfile = path.resolve(opt.dir || 'forge-out', `${t.id}-check.zip`);
@@ -60,6 +63,7 @@ async function checkOne(s, opt, t) {
   await p2.goto(previewUrl(s.base, { ui: '0', spin: '0', dice: 'd20,d6', pack: '/@abs' + zfile }));
   await ready(p2, errs2);
   const sfx = await p2.evaluate(() => Object.keys(window.diceScene.sfx));
+  if (t.json.emissive && !(await p2.evaluate(() => window.diceScene.glowPass))) problems.push(glowOff('for the exported module'));
   for (const k of ['crit', 'fumble']) if (await p2.evaluate((x) => window.diceScene.previewEffect(x), k)) await p2.waitForTimeout(1200);
   await c2.close();
   const fx = Object.keys(t.json.effects || {});
