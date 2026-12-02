@@ -1,17 +1,35 @@
 {
   "id": "fenwick-grimoire",
   "name": "Fenwick — Pyromancer's Grimoire",
-  "description": "(placeholder, being built)",
-  "foreground": "#E8C86A",
-  "background": "#5A1012",
+  "description": "A die bound like his red spellbook: oxblood tooled leather, gilt page-edges, gold corner caps and gold-tooled numerals, with an ember heart beating under the leather that heats the tooling, singes the corners and sends glowing letters drifting up out of the pages.",
+  "category": "Fenwick",
+  "foreground": "#E0B04E",
+  "background": "#6A1416",
   "outline": "none",
   "material": "plastic",
+  "surface": { "roughness": 0.62, "metalness": 0, "clearcoat": 0 },
+  "engrave": { "depth": 6, "bevel": 0.5 },
+  "font": {
+    "family": "Cinzel",
+    "weight": 900,
+    "url": "https://fonts.googleapis.com/css2?family=Cinzel:wght@900&display=swap"
+  },
+  "fontScale": { "d4": 0.8, "d6": 0.85, "d8": 0.8, "d10": 0.8, "d12": 0.8, "d20": 0.72 },
+  "emissive": { "color": "#ffb04a", "intensity": 0.35 },
   "sculpt": [
-    {
-      "kind": "grimoire"
-    }
+    { "kind": "grimoire" }
   ],
-  "effects": {},
+  "labels": {
+    "d20": {
+      "20": { "src": "assets/grimoire-nat20.svg" },
+      "1": { "src": "assets/grimoire-nat1.svg" }
+    }
+  },
+  "effects": {
+    "crit": { "preset": "phoenixPages", "dice": ["d20"], "value": "max", "gold": "#ffd36b", "violet": "#9a4ff0", "ember": "#ff7a2e", "hot": "#fff1c8" },
+    "fumble": { "preset": "grimoireGolem", "dice": ["d20"], "value": "min" }
+  },
+  "stageBackground": "#17110f",
   "edge": "none",
   "underline69": true
 }
