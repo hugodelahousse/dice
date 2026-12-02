@@ -1,0 +1,238 @@
+// Verification commands: check (one theme, deep), perf (frame time on the real GPU), test (every theme round-trip).
+import fs from 'node:fs';
+import path from 'node:path';
+import { ALL_DICE, collectErrors, docs, exportModule, previewUrl, readIndex, ready, reportErrors, root, session, theme, usage } from './lib.mjs';
+import { open } from './views.mjs';
+
+/** Run async jobs at most `n` at a time. */
+export function limiter(n) {
+  let active = 0;
+  const queue = [];
+  const next = () => {
+    if (active >= n || !queue.length) return;
+    active++;
+    const [fn, ok, ko] = queue.shift();
+    fn().then(ok, ko).finally(() => { active--; next(); });
+  };
+  return (fn) => new Promise((ok, ko) => { queue.push([fn, ok, ko]); next(); });
+}
+
+/** The sculpt kinds the renderer knows, read from sculpt.js's BUILDERS and matter.js's MATTER (no list to keep in sync). */
+export function sculptKinds() {
+  const names = (file, re) => (fs.readFileSync(path.join(docs, 'js', file), 'utf8').match(re)?.[1] || '').split(',').map((s) => s.trim()).filter((s) => /^\w+$/.test(s));
+  return new Set([...names('sculpt.js', /const BUILDERS = \{([^}]*)\}/), ...names('matter.js', /export const MATTER = \{([^}]*)\}/)]);
+}
+
+/** Static checks: required fields, files that exist, numeral contrast, known sculpt kinds. */
+export function validate(t) {
+  const p = [], j = t.json, dir = path.dirname(t.file);
+  for (const k of ['id', 'name', 'foreground', 'background']) if (!j[k]) p.push(`missing "${k}"`);
+  const srcs = [j.texture?.src, ...Object.values(j.labels || {}).flatMap((m) => Object.values(m).map((l) => l.src))].filter(Boolean);
+  for (const s of srcs) if (!/^(data:|https?:)/.test(s) && !fs.existsSync(path.resolve(dir, s))) p.push(`asset not found: ${s}`);
+  const lum = (hex) => { const n = parseInt(String(hex).slice(1, 7), 16); const c = [n >> 16, (n >> 8) & 255, n & 255].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+  const bg = Array.isArray(j.background) ? j.background[0] : j.background;
+  if (/^#[0-9a-f]{6}/i.test(j.foreground) && /^#[0-9a-f]{6}/i.test(bg)) {
+    const [a, b] = [lum(j.foreground), lum(bg)].sort((x, y) => y - x), ratio = (a + 0.05) / (b + 0.05);
+    // only flag numerals that are truly lost: carved, glowing or outlined numerals read by their relief or light, and a
+    // see-through body shows its interior, not its base colour, so the ratio says little there
+    const seeThrough = (j.surface?.transmission ?? 0) > 0 || (j.opacity ?? 1) < 0.8;
+    if (ratio < 1.6 && !j.emissive && !j.engrave && !seeThrough && (!j.outline || j.outline === 'none')) p.push(`numerals hard to read: contrast ${ratio.toFixed(1)}:1 (add an outline, a glow or "engrave", or change a colour)`);
+  }
+  const kinds = sculptKinds();
+  for (const s of j.sculpt || []) if (!kinds.has(s.kind)) p.push(`unknown sculpt kind "${s.kind}" (known: ${[...kinds].join(', ')}; new ones: forge kind <name>)`);
+  return p;
+}
+
+// ---------- check ----------
+/** Validate, export through the real exporter, load the module back like Dice So Nice would, play the effects. */
+async function checkOne(s, opt, t) {
+  const problems = validate(t);
+  const { ctx, page, errors } = await open(s, { ...opt, transparent: false, closeup: null }, t, { dice: 'd20,d6' });
+  const { zip } = await exportModule(page);
+  await ctx.close();
+  const zfile = path.resolve(opt.dir || 'forge-out', `${t.id}-check.zip`);
+  fs.mkdirSync(path.dirname(zfile), { recursive: true });
+  fs.writeFileSync(zfile, zip);
+  const c2 = await s.browser.newContext({ viewport: { width: 700, height: 460 } });
+  const p2 = await c2.newPage();
+  const errs2 = [];
+  p2.on('pageerror', (e) => errs2.push(e.message));
+  await p2.goto(previewUrl(s.base, { ui: '0', spin: '0', dice: 'd20,d6', pack: '/@abs' + zfile }));
+  await ready(p2, errs2);
+  const sfx = await p2.evaluate(() => Object.keys(window.diceScene.sfx));
+  for (const k of ['crit', 'fumble']) if (await p2.evaluate((x) => window.diceScene.previewEffect(x), k)) await p2.waitForTimeout(1200);
+  await c2.close();
+  const fx = Object.keys(t.json.effects || {});
+  if (fx.length && sfx.length < fx.length) problems.push(`only ${sfx.length} of ${fx.length} effects registered in Dice So Nice`);
+  for (const e of [...new Set([...errors, ...errs2])]) problems.push('page error: ' + e);
+  return { id: t.id, ok: !problems.length, problems, effects: sfx, zip: zfile };
+}
+
+export async function check({ pos, opt, log }) {
+  if (!pos.length) usage('missing <theme>', 'forge check <theme> [<theme> …]');
+  const themes = pos.map(theme);
+  const s = await session({ gpu: process.platform === 'darwin' }); // no screenshots here, so the real GPU is fine and much faster
+  try {
+    const limit = limiter(Math.max(1, +(opt.jobs || 4)));
+    const results = await Promise.all(themes.map((t) => limit(async () => {
+      const r = await checkOne(s, opt, t).catch((e) => ({ id: t.id, ok: false, problems: [...validate(t), e.message.split('\n')[0]], effects: [] }));
+      log(r.ok ? `✓ ${r.id}: valid, exports, loads back as a Dice So Nice module, effects play (${r.effects.join(', ') || 'none'})` : `✗ ${r.id}\n  - ${r.problems.join('\n  - ')}`);
+      return r;
+    })));
+    const ok = results.every((r) => r.ok);
+    return { ok, exitCode: ok ? 0 : 1, themes: results };
+  } finally { await s.close(); }
+}
+
+// ---------- perf ----------
+export async function perf({ pos, opt, log }) {
+  if (!pos.length) usage('missing <theme>', 'forge perf <theme> [<theme> …] [--profile] [--size 1440x900] [--budget 16.7]');
+  const themes = pos.map(theme);
+  const budget = +(opt.budget || 16.7);
+  const [pw_, ph_] = String(opt.size || '1440x900').split('x').map(Number);
+  const s = await session({ gpu: true });
+  const out = { ok: true, budget, gpu: null, px: null, themes: [] };
+  try {
+    for (const t of themes) {
+      // a laptop-sized window at retina density, a full set of dice, animated (what players see)
+      const ctx = await s.browser.newContext({ viewport: { width: pw_, height: ph_ }, deviceScaleFactor: +(opt.scale || 2) });
+      const page = await ctx.newPage();
+      const errors = [];
+      page.on('pageerror', (e) => errors.push(e.message));
+      await page.goto(previewUrl(s.base, { themeUrl: '/@abs' + t.file, dice: opt.dice || ALL_DICE, ui: '0', glow: opt.glow }));
+      await ready(page, errors);
+      if (opt.try) await page.evaluate((js) => new Function('scene', 'THREE', js)(window.diceScene, window.THREE), opt.try);
+      await page.waitForTimeout(1500); // shaders compiled, textures up
+      const r = await page.evaluate(async ({ profile }) => {
+        const s = window.diceScene, gl = s.renderer.getContext(), px = new Uint8Array(4);
+        const gpu = (() => { const d = gl.getExtension('WEBGL_debug_renderer_info'); return d ? gl.getParameter(d.UNMASKED_RENDERER_WEBGL) : '?'; })();
+        // a frame = the app's own tick (animation, effects, physics, render), then wait for the GPU to finish it
+        const frame = () => { s.dirty = true; const t0 = performance.now(); s._tick(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return performance.now() - t0; };
+        const run = (n) => { for (let i = 0; i < 5; i++) frame(); const ts = Array.from({ length: n }, frame).sort((a, b) => a - b); return { med: ts[n >> 1], p95: ts[Math.floor(n * 0.95)] }; };
+        const out = { gpu, px: [s.renderer.domElement.width, s.renderer.domElement.height], idle: run(60) };
+        if (profile) {
+          // what each kind of piece costs: hide it, measure again
+          const sig = (o) => {
+            const m = o.material, u = m?.uniforms || {};
+            if (u.uS && u.uSoot) return 'fire envelope'; if (u.uS && u.uPeriod) return 'cloud envelope';
+            if (m?.side === 1 && u.uIntensity) return 'interior volume';
+            if (u.uPl) return 'skin / shell';
+            if (o.isInstancedMesh) return 'instanced geometry';
+            if (o.isPoints) return 'particles';
+            return null;
+          };
+          const groups = new Map();
+          s.scene.traverse((o) => { const k = o.material && o.visible && sig(o); if (k) (groups.get(k) || groups.set(k, []).get(k)).push(o); });
+          out.pieces = {};
+          for (const [k, list] of groups) { list.forEach((o) => (o.visible = false)); out.pieces[`${k} ×${list.length}`] = out.idle.med - run(20).med; list.forEach((o) => (o.visible = true)); }
+          const th = s.theme.emissive; s.theme.emissive = null; out.pieces['bloom pass (emissive glow)'] = out.idle.med - run(20).med; s.theme.emissive = th;
+          const mats = new Set(); s.scene.traverse((o) => [o.material].flat().forEach((m) => m?.transmission > 0 && mats.add(m)));
+          if (mats.size) { mats.forEach((m) => (m.transmission = 0)); out.pieces[`glass transmission (${mats.size} materials)`] = out.idle.med - run(20).med; mats.forEach((m) => (m.transmission = 1)); }
+          if (s.renderer.shadowMap.enabled) { s.renderer.shadowMap.enabled = false; out.pieces['shadow map (all casters)'] = out.idle.med - run(20).med; s.renderer.shadowMap.enabled = true; }
+        }
+        // the crit, on every die at once (worst case: everything rolled max)
+        if (s.previewEffect && s.previewEffect('crit')) { const ts = []; const t0 = performance.now(); while (performance.now() - t0 < 2500) ts.push(frame()); ts.sort((a, b) => a - b); out.crit = { med: ts[ts.length >> 1], p95: ts[Math.floor(ts.length * 0.95)] }; }
+        return out;
+      }, { profile: !!opt.profile });
+      const fps = (ms) => Math.round(1000 / ms);
+      const worst = Math.max(r.idle.p95, r.crit?.p95 ?? 0);
+      const ok = worst <= budget;
+      out.ok &&= ok;
+      out.gpu ??= r.gpu; out.px ??= r.px;
+      out.themes.push({ id: t.id, ok, idle: r.idle, crit: r.crit ?? null, worstP95: worst, pieces: r.pieces, pageErrors: [...new Set(errors)] });
+      log(`${ok ? '✓' : '✗'} ${t.id.padEnd(22)} idle ${r.idle.med.toFixed(1)} ms (p95 ${r.idle.p95.toFixed(1)}, ~${fps(r.idle.p95)} fps)` +
+        (r.crit ? `   crit ${r.crit.med.toFixed(1)} ms (p95 ${r.crit.p95.toFixed(1)}, ~${fps(r.crit.p95)} fps)` : '') + `   budget ${budget} ms`);
+      if (r.pieces) for (const [k, v] of Object.entries(r.pieces).sort((a, b) => b[1] - a[1])) log(`    ${v.toFixed(1).padStart(5)} ms  ${k}`);
+      reportErrors(errors); await ctx.close();
+      if (t === themes[0]) log(`    (${r.gpu}, ${r.px.join('x')} px)`);
+    }
+  } finally { await s.close(); }
+  return { ...out, exitCode: out.ok ? 0 : 1 };
+}
+
+// ---------- test: the round-trip ----------
+export const FIXTURE = path.join(root, 'tools/test-packs/dsn-test-pack.zip');
+
+/**
+ * A round-trip session: export a theme through the previewer's own Export button, load the zip back through the
+ * Dice So Nice compatibility layer, play its crit and fumble (screenshots of each), fail on any page error.
+ * Pages run `jobs` at a time in one browser (most of each one is waiting for effects to play out). This looks for
+ * errors, not pixels, so it uses the real GPU where there is one (macOS); swiftshader forces the software renderer.
+ */
+export async function roundtrip({ jobs = 6, swiftshader = false, outDir = path.join(root, 'tools/test-packs/out') } = {}) {
+  fs.mkdirSync(outDir, { recursive: true });
+  const s = await session({ gpu: process.platform === 'darwin' && !swiftshader });
+  const limit = limiter(Math.max(1, jobs));
+  const newPage = async () => {
+    const ctx = await s.browser.newContext({ viewport: { width: 700, height: 460 }, acceptDownloads: true });
+    const p = await ctx.newPage();
+    return { ctx, p, errors: collectErrors(p, /GL Driver|favicon/) };
+  };
+  async function pack(label, zip, expectFx) {
+    const { ctx, p, errors } = await newPage();
+    try {
+      await p.goto(previewUrl(s.base, { ui: '0', spin: '0', dice: 'd20,d12,d6', pack: '/@abs' + zip }));
+      await ready(p, errors, 60000);
+      const info = await p.evaluate(() => ({ theme: window.diceScene.theme.name, effects: Object.keys(window.diceScene.sfx), status: document.querySelector('#status').textContent }));
+      const screenshots = [];
+      for (const kind of ['crit', 'fumble']) {
+        if (!(await p.evaluate((k) => window.diceScene.previewEffect(k), kind))) continue;
+        await p.waitForTimeout(kind === 'crit' ? 700 : 600);
+        const f = path.join(outDir, `${label}-${kind}.png`);
+        await p.screenshot({ path: f });
+        screenshots.push(f);
+        await p.waitForTimeout(2600);
+      }
+      if (expectFx && !info.effects.length) errors.push('no effects registered in Dice So Nice');
+      return { ...info, errors, screenshots };
+    } finally { await ctx.close(); }
+  }
+  const result = (label, r) => ({ label, ok: !r.errors.length, theme: r.theme ?? null, effects: r.effects ?? [], errors: [...new Set(r.errors)].slice(0, 5), screenshots: r.screenshots ?? [] });
+  const guard = (label, fn) => limit(fn).catch((e) => result(label, { errors: [e.message.split('\n')[0]] }));
+  return {
+    outDir,
+    fixture: () => guard('fixture', async () => result('fixture', await pack('fixture', FIXTURE, true))),
+    theme: (id) => guard(id, async () => {
+      const { ctx, p, errors } = await newPage();
+      const zip = path.join(outDir, `${id}.zip`);
+      let hasFx;
+      try {
+        await p.goto(previewUrl(s.base, { theme: id, spin: '0' }));
+        await ready(p, errors, 60000);
+        const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 60000 }), p.click('#btn-export')]);
+        await dl.saveAs(zip);
+        hasFx = await p.evaluate(() => !!(window.diceScene.theme.effects?.crit || window.diceScene.theme.effects?.fumble));
+      } finally { await ctx.close(); }
+      const r = await pack(id, zip, hasFx);
+      return result(id, { ...r, errors: [...errors.map((e) => 'export: ' + e), ...r.errors] });
+    }),
+    close: s.close,
+  };
+}
+
+/** Effects draw inside a scaled group, so three.js world positions are not effect positions: effect code must use
+ * SetPieces.local() instead of getWorldPosition / localToWorld (this put sparks in the wrong place once). */
+export function lintEffectSpace() {
+  const src = fs.readFileSync(path.join(docs, 'js/fx3d.js'), 'utf8').split('\n');
+  const bad = src.map((l, i) => [i + 1, l]).filter(([, l]) => /\.(getWorldPosition|localToWorld|getWorldQuaternion)\(/.test(l) && !l.trim().startsWith('*') && !l.trim().startsWith('//'));
+  return { label: 'effect coordinate space', ok: !bad.length, theme: null, effects: [], errors: bad.map(([n]) => `fx3d.js:${n} uses a world position; use this.local(object, point)`), screenshots: [] };
+}
+
+export async function test({ pos, opt, log }) {
+  const index = readIndex();
+  const ids = pos.length ? pos : opt.only ? String(opt.only).split(',') : index.map((t) => t.id);
+  const unknown = ids.filter((id) => !index.some((t) => t.id === id));
+  if (unknown.length) usage(`not registered in docs/themes/index.json: ${unknown.join(', ')}`, 'run `bun forge list` for the ids (test only takes registered themes; `forge check` takes paths)');
+  const rt = await roundtrip({ jobs: +(opt.jobs || 6), swiftshader: !!opt.swiftshader, outDir: opt.out && path.resolve(opt.out) });
+  let results;
+  try {
+    const t0 = Date.now();
+    results = await Promise.all([rt.fixture(), ...ids.map((id) => rt.theme(id))]);
+    results.push(lintEffectSpace());
+    for (const r of results) log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.label.padEnd(30)} theme="${r.theme ?? ''}" effects=[${r.effects.join(', ')}]${r.errors.length ? '\n      errors: ' + r.errors.join(' | ') : ''}`);
+    const passed = results.filter((r) => r.ok).length;
+    log(`\n${passed}/${results.length} passed in ${((Date.now() - t0) / 1000).toFixed(0)} s. Screenshots in ${path.relative(process.cwd(), rt.outDir) || '.'}/`);
+    const ok = passed === results.length;
+    return { ok, exitCode: ok ? 0 : 1, passed, total: results.length, outDir: rt.outDir, results };
+  } finally { await rt.close(); }
+}

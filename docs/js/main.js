@@ -163,7 +163,7 @@ async function selectTheme(id) {
 async function useTheme(theme, baseUrl) {
   state.theme = normalizeTheme(theme);
   state.themeBase = baseUrl;
-  window.__themeBase = baseUrl; // for automation (tools/publish-modules.mjs)
+  window.__themeBase = baseUrl; // for automation (forge publish, tools/forge/)
   await scene.setTheme(state.theme, baseUrl);
   if (theme.stageBackground) scene.setBackground(theme.stageBackground);
   else scene.setBackground('#1d1a24');
@@ -215,7 +215,7 @@ async function importPack(source, label = 'pack') {
 window.importPack = importPack; // for automation
 
 // ---------- shared themes ----------
-// tools/forge.mjs link: the whole theme (assets inlined as data: URLs) deflated into the URL hash, #t=…
+// forge link: the whole theme (assets inlined as data: URLs) deflated into the URL hash, #t=…
 async function themeFromHash() {
   const m = location.hash.match(/^#t=([A-Za-z0-9_-]+)/);
   if (!m) return null;

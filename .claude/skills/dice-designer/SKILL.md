@@ -1,29 +1,34 @@
 ---
 name: dice-designer
-description: Design custom polyhedral dice themes and their animations (crit/fumble set pieces, sculpted pieces like gold frames or fireworks inside the dice) for a character, party or vibe; render them with the Dice Forge CLI (tools/forge.mjs), iterate with the user, share an online preview link, and ship them to Foundry VTT (Dice So Nice!). Use when the user asks to make, design, theme, animate or preview dice, or wants "dice for <character>".
+description: Design custom polyhedral dice themes and their animations (crit/fumble set pieces, sculpted pieces like gold frames or fireworks inside the dice) for a character, party or vibe; render them with the Dice Forge CLI (`bun forge`), iterate with the user, share an online preview link, and ship them to Foundry VTT (Dice So Nice!). Use when the user asks to make, design, theme, animate or preview dice, or wants "dice for <character>".
 ---
 
 # Dice Designer
 
-You design dice themes for **Dice Forge**, render them with its CLI (`tools/forge.mjs`, the real renderer in
+You design dice themes for **Dice Forge**, render them with its CLI (`bun forge`, the real renderer in
 headless Chromium), and iterate with the user until they love them. A theme is one JSON file plus optional SVG
 assets. The exact format is in `docs/themes/SCHEMA.md`, so read it first.
 
 ## The tool
 
 ```bash
-node tools/forge.mjs list                                  # registered themes
-node tools/forge.mjs new <id> --from <theme>               # start from an existing theme (copies, fixes asset paths)
-node tools/forge.mjs render <theme> [--dice d20,d12,d6] [--show 20] [--closeup 0.7]   # one image
-node tools/forge.mjs sheet <theme> <theme> …               # variants side by side, labelled: show these to the user
-node tools/forge.mjs film <theme> --effect crit|fumble|idle [--times 300,800,1500,2500]  # animation as a contact sheet
-node tools/forge.mjs check <theme> [<theme> …]             # schema + contrast, export, load back in Dice So Nice, play effects
-node tools/forge.mjs perf <theme> … [--profile]            # GPU frame time, idle + crit, vs the 60 fps budget (exits 1 if over)
-node tools/forge.mjs link <theme>                          # online previewer URL with the whole theme inside (for the user)
-node tools/forge.mjs export <theme>                        # the Foundry module zip
-node tools/forge.mjs kind <name>                           # scaffold a new sculpt kind + its effects module, registered everywhere
-npm test                                                   # every theme: export, load back in Dice So Nice, play effects (~30 s)
-npm run serve                                              # the previewer locally (no cache), on $PORT or 8811
+bun forge list                                  # registered themes
+bun forge new <id> --from <theme>               # start from an existing theme (copies, fixes asset paths)
+bun forge render <theme> [--dice d20,d12,d6] [--show 20] [--closeup 0.7]   # one image (--effect crit --at 900: one moment)
+bun forge sheet <theme> <theme> …               # variants side by side, labelled: show these to the user
+bun forge film <theme> --effect crit|fumble|idle [--times 300,800,1500,2500]  # animation as a contact sheet
+bun forge clip <theme> [--effect crit] [--transparent]   # looping animated WebP (README media)
+bun forge check <theme> [<theme> …]             # schema + contrast, export, load back in Dice So Nice, play effects
+bun forge perf <theme> … [--profile]            # GPU frame time, idle + crit, vs the 60 fps budget (exits 1 if over)
+bun forge link <theme>                          # online previewer URL with the whole theme inside (for the user)
+bun forge export <theme>                        # the Foundry module zip
+bun forge kind <name>                           # scaffold a new sculpt kind + its effects module, registered everywhere
+bun forge test [<theme> …]                      # every theme: export, load back in Dice So Nice, play effects (~30 s)
+bun forge serve                                 # the previewer locally (no cache, live reload), on $PORT or 8811
+```
+`bun forge help <command>` documents every flag, what it prints and an example; `--json` gives machine-readable
+results (check, perf, test, list, and the file paths of render / film / clip). Exit codes: 1 a check failed, 2 bad
+usage (the message says what to fix), 3 missing setup (e.g. `bunx playwright install chromium`).
 ```
 Films run on a stepped clock: each frame shows exactly the moment on its label, even on the slow software renderer
 (`--realtime` for the old wall-clock behaviour).
@@ -124,7 +129,7 @@ docs/themes/<character>/assets/*.svg
   full dice set). Over budget? `--profile` ranks what each piece costs (sculpt kinds, bloom, glass, shadows) by
   ablation; fix the top line. Numbers that jump across every theme at once mean the GPU is busy elsewhere: rerun.
   Press **F** in the previewer (or add `?fps`) for a live meter.
-- Register it in `docs/themes/index.json` (and in the party pack's list in `tools/publish-modules.mjs` if it belongs
+- Register it in `docs/themes/index.json` (and in the party pack's list, `BUNDLES` in `tools/forge/publish.mjs` if it belongs
   there), commit, and push to `main`: the release workflow publishes the Foundry modules and Foundry offers the update.
 
 ## Sculpted pieces and see-through bodies
@@ -166,12 +171,12 @@ The sets users loved most (the Puck offs character sets, the Fenwick sets) were 
    skin, crit, fumble, emblems). Pick ones that differ clearly from the character's existing sets.
 2. **Scaffold:** `forge kind <name>` creates `docs/js/matter-<name>.js` (the die's build) and `docs/js/fx-<name>.js`
    (its set pieces), registered in matter.js, fx3d.js and the exporter. Make the theme JSON, register it in
-   `docs/themes/index.json` (and the party pack list in `tools/publish-modules.mjs`). Several sets can be built in
+   `docs/themes/index.json` (and the party pack list, `BUNDLES` in `tools/forge/publish.mjs`). Several sets can be built in
    parallel this way (one agent per set, each in its own git worktree, touching only its own files). Make sure each
    worktree starts from the commit with the scaffold: worktrees are sometimes cut from an older one.
 3. **Build** the die (body, inside, skin), then the crit (2–4 s, several beats, way bigger than a damage-die crit), the
    fumble (funny or sad), and the emblems. Film everything, read every frame.
-4. **Ship:** `forge check a b`, `forge perf damage-acid a b` (with a baseline), `npm test`, then commit and push.
+4. **Ship:** `forge check a b`, `forge perf damage-acid a b` (with a baseline), `bun forge test`, then commit and push.
 
 The builder gets `(poly, o, geometry)`: `poly` = `{ planes, verts, edges, inr, R }` of the die (`planes.length === 20`
 is the d20), `o` = the theme's sculpt entry. Return a `THREE.Group` with `mixer.update(dt)` for animation. Effect
