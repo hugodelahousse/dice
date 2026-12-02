@@ -3,7 +3,7 @@
 // Everything renders with the real Dice Forge renderer in headless Chromium, so what you see is what ships.
 //
 //   forge render <theme> [--dice d20,d12,d6] [--show 20] [--closeup 0.7] [--size 1100x520] [--out file.png]
-//   forge sheet  <theme> [<theme> …] [--dice …] [--out file.png]          one labelled row per theme
+//   forge sheet  <theme> [<theme> …] [--dice …] [--cols 3] [--out file.png]   one labelled cell per theme
 //   forge film   <theme> [--effect crit|fumble|idle] [--times 300,800,1500,2500] [--dice d20] [--out file.png]
 //                one contact sheet of an effect over time (idle = the dice's own animation, e.g. fireworks). Time is
 //                stepped, so each frame shows exactly its label's moment (--realtime: wall clock, --step ms: tick size)
@@ -106,12 +106,12 @@ const report = (errors) => { if (errors.length) console.warn('page errors:\n  ' 
 
 /** Lay labelled images out in a grid and screenshot it. */
 async function contact(cells, cols, file, title) {
-  const ctx = await browser.newContext({ deviceScaleFactor: 1 });
+  const ctx = await browser.newContext({ deviceScaleFactor: 1, viewport: { width: 200, height: 100 } }); // fullPage grows to fit
   const page = await ctx.newPage();
   const html = `<body style="margin:0;background:#121019;font:600 22px system-ui,sans-serif;color:#d6cdee">
     ${title ? `<div style="padding:14px 18px 0">${title}</div>` : ''}
     <div style="display:grid;grid-template-columns:repeat(${cols},auto);gap:10px;padding:14px;width:max-content">
-    ${cells.map((c) => `<figure style="margin:0"><img src="data:image/png;base64,${c.png.toString('base64')}" style="display:block;width:${c.w}px">
+    ${cells.map((c) => `<figure style="margin:0;width:${c.w}px"><img src="data:image/png;base64,${c.png.toString('base64')}" style="display:block;width:${c.w}px">
       <figcaption style="padding:6px 4px 0;font-size:18px;color:#a49cb6">${c.label}</figcaption></figure>`).join('')}</div></body>`;
   await page.setContent(html);
   await page.waitForTimeout(100);
@@ -142,7 +142,7 @@ const commands = {
       report(errors); await ctx.close();
     }
     const file = out(`sheet-${pos.length}`, '.png');
-    await contact(cells, 1, file);
+    await contact(cells, Math.max(1, +(opt.cols || 1)), file);
     console.log(file);
   },
 
