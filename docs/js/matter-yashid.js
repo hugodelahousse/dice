@@ -3,7 +3,8 @@
 // armillary turns inside around a lapis "eye of Ioun", and its rings show through the lit vellum as soft moving
 // shadows. Every face is bordered in burnished gold leaf with lapis bosses at the corners, and in its margins gold script
 // writes itself, line after line, a bright quill-point running ahead of the ink, then fades and is written again.
-// Three amber Ioun stones, gold runes on their girdles, orbit the die on a thin ring of light, shedding sparks; motes
+// On the d20 only, three Ioun stones (amber rhomboid, lapis prism, rose spindle; gold runes on their girdles) ride
+// crossing orbits of light round the die, shedding sparks; motes
 // of knowledge and scraps of paper drift up around it.
 // A crit (fx-yashid `_yashidIlluminate`) calls userData.codexFlare(k): the stones spin up, the ring blazes, the vellum
 // floods with light and every margin is written at once. A fumble (`_yashidInk`) calls userData.codexBlot(): ink
@@ -35,25 +36,27 @@ const CODEX_SKIN = `uniform float uIn[20]; uniform float uHalf; uniform float uC
       if (d < m) { m = d; nj = j; } }
     return max(m, 0.0) / uR; }
   float seg(vec2 p, vec2 a, vec2 b){ vec2 pa = p - a, ba = b - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0); return length(pa - ba * h); }
-  // a line of cursive: X runs along the line in x-heights, y = 0 on the baseline, 1 at the x-height
+  // a line of Ioun's script: clean constructed glyphs (a stem plus one or two strokes: bars, a diagonal, an arm, a
+  // ring) at an even stroke width, like an inscription band. X runs along the line in x-heights, y = 0 on the
+  // baseline, 1 at the x-height.
   float script(float X, float y, float seed, float w){
-    float lid = floor(X), lx = fract(X);
-    vec3 r = h3(vec3(lid, seed, 3.1));
-    float gap = step(0.8, r.x) * smoothstep(0.0, 0.2, lx) * smoothstep(1.0, 0.8, lx);   // spaces between words
-    float wq = X * 1.3 + seed;
-    float ph = X * 4.6 + 1.2 * sin(wq);
-    float amp = 0.3 + 0.08 * sin(X * 2.1 + seed * 1.7);
-    float f = 0.5 + amp * sin(ph), df = amp * cos(ph) * (4.6 + 1.56 * cos(wq));
-    float sl = sqrt(1.0 + df * df);
-    float d = abs(y - f) / sl;
-    float nib = 0.05 + 0.08 * abs(df) / sl;                         // broad nib: heavy downstrokes, hairline joins
-    float ink = smoothstep(nib + w, nib - w, d);
-    float d2 = 9.0;
-    if (r.y > 0.6) d2 = seg(vec2(lx, y), vec2(0.3, 0.4), vec2(0.5 + 0.12 * r.z, 1.75));          // ascender
-    else if (r.y < 0.14) d2 = seg(vec2(lx, y), vec2(0.45, 0.6), vec2(0.28, -0.75));              // descender
-    ink = max(ink, smoothstep(0.08 + w, 0.08 - w, d2));
-    if (r.z > 0.86) ink = max(ink, smoothstep(0.11 + w, 0.11 - w, length(vec2(lx - 0.55, y - 1.3))));
-    return ink * (1.0 - gap);
+    float cell = floor(X / 0.95), lx = fract(X / 0.95) * 0.95;
+    vec3 r = h3(vec3(cell, seed, 3.1)), r2 = h3(vec3(cell, seed, 7.3));
+    if (r.x > 0.84) return 0.0;                                    // a space between words
+    vec2 p = vec2(lx, y);
+    float L = 0.16, Rt = 0.66, M = 0.41;
+    float top = r2.z > 0.78 ? 1.42 : 1.0;                          // an occasional tall letter
+    float sx = r.y < 0.42 ? L : r.y < 0.84 ? Rt : M;
+    float d = seg(p, vec2(sx, 0.0), vec2(sx, top));
+    if (r2.x < 0.4) d = min(d, seg(p, vec2(L, 1.0), vec2(Rt, 1.0)));                       // top bar
+    else if (r2.x < 0.62) d = min(d, seg(p, vec2(L, 0.0), vec2(Rt, 1.0)));                 // diagonal
+    else if (r2.x < 0.8) d = min(d, abs(length((p - vec2(M, 0.5)) * vec2(1.0, 1.15)) - 0.27));  // ring
+    if (r2.y < 0.3) d = min(d, seg(p, vec2(L, 0.5), vec2(Rt, 0.5)));                       // middle bar
+    else if (r2.y < 0.52) d = min(d, seg(p, vec2(L, 0.0), vec2(Rt, 0.0)));                 // base bar
+    else if (r2.y < 0.7) d = min(d, seg(p, vec2(sx, 1.0), vec2(sx < M ? Rt : L, 0.45)));   // an arm
+    float ink = smoothstep(0.07 + w, 0.07 - w, d);
+    if (r.z > 0.9) ink = max(ink, smoothstep(0.085 + w, 0.085 - w, length(p - vec2(M, 1.32))));   // a dot above
+    return ink;
   }
   vec4 over(vec4 dst, vec3 c, float a){ return vec4(c * a + dst.rgb * (1.0 - a), a + dst.a * (1.0 - a)); }
   void main(){
@@ -96,8 +99,8 @@ const CODEX_SKIN = `uniform float uIn[20]; uniform float uHalf; uniform float uC
     o = over(o, uLapis * (1.0 + uFlare), orb * 0.75 * uFlare * (1.0 - 0.35 * calm));
     glow += uLight * L * 0.25 * (1.0 - calm); ga += L * 0.15 * (1.0 - calm);
 
-    // 2) illumination: a double gold rule round every face, lapis bosses ringed in gold at the corners
-    float r1 = smoothstep(0.006, 0.002, abs(e - 0.019)), r2 = smoothstep(0.0035, 0.0012, abs(e - 0.036));
+    // 2) illumination: a gold rule round every face, lapis bosses ringed in gold at the corners
+    float r1 = smoothstep(0.017, 0.011, e), r2 = 0.0;                         // one gold line on each edge (both faces meet in it)
     vec3 q = vP / uR * 60.0; vec3 ci = floor(q); vec3 hr = h3(ci + float(fi));
     float tw = pow(max(0.0, sin(t * (1.2 + 2.5 * hr.y) + hr.z * 40.0)), 8.0) * step(0.6, hr.x);
     float leaf = 0.82 + 0.25 * fn(q * 0.6) ;
@@ -105,7 +108,7 @@ const CODEX_SKIN = `uniform float uIn[20]; uniform float uHalf; uniform float uC
     float rules = max(r1, r2) * (1.0 - smoothstep(0.055, 0.03, cd));
     o = over(o, gc, rules);
     float bk = uNP < 5 ? 0.0 : 1.0;                                // (no bosses on the d4: its numerals sit at the corners)
-    float boss = smoothstep(0.05, 0.043, cd) * bk, bossRim = smoothstep(0.006, 0.002, abs(cd - 0.055)) + smoothstep(0.004, 0.0015, abs(cd - 0.07)) * 0.8;
+    float boss = smoothstep(0.05, 0.043, cd) * bk, bossRim = smoothstep(0.006, 0.0025, abs(cd - 0.057));
     bossRim *= bk;
     vec3 lap = uLapis * (0.7 + 0.5 * fn(q * 0.8)) + vec3(1.0) * spec * 0.6 + uHot * step(0.92, hr.y) * 0.5;
     o = over(o, lap, boss);
@@ -122,7 +125,7 @@ const CODEX_SKIN = `uniform float uIn[20]; uniform float uHalf; uniform float uC
     float tw2 = uCycle * 0.28;                                     // seconds to write one line
     for (int k = 0; k < 3; k++) {
       float base = 0.092 + float(k) * 0.072;
-      if (base + 0.02 > inr * 0.4 || k > 1 || uNP < 5) break;            // (the d4's numerals live by its edges)
+      if (base + 0.02 > inr * 0.4 || k > 0 || uNP < 5) break;            // (the d4's numerals live by its edges)
       float y = (base - e) / h;
       if (y < -0.9 || y > 1.9) continue;
       float u = (tau - float(k) * tw2) / tw2;                      // 0..1 while this line is being written
@@ -196,11 +199,11 @@ const STONE_FRAG = `uniform vec3 uHot; uniform vec3 uAmber; uniform vec3 uDeep; 
   }`;
 
 // The ring of light the stones ride: a fine line, brighter in the wake of each stone.
-const RING_FRAG = `uniform vec3 uC; uniform vec3 uHot; uniform float uA[3]; uniform float uI; uniform float uF; varying float vA; varying vec3 vN; varying vec3 vV;
+const RING_FRAG = `uniform vec3 uC; uniform vec3 uHot; uniform float uA[3]; uniform float uOn[3]; uniform float uI; uniform float uF; varying float vA; varying vec3 vN; varying vec3 vV;
   void main(){
     float f = pow(abs(dot(normalize(vN), normalize(vV))), 2.0);
     float trail = 0.0;
-    for (int i = 0; i < 3; i++) { float d = mod(uA[i] - vA, 6.2832); trail += exp(-d * 2.2) + 0.6 * exp(-pow((6.2832 - d) * 9.0, 2.0)); }
+    for (int i = 0; i < 3; i++) { float d = mod(uA[i] - vA, 6.2832); trail += uOn[i] * (exp(-d * 2.2) + 0.6 * exp(-pow((6.2832 - d) * 9.0, 2.0))); }
     float a = f * (0.22 + 0.9 * trail) * uI * (1.0 + 2.5 * uF);
     gl_FragColor = vec4(mix(uC, uHot, clamp(trail * 0.6 + uF, 0.0, 1.0)) * a, a);
   }`;
@@ -263,29 +266,42 @@ export function codex(poly, o, geometry) {
   g.add(hm);
   const haloU = hm.material.uniforms;
 
-  // ---------- 3) the Ioun stones and their ring of light, in a level frame (world up) ----------
+  // ---------- 3) the Ioun stones, d20 only (on every die they were too busy), in a level frame (world up) ----------
+  // Three different stones, as in the books: an amber rhomboid, a lapis prism and a dusty-rose spindle, faceted, each
+  // on its own tilted orbit (they cross like the rings of an armillary), each orbit a fine line of light brightest in
+  // its stone's wake.
   const lv = levelFrame(g);
-  const orbit = (o.orbit ?? 1.32) * R * (poly.planes.length < 5 ? 0.8 : 1), lift = 0.32 * R, NS = o.stones ?? 3;
-  const tilt = new THREE.Group(); lv.add(tilt);
-  const ringU = { uC: { value: new THREE.Color(ringCol) }, uHot: { value: new THREE.Color(hot) }, uA: { value: [0, 0, 0] }, uI: { value: o.ringGlow ?? 1 }, uF: { value: 0 } };
-  const ringMat = lightBlend(shaderMaterial({
-    uniforms: ringU,
-    vertexShader: `varying float vA; varying vec3 vN; varying vec3 vV;
-      void main(){ vA = uv.x * 6.2832; vec4 w = modelMatrix * vec4(position, 1.0); vN = normalize(mat3(modelMatrix) * normal); vV = normalize(cameraPosition - w.xyz); gl_Position = projectionMatrix * viewMatrix * w; }`,
-    fragmentShader: RING_FRAG, transparent: true, depthWrite: false,
-  }));
-  const ring = bloom(new THREE.Mesh(new THREE.TorusGeometry(orbit, 0.014 * R, 6, 160), ringMat));
-  ring.rotation.x = Math.PI / 2; ring.renderOrder = 14; ring.frustumCulled = false;
-  tilt.add(ring);
-  const stoneGeo = new THREE.IcosahedronGeometry(0.13 * R, 3);
-  stoneGeo.scale(1, 0.68, 0.84); stoneGeo.computeVertexNormals();
+  const outside = o.outside ?? poly.planes.length === 20;
+  const orbit = (o.orbit ?? 1.32) * R, lift = 0.22 * R, NS = outside ? Math.min(3, o.stones ?? 3) : 0;
+  const stoneS = 0.19 * R;
+  const STONES = o.stoneColors || [[aHot, aAmber, aDeep], ['#d8e6ff', '#3f6fe0', '#101c52'], ['#ffe6ee', '#d97a93', '#4f1428']];
+  const faceted = (geo) => { const n = geo.toNonIndexed(); n.computeVertexNormals(); return n; };
+  const CUTS = [
+    () => faceted(new THREE.OctahedronGeometry(stoneS, 0).scale(0.72, 1.35, 0.72)),                 // rhomboid
+    () => faceted(new THREE.CylinderGeometry(stoneS * 0.62, stoneS * 0.62, stoneS * 1.7, 6, 1).rotateZ(Math.PI / 2)),  // prism
+    () => faceted(new THREE.IcosahedronGeometry(stoneS, 0).scale(0.7, 1.25, 0.7)),                 // spindle
+  ];
+  const ringU = { uC: { value: new THREE.Color(ringCol) }, uHot: { value: new THREE.Color(hot) }, uA: { value: [0, 0, 0] }, uI: { value: (o.ringGlow ?? 1) * 1.8 }, uF: { value: 0 } };
+  const ringVert = `varying float vA; varying vec3 vN; varying vec3 vV;
+      void main(){ vA = uv.x * 6.2832; vec4 w = modelMatrix * vec4(position, 1.0); vN = normalize(mat3(modelMatrix) * normal); vV = normalize(cameraPosition - w.xyz); gl_Position = projectionMatrix * viewMatrix * w; }`;
+  const tilts = [], rings = [];
+  for (let i = 0; i < NS; i++) {
+    const tilt = new THREE.Group(); lv.add(tilt);
+    tilt.userData = { base: new THREE.Euler(0.42 + 0.12 * i, (i / NS) * Math.PI * 2 + 0.4, 0.18 * (i - 1)), r: orbit * [1, 0.9, 1.1][i], ph: rnd(0, 6) };
+    const own = { ...ringU, uOn: { value: [0, 1, 2].map((j) => (j === i ? 1 : 0)) }, uC: { value: new THREE.Color(STONES[i][1]).lerp(new THREE.Color(ringCol), 0.6) } };
+    const ring = bloom(new THREE.Mesh(new THREE.TorusGeometry(tilt.userData.r, 0.014 * R, 6, 160), lightBlend(shaderMaterial({ uniforms: own, vertexShader: ringVert, fragmentShader: RING_FRAG, transparent: true, depthWrite: false }))));
+    ring.rotation.x = Math.PI / 2; ring.renderOrder = 14; ring.frustumCulled = false;
+    tilt.add(ring);
+    tilts.push(tilt); rings.push(ring);
+  }
   const stones = Array.from({ length: NS }, (_, i) => {
-    const su = { uHot: { value: new THREE.Color(aHot) }, uAmber: { value: new THREE.Color(aAmber) }, uDeep: { value: new THREE.Color(aDeep) }, uRune: { value: new THREE.Color(o.rune || '#ffe7a0') }, uF: { value: 0 }, uPass: { value: 1 }, uSeed: { value: i + 1 }, uS: { value: 0.13 * R } };
-    const m = bloom(new THREE.Mesh(stoneGeo, shaderMaterial({ uniforms: su, vertexShader: STONE_VERT, fragmentShader: STONE_FRAG })));
+    const [h, m0, d] = STONES[i];
+    const su = { uHot: { value: new THREE.Color(h) }, uAmber: { value: new THREE.Color(m0) }, uDeep: { value: new THREE.Color(d) }, uRune: { value: new THREE.Color(o.rune || '#ffe7a0') }, uF: { value: 0 }, uPass: { value: 1 }, uSeed: { value: i + 1 }, uS: { value: stoneS } };
+    const m = bloom(new THREE.Mesh(CUTS[i](), shaderMaterial({ uniforms: su, vertexShader: STONE_VERT, fragmentShader: STONE_FRAG })));
     m.renderOrder = 13; m.frustumCulled = false;
     m.onBeforeRender = () => { su.uPass.value = inBloom() ? 0 : 1; };
     lv.add(m);
-    return { m, su, a: (i / NS) * Math.PI * 2, spin: rnd(0.6, 1.2), wob: rnd(0, 6), fall: null };
+    return { m, su, a: (i / NS) * Math.PI * 2, spin: rnd(0.6, 1.2) * (i % 2 ? -1 : 1), wob: rnd(0, 6), fall: null, speed: [1, 1.27, 0.83][i] };
   });
 
   // ---------- 4) sparks off the stones, motes of knowledge, scraps of paper ----------
@@ -333,24 +349,28 @@ export function codex(poly, o, geometry) {
     U.uFlare.value = f;
     const ba = t - blotAt; U.uBlot.value = ba > 0 && ba < 3 ? ba : 0;
     haloU.uI.value = 0.9 * f;
-    ringU.uF.value = f; ringU.uI.value = (o.ringGlow ?? 1) * (bl ? 0.35 : 1) * (1 - 0.85 * downNow);
+    ringU.uF.value = f; ringU.uI.value = (o.ringGlow ?? 1) * 1.8 * (bl ? 0.35 : 1) * (1 - 0.85 * downNow);
     // the armillary turns (die-local: it is inside the die)
     for (let i = 0; i < 3; i++) {
       ringQ[i].setFromAxisAngle(ringAx[i], t * (0.35 + 0.17 * i) * (1 + 3 * f) + i * 2.1);
       ringN[i].copy(ringBase[i]).applyQuaternion(ringQ[i]);
     }
     // the orbit: tilted, slowly precessing; the stones speed up hugely on a crit
-    tilt.rotation.set(0.24 + 0.05 * Math.sin(t * 0.3), t * 0.07, 0.1 * Math.cos(t * 0.23));
-    tilt.position.y = lift;
-    tilt.scale.setScalar(1 + 0.12 * f);
+    tilts.forEach((tl, i) => {
+      const B = tl.userData.base, ph = tl.userData.ph;
+      tl.rotation.set(B.x + 0.06 * Math.sin(t * 0.3 + ph), B.y + t * 0.09 * (i % 2 ? -1 : 1), B.z + 0.08 * Math.cos(t * 0.23 + ph));
+      tl.position.y = lift;
+      tl.scale.setScalar(1 + 0.12 * f);
+    });
     spinA += dt * (0.55 + 7 * f);
     g.getWorldQuaternion(wq);
     down.set(0, -1, 0);
     const floorY = -floorDepth(poly, down.clone().applyQuaternion(inv.copy(wq).invert())) + 0.09 * R;   // the table, in the level frame
     stones.forEach((s, i) => {
-      const a = spinA + s.a;
+      const a = spinA * s.speed + s.a;
       ringU.uA.value[i] = ((a % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
-      tmp.set(Math.cos(a) * orbit, Math.sin(t * 1.3 + s.wob) * 0.03 * R, -Math.sin(a) * orbit).applyEuler(tilt.rotation).multiplyScalar(tilt.scale.x);
+      const tl = tilts[i], rr = tl.userData.r;
+      tmp.set(Math.cos(a) * rr, Math.sin(t * 1.3 + s.wob) * 0.03 * R, -Math.sin(a) * rr).applyEuler(tl.rotation).multiplyScalar(tl.scale.x);
       tmp.y += lift;
       // fumble: drop onto the table, bounce, lie there, then float back up into orbit
       const F = s.fall;

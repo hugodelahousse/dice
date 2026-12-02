@@ -221,12 +221,14 @@ export function nightveil(poly, o, geometry) {
 
   // 5) the moon: a small crescent orbiting the die, a glow on it, stardust in its wake
   const lv = levelFrame(g);
-  const orbit = (o.moonOrbit ?? 1.2) * R;
+  // only the d20's moon orbits outside (orbits round every die were distracting); the others carry it inside
+  const outside = o.outside ?? poly.planes.length === 20;
+  const orbit = outside ? (o.moonOrbit ?? 1.2) * R : poly.inr * 0.72;
   const moonCol = new THREE.Color(o.moon || '#d9e6f5');
   let moon = null;
   if (orbit > 0) {
     moon = new THREE.Mesh(crescentGeometry(), new THREE.MeshStandardMaterial({ color: moonCol, emissive: moonCol, emissiveIntensity: 0.45, roughness: 0.55, metalness: 0.1 }));
-    moon.scale.setScalar(R * 0.34);
+    moon.scale.setScalar(R * (outside ? 0.34 : 0.22));
     moon.name = 'moon';
     bloom(moon);
     lv.add(moon);
@@ -234,6 +236,11 @@ export function nightveil(poly, o, geometry) {
     const glow = new THREE.Sprite(lightBlend(new THREE.SpriteMaterial({ map: glowTexture(), color: new THREE.Color(o.moonGlow || '#9fb4ff'), transparent: true, depthWrite: false, opacity: 0.4 })));
     glow.scale.setScalar(4.2); glow.renderOrder = 15; glow.name = 'moonglow';
     moon.add(glow);
+    // inside, the nebula would bury it: draw it (and a small glow) after the die, through the glass
+    if (!outside) {
+      Object.assign(moon.material, { transparent: true, opacity: 0.85, depthTest: false, depthWrite: false }); moon.renderOrder = 16;
+      glow.material.depthTest = false; glow.scale.setScalar(2.6); glow.renderOrder = 17;
+    }
     moon.userData.glow = glow;
   }
 
@@ -290,7 +297,7 @@ export function nightveil(poly, o, geometry) {
     // the moon
     if (moon) {
       const ang = phase + (t / period) * Math.PI * 2;
-      mpos.set(Math.cos(ang) * orbit, Math.sin(ang) * orbit * Math.sin(tilt) + R * 0.15, Math.sin(ang) * orbit * Math.cos(tilt));
+      mpos.set(Math.cos(ang) * orbit, Math.sin(ang) * orbit * Math.sin(tilt) + (outside ? R * 0.15 : 0), Math.sin(ang) * orbit * Math.cos(tilt));
       moon.position.copy(mpos);
       moon.rotation.set(-1.15 + Math.sin(t * 0.7) * 0.2, 0, -ang * 0.5 + Math.sin(t * 0.5) * 0.4);
       moon.material.emissiveIntensity = 0.45 * (1 - 0.6 * out) + 1.2 * f;

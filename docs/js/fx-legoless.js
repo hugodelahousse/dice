@@ -36,18 +36,39 @@ const inBloom = () => ((globalThis.game?.dice3d?.uniforms?.globalBloom || global
 function passGate(mesh, glow, die) {
   mesh.userData.fg = true;
   const prev = mesh.onBeforeRender, c = new THREE.Vector3();
+  let dice = null;
   mesh.onBeforeRender = (...a) => {
     prev?.(...a);
     const U = mesh.material.uniforms;
     U.uPass.value = inBloom() ? glow : 1;
-    if (U.uDieC && die) { die.getWorldPosition(c); U.uDieC.value.copy(c); U.uDieR.value = die.userData.legoRw || 0; }
+    if (!U.uDiceC) return;
+    dice ??= tableDice(mesh, die);
+    U.uDiceN.value = dice.length;
+    dice.forEach((d, i) => { d.getWorldPosition(c); U.uDiceC.value[i].copy(c); U.uDiceR.value[i] = d.userData.legoRw || dieRadius(d); });
   };
+}
+/** Every die on the table (Dice So Nice: meshes with a `shape`; Dice Forge: userData.die), the crit die first. */
+const MAX_DICE = 16;
+function tableDice(from, die) {
+  let root = from; while (root.parent) root = root.parent;
+  const out = die ? [die] : [];
+  root.traverse((o) => { if (o.isMesh && o !== die && (o.shape || o.userData?.die) && out.length < MAX_DICE) out.push(o); });
+  return out;
+}
+function dieRadius(m) {
+  if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
+  m.updateWorldMatrix(true, false);
+  return m.geometry.boundingSphere.radius * m.matrixWorld.getMaxScaleOnAxis();
 }
 /** Dice So Nice keeps its dice transparent and draws our effects after them, so a dark backdrop laid on the table
  * would still cover a glass die. Backdrops cut themselves out where the view ray passes through the die instead. */
-const CLEAR_OF_DIE = `uniform vec3 uDieC; uniform float uDieR;
-  float clearOfDie(vec3 w){ if (uDieR <= 0.0) return 1.0; vec3 rd = normalize(w - cameraPosition), oc = uDieC - cameraPosition;
-    float d = length(oc - rd * dot(oc, rd)); return smoothstep(uDieR * 0.78, uDieR * 0.97, d); }`;
+const CLEAR_OF_DIE = `uniform vec3 uDiceC[${MAX_DICE}]; uniform float uDiceR[${MAX_DICE}]; uniform int uDiceN;
+  float clearOfDie(vec3 w){ vec3 rd = normalize(w - cameraPosition); float k = 1.0;
+    for (int i = 0; i < ${MAX_DICE}; i++) { if (i >= uDiceN) break; if (uDiceR[i] <= 0.0) continue;
+      vec3 oc = uDiceC[i] - cameraPosition; float d = length(oc - rd * dot(oc, rd));
+      k *= smoothstep(uDiceR[i] * 0.78, uDiceR[i] * 0.97, d); }
+    return k; }`;
+const diceUniforms = () => ({ uDiceC: { value: Array.from({ length: MAX_DICE }, () => new THREE.Vector3()) }, uDiceR: { value: new Array(MAX_DICE).fill(0) }, uDiceN: { value: 0 } });
 
 // Puck, as a constellation: a little dragon in profile, wings up, tail curled (x right, y up, ~2 units long)
 // 0 snout, 1 head (his eye: gold), 2 horn, 3 neck, 4 shoulder, 5 wing tip, 6 wing finger, 7 back wing tip, 8 wing root,
@@ -136,7 +157,7 @@ export const fxLegoless = {
         gl_FragColor = vec4(c, uA * edge * 0.94 * uPass * clearOfDie(vW));
       }`, {
       uA: { value: 0 }, uFront: { value: 20 }, uR: { value: VR }, uK: { value: s }, uV: { value: new THREE.Color(violet) }, uG: { value: new THREE.Color(gold) }, uM: { value: new THREE.Color(moonC) },
-      uPass: { value: 1 }, uDieC: { value: new THREE.Vector3() }, uDieR: { value: 0 },
+      uPass: { value: 1 }, ...diceUniforms(),
     }, { order: -20, y: 0.03 });
     night.material.vertexShader = night.material.vertexShader.replace('varying vec2 vU;', 'varying vec2 vU; varying vec3 vW;').replace('vU = position.xy;', 'vU = position.xy; vW = (modelMatrix * vec4(position, 1.0)).xyz;');
     passGate(night, 0, dieMesh);
@@ -287,7 +308,7 @@ export const fxLegoless = {
       uniforms: {
         uA: { value: 0 }, uCrack: { value: 0 }, uT: { value: 0 }, uTime: { value: 0 }, uS: { value: MR }, uK: { value: s },
         uRight: { value: right.clone() }, uUp: { value: up.clone() }, uO: { value: centre.clone() },
-        uImp: { value: new THREE.Vector2(0, -0.42) }, uPass: { value: 1 }, uDieC: { value: new THREE.Vector3() }, uDieR: { value: 0 },
+        uImp: { value: new THREE.Vector2(0, -0.42) }, uPass: { value: 1 }, ...diceUniforms(),
         uM: { value: new THREE.Color(moonC) }, uG: { value: new THREE.Color(gold) }, uV: { value: new THREE.Color(violet) },
       },
       vertexShader: `attribute vec3 aB; attribute vec2 aC; attribute vec3 aR; uniform float uT; uniform float uS; uniform float uK; uniform vec3 uRight; uniform vec3 uUp; uniform vec3 uO; uniform vec2 uImp;
