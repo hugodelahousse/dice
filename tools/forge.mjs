@@ -7,6 +7,8 @@
 //   forge film   <theme> [--effect crit|fumble|idle] [--times 300,800,1500,2500] [--dice d20] [--out file.png]
 //                one contact sheet of an effect over time (idle = the dice's own animation, e.g. fireworks). Time is
 //                stepped, so each frame shows exactly its label's moment (--realtime: wall clock, --step ms: tick size)
+//   forge clip   <theme> [--effect idle|crit|fumble] [--transparent] [--size 360x360] [--fps 20] [--duration ms]
+//                a looping animated WebP (shows inline on GitHub): idle turns the dice once round, effects play out
 //   forge check  <theme> [<theme> …]         validate, export as a Dice So Nice module, load it back, play effects
 //   forge perf   <theme> [<theme> …] [--profile] [--size 1440x900] [--budget 16.7] [--try '<js run first>']
 //                frame time on the REAL GPU (not the software renderer): a full set of dice, idle and during the
@@ -181,6 +183,35 @@ const commands = {
     const file = out(`${t.id}-${kind}`, '.png');
     await contact(cells, Math.min(3, cells.length), file, `${t.json.name || t.id} · ${kind}`);
     console.log(file);
+  },
+
+  /** An animated WebP (loops, alpha with --transparent, shows inline on GitHub): the dice turning, or an effect. */
+  async clip() {
+    const t = theme(pos[0]);
+    const kind = opt.effect || 'idle';
+    const fps = +(opt.fps || 20), ms = +(opt.duration || (kind === 'idle' ? 6000 : 4000)), n = Math.round((ms / 1000) * fps);
+    const [w, h] = String(opt.size || '360x360').split('x').map(Number);
+    opt.closeup ??= 0.5;
+    await start();
+    const { ctx, page, errors } = await open(t, { dice: opt.dice || 'd20', w, h, virtualClock: true });
+    const step = 1000 / fps / Math.ceil(1000 / fps / 33); // ticks of at most 33 ms, a whole number per frame
+    const advance = (ms) => page.evaluate(([ms, step]) => { const s = window.diceScene; for (let t = 0; t < ms - 1e-6; t += step) { window.__vt += step; s._tick(); } }, [ms, step]);
+    await page.evaluate(() => { window.__vt = performance.now(); window.diceScene.spin = false; });
+    await advance(200);
+    if (kind === 'idle') await page.evaluate(() => window.diceScene.scene.traverse((o) => o.userData.restart?.()));
+    else if (!(await page.evaluate((k) => window.diceScene.previewEffect(k), kind))) die(`${t.id} has no ${kind} effect`);
+    // idle clips turn the dice once round (--turn 0 to hold still), so the loop closes
+    const turn = +(opt.turn ?? (kind === 'idle' ? 1 : 0));
+    const frames = [];
+    for (let i = 0; i < n; i++) {
+      if (turn) await page.evaluate((a) => { const s = window.diceScene; for (const d of s.dice) d.root.rotateOnWorldAxis(new d.root.position.constructor(0, 1, 0), a); s.dirty = true; }, (turn * Math.PI * 2) / n);
+      await advance(1000 / fps);
+      frames.push(await page.screenshot({ omitBackground: !!opt.transparent }));
+    }
+    report(errors); await ctx.close();
+    const file = out(`${t.id}-${kind}`, '.webp');
+    fs.writeFileSync(file, await animatedWebp(frames, w * scale, h * scale, Math.round(1000 / fps), +(opt.quality || 0.85)));
+    console.log(`${file}  (${n} frames, ${(fs.statSync(file).size / 1024).toFixed(0)} KB)`);
   },
 
   async check() {
@@ -385,6 +416,46 @@ async function checkOne(t) {
     for (const e of [...new Set([...errors, ...errs2])]) problems.push('page error: ' + e);
     console.log(problems.length ? `✗ ${t.id}\n  - ${problems.join('\n  - ')}` : `✓ ${t.id}: valid, exports, loads back as a Dice So Nice module, effects play (${sfx.join(', ') || 'none'})`);
     return !problems.length;
+}
+
+/**
+ * PNG frames -> one looping animated WebP. Chromium encodes each frame (lossy, with an alpha plane), and we mux them:
+ * RIFF WEBP = VP8X (animation, alpha) + ANIM (loop forever) + one ANMF per frame wrapping that frame's ALPH + VP8.
+ */
+async function animatedWebp(pngs, w, h, frameMs, quality) {
+  const ctx = await browser.newContext();
+  const page = await ctx.newPage();
+  const stills = [];
+  for (const png of pngs) {
+    const b64 = await page.evaluate(async ([src, q]) => {
+      const bmp = await createImageBitmap(await (await fetch(src)).blob());
+      const c = new OffscreenCanvas(bmp.width, bmp.height); c.getContext('2d').drawImage(bmp, 0, 0);
+      const buf = new Uint8Array(await (await c.convertToBlob({ type: 'image/webp', quality: q })).arrayBuffer());
+      let s = ''; for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+      return btoa(s);
+    }, ['data:image/png;base64,' + png.toString('base64'), quality]);
+    stills.push(Buffer.from(b64, 'base64'));
+  }
+  await ctx.close();
+  const chunk = (id, data) => { const head = Buffer.alloc(8); head.write(id, 0, 'ascii'); head.writeUInt32LE(data.length, 4); return Buffer.concat([head, data, data.length & 1 ? Buffer.alloc(1) : Buffer.alloc(0)]); };
+  const u24 = (b, o, v) => { b.writeUIntLE(v, o, 3); };
+  const frames = stills.map((webp) => {
+    const parts = [];
+    for (let o = 12; o + 8 <= webp.length; ) { // the still's chunks: keep the image data (ALPH, VP8 / VP8L)
+      const id = webp.toString('ascii', o, o + 4), size = webp.readUInt32LE(o + 4);
+      if (id === 'ALPH' || id === 'VP8 ' || id === 'VP8L') parts.push(webp.subarray(o, o + 8 + size + (size & 1)));
+      o += 8 + size + (size & 1);
+    }
+    const head = Buffer.alloc(16);
+    u24(head, 0, 0); u24(head, 3, 0); u24(head, 6, w - 1); u24(head, 9, h - 1); u24(head, 12, frameMs);
+    head[15] = 0b10; // don't blend onto the previous frame: each frame replaces it (alpha stays right)
+    return chunk('ANMF', Buffer.concat([head, ...parts]));
+  });
+  const vp8x = Buffer.alloc(10); vp8x[0] = 0b10010; u24(vp8x, 4, w - 1); u24(vp8x, 7, h - 1); // alpha + animation
+  const anim = Buffer.alloc(6); // background transparent, loop forever
+  const body = Buffer.concat([Buffer.from('WEBP'), chunk('VP8X', vp8x), chunk('ANIM', anim), ...frames]);
+  const riff = Buffer.alloc(8); riff.write('RIFF', 0, 'ascii'); riff.writeUInt32LE(body.length, 4);
+  return Buffer.concat([riff, body]);
 }
 
 /** The sculpt kinds the renderer knows, read from sculpt.js's BUILDERS and matter.js's MATTER (no list to keep in sync). */
