@@ -21,12 +21,17 @@ node tools/forge.mjs check <theme> [<theme> …]             # schema + contrast
 node tools/forge.mjs perf <theme> … [--profile]            # GPU frame time, idle + crit, vs the 60 fps budget (exits 1 if over)
 node tools/forge.mjs link <theme>                          # online previewer URL with the whole theme inside (for the user)
 node tools/forge.mjs export <theme>                        # the Foundry module zip
+node tools/forge.mjs kind <name>                           # scaffold a new sculpt kind + its effects module, registered everywhere
+npm test                                                   # every theme: export, load back in Dice So Nice, play effects (~30 s)
+npm run serve                                              # the previewer locally (no cache), on $PORT or 8811
 ```
+Films run on a stepped clock: each frame shows exactly the moment on its label, even on the slow software renderer
+(`--realtime` for the old wall-clock behaviour).
 `<theme>` is an id from `docs/themes/index.json` or a path to a theme file. Images go to `./forge-out/` at 2x
 (`--scale 1` for quick looks). `--effect idle` films the dice's own animation (sculpted fireworks…).
 **Look at every image yourself** (Read the PNG) before showing it.
 Each forge call launches a browser (~3 s), so batch: one `check a b c`, one `perf a b c`, one `sheet a b c`, rather
-than a loop of single calls. `npm test` (every theme round-trip, in parallel on the GPU) takes about 30 s.
+than a loop of single calls.
 The renderer is Dice Forge's own, matched to Dice So Nice (camera, lighting, bloom, log depth) for speed. For new
 sculpted pieces, also render them once in Dice So Nice's real engine: `tools/dsn-harness/sculpt-run.mjs` (setup in its README).
 
@@ -93,7 +98,7 @@ docs/themes/<character>/assets/*.svg
 - Give each theme `crit` and `fumble` effects that match the character (see `SCHEMA.md`). There are no trails or impacts,
   because Dice So Nice only triggers effects on results and everything must stay exportable to Foundry.
 - **Crits must feel like an event**, clearly bigger than anything else on the table. Prefer a set piece (`hammer`, `aura`, `flurry`,
-  `eclipse`, `coins`) that matches the character's fighting style or magic. Check the sequence with `--effect crit --frames 250,500,900,1500` before showing the user.
+  `eclipse`, `coins`) that matches the character's fighting style or magic. Check the sequence with `forge film <theme> --effect crit --times 250,500,900,1500` before showing the user.
 
 ## 3. Preview
 
@@ -151,6 +156,47 @@ A crit on a "made of" die should come from the die's own light: flood the body, 
 Hold the peak for about half a second so it registers. Don't use fx3d's `flash()` for this. Its sprite never drops
 below about 35% opacity and covers the closeup frame, so a pale flash greys the whole table.
 
+## A new character set, end to end
+
+The sets users loved most (the Puck offs character sets, the Fenwick sets) were made this way:
+
+1. **Research first.** If the user has notes, a campaign wiki or a knowledge base about the character, gather a dossier
+   before designing: look (with hex colours from their art), signature magic and its sensory feel, items, familiar,
+   best table moments and quotes. Then write 4–8 "made of" directions (material / what lives inside / what moves on the
+   skin, crit, fumble, emblems). Pick ones that differ clearly from the character's existing sets.
+2. **Scaffold:** `forge kind <name>` creates `docs/js/matter-<name>.js` (the die's build) and `docs/js/fx-<name>.js`
+   (its set pieces), registered in matter.js, fx3d.js and the exporter. Make the theme JSON, register it in
+   `docs/themes/index.json` (and the party pack list in `tools/publish-modules.mjs`). Several sets can be built in
+   parallel this way (one agent per set, each in its own git worktree, touching only its own files). Make sure each
+   worktree starts from the commit with the scaffold: worktrees are sometimes cut from an older one.
+3. **Build** the die (body, inside, skin), then the crit (2–4 s, several beats, way bigger than a damage-die crit), the
+   fumble (funny or sad), and the emblems. Film everything, read every frame.
+4. **Ship:** `forge check a b`, `forge perf damage-acid a b` (with a baseline), `npm test`, then commit and push.
+
+The builder gets `(poly, o, geometry)`: `poly` = `{ planes, verts, edges, inr, R }` of the die (`planes.length === 20`
+is the d20), `o` = the theme's sculpt entry. Return a `THREE.Group` with `mixer.update(dt)` for animation. Effect
+methods `_foo(pos, c)` in `fx-<name>.js` run when a theme sets `effects.crit.preset: "foo"`. Both modules are in an
+import cycle with matter.js / fx3d.js: use their helpers (`fxKit`, matter.js exports) inside functions only.
+
+### What users asked for on these sets (apply from the start)
+- **Nothing orbiting outside the dice, except on the d20.** Leaves, stones, moons circling every die are distracting.
+  Put the pieces inside the body on the other dice, and keep the orbit for the d20.
+- **Pieces inside a see-through body must be visible.** Glass and transparent skins draw in the transparent pass, so an
+  inner piece drawn normally disappears. Draw it after the body without depth test (`depthTest: false`,
+  `depthWrite: false`, `transparent: true`, renderOrder ~16) at partial opacity or additive.
+- **Real geometry beats paint.** Cracks became good only as actual V-shaped fissure walls in the die (split per face so
+  cracks over an edge follow both faces), lit from the bottom and brightest at the floor. Painted lines and shader
+  "cracks" read flat. Shading around them (scorch, dents) must not leave dark halos.
+- **No loose dangly bits.** A cord with hanging tails looked bad; it closes under a clasp instead.
+- **Clean glyphs.** Procedural "writing" reads as scribbles: build glyphs from constructed strokes (stem, bar, ring,
+  diagonal, dot) on a ruled band. One clean outline, never a double one. A gold edge should be thick enough to read.
+- **Deep numerals.** `"engrave": { "depth": 6, "bevel": 0.5 }` gives carved, bevelled numerals. Clearcoat hides the
+  engraving, so drop it on engraved sets.
+- **The crit must not hide the dice.** A full-table backdrop (night sky, flood) must cut out every die on the table
+  (see `tableDice` in fx-legoless.js), and dice must never vanish mid-animation.
+- **Dice stay grabbable.** Clicks land on the sculpted pieces too; scene.js walks up to the die, so add pieces as
+  children of the die group, never loose in the scene.
+
 ### Performance rules
 - Glass (`transmission`) is the most expensive surface: it re-renders the scene into a buffer. Use it only when you
   can see something inside. A body with nothing inside reads as well with `opacity` and no transmission (force).
@@ -160,6 +206,10 @@ below about 35% opacity and covers the closeup frame, so a pale flash greys the 
   (default 0.5), and 1 for fine detail like filaments.
 - Raymarches: few steps, skip empty space with the polyhedron SDF, and sample the shared `uNoiseTex`, not ALU noise.
 - Anything moving like smoke or flame must sample noise in world space (`uWRot`), or it spins with the die.
+- Per-pixel loops over every crack, star or glyph add up fast (five 64-step loops per pixel blew the budget on one
+  set). Turn such details into geometry, or into one loop shared by all of them.
+- `perf` numbers jump when something else uses the GPU (another agent, a browser): always run a baseline alongside
+  (`forge perf damage-acid <yours>`) and compare.
 
 ## Gotchas
 - `labels` keys: per die type use the face value (`"20"`). For `"*"` use the label text (`"1"`, `"00"`).
