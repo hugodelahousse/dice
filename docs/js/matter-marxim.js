@@ -114,15 +114,15 @@ const PLATE = `${COMMON}
       float bowl = clamp(1.0 - dl * dl, 0.0, 1.0);
       float rim = exp(-pow((dl - 1.05) * 6.0, 2.0));
       float lit = s * sqrt(bowl) * 1.1 - rim * 0.6 * s;              // the far wall catches the light, the near one is in shadow
-      vec3 c = lit > 0.0 ? mix(uSteelLo * 2.0, uSteelHi * 1.15, clamp(lit, 0.0, 1.0)) : mix(uSteelLo * 2.0, uSteelLo * 0.8, clamp(-lit, 0.0, 1.0));
-      col = mix(col, vec4(c, 1.0), clamp(bowl * 0.6 + rim * 0.45, 0.0, 0.7));
+      vec3 c = lit > 0.0 ? mix(uSteelLo * 2.0, uSteelHi, clamp(lit, 0.0, 1.0)) : mix(uSteelLo * 2.0, uSteelLo * 1.3, clamp(-lit, 0.0, 1.0));
+      col = mix(col, vec4(c, 1.0), clamp(bowl * 0.3 + rim * 0.2, 0.0, 0.35));   // soft: hammered, not holes
     }
 
     // the plate is scorched dark round its cracks and dents (the light inside shows through them)
     vec3 away; float cw; float cdw = crackNear(vP, n, away, cw);
     float hh = dentHeat(vP, 2.2);
     float scorch = cw > 0.0 ? smoothstep(2.2, 0.44, cdw) + 0.35 * exp(-cdw / 5.5) : 0.0;
-    col = mix(col, vec4(uSteelLo * 0.2, 1.0), clamp(scorch * 0.45 + hh * 0.12, 0.0, 0.6));
+    col = mix(col, vec4(uSteelLo * 0.5, 1.0), clamp(scorch * 0.18, 0.0, 0.25));
     // the cracks are cut into the plate: torn lips bevelled down into each fissure, lit on one side and shadowed on
     // the other, and the walls falling away into the dark (the light at the bottom is the oath layer's)
     if (cw > 0.0 && cdw < 4.0) {
@@ -132,7 +132,7 @@ const PLATE = `${COMMON}
       float hiEdge = exp(-pow((cdw - 1.15) * 3.5, 2.0)) * max(0.0, dot(normalize(n + away * 0.8), L));   // the torn edge catching light
       col = mix(col, vec4(sh > 0.0 ? uSteelHi * 1.25 : uSteelLo * 0.25, 1.0), lip * clamp(abs(sh) * 1.8, 0.0, 0.85));
       col = mix(col, vec4(uSteelHi * 1.4, 1.0), clamp(hiEdge * 0.9, 0.0, 0.9));
-      col = mix(col, vec4(uSteelLo * 0.05, 1.0), smoothstep(1.0, 0.7, cdw));   // the opening: walls going down into the dark
+      col = mix(col, vec4(uSteelLo * 0.3, 1.0), smoothstep(1.0, 0.7, cdw) * 0.6);   // the opening (the fissure's walls draw over it)
     }
 
     // gold inlay: a bevel along every edge, a fine engraved line inside it, caps on the corners
@@ -261,11 +261,23 @@ function fissureGeometry(poly, segA, segB, nSeg, k, onPlate) {
   const P = [], A = [], B = [], W = [], N = [], WN = [], T = [];
   const a = new THREE.Vector3(), b = new THREE.Vector3(), m = new THREE.Vector3(), perp = new THREE.Vector3();
   const push = (p, n, wn, t, wA, wB) => { P.push(p.x, p.y, p.z); A.push(a.x, a.y, a.z); B.push(b.x, b.y, b.z); W.push(wA, wB); N.push(n.x, n.y, n.z); WN.push(wn.x, wn.y, wn.z); T.push(t); };
+  // segments can run over an edge: cut each into short pieces, each laid on the face under its middle
+  const pieces = [];
+  const sa = new THREE.Vector3(), sb = new THREE.Vector3();
   for (let i = 0; i < nSeg; i++) {
-    a.set(segA[i].x, segA[i].y, segA[i].z); b.set(segB[i].x, segB[i].y, segB[i].z);
-    const wA = segA[i].w * k, wB = Math.max(segB[i].w * k, poly.R * 0.002);
-    if (wA <= 0) continue;
-    const n = onPlate(m.copy(a).add(b).multiplyScalar(0.5)).n;
+    sa.set(segA[i].x, segA[i].y, segA[i].z); sb.set(segB[i].x, segB[i].y, segB[i].z);
+    const K = 4;
+    for (let j = 0; j < K; j++) {
+      const p0 = sa.clone().lerp(sb, j / K), p1 = sa.clone().lerp(sb, (j + 1) / K);
+      const mid = p0.clone().add(p1).multiplyScalar(0.5), pl = onPlate(mid);
+      const flat = (q) => q.addScaledVector(pl.n, -(pl.n.dot(q) - pl.d));     // onto that face's plane
+      pieces.push([flat(p0), flat(p1), THREE.MathUtils.lerp(segA[i].w, segB[i].w, j / K), THREE.MathUtils.lerp(segA[i].w, segB[i].w, (j + 1) / K), pl.n]);
+    }
+  }
+  for (const [pa, pb, w0, w1, n] of pieces) {
+    a.copy(pa); b.copy(pb);
+    const wA = Math.max(w0 * k, poly.R * 0.002), wB = Math.max(w1 * k, poly.R * 0.002);
+    if (w0 <= 0 && w1 <= 0) continue;
     perp.crossVectors(n, b.clone().sub(a)).normalize();
     const dA = wA * 2.2, dB = wB * 2.2, lift = poly.R * 0.001;
     const fa = a.clone().addScaledVector(n, -dA), fb = b.clone().addScaledVector(n, -dB);
