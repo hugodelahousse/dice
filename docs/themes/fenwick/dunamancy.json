@@ -1,0 +1,17 @@
+{
+  "id": "fenwick-dunamancy",
+  "name": "Fenwick — Dunamancy",
+  "description": "(placeholder, being built)",
+  "foreground": "#F1E3B8",
+  "background": "#2A1E48",
+  "outline": "none",
+  "material": "glass",
+  "sculpt": [
+    {
+      "kind": "dunamancy"
+    }
+  ],
+  "effects": {},
+  "edge": "none",
+  "underline69": true
+}

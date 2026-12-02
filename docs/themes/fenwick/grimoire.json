@@ -1,0 +1,17 @@
+{
+  "id": "fenwick-grimoire",
+  "name": "Fenwick — Pyromancer's Grimoire",
+  "description": "(placeholder, being built)",
+  "foreground": "#E8C86A",
+  "background": "#5A1012",
+  "outline": "none",
+  "material": "plastic",
+  "sculpt": [
+    {
+      "kind": "grimoire"
+    }
+  ],
+  "effects": {},
+  "edge": "none",
+  "underline69": true
+}
