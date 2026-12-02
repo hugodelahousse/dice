@@ -196,7 +196,7 @@ async function importPack(source, label = 'pack') {
     const { loadPack } = await import('./dsn/host.js');
     const pack = await loadPack(source);
     for (const [id, s] of Object.entries(pack.sfx)) scene.sfx[id] = s.cls;
-    for (const [id, sys] of pack.systems) scene.dsnSystems.set(id, sys);
+    scene.attachDsn(pack.dice3d); // the pack's dice are built by its (stand-in) Dice So Nice factory, as in Foundry
     state.themes = state.themes.filter((t) => !t.theme || t.theme.dsn?.pack !== pack.id);
     for (const t of pack.themes) state.themes.push({ id: t.id, name: t.name, group: `Pack: ${pack.title}`, theme: t });
     renderThemeSelect();
@@ -300,6 +300,7 @@ async function start() {
     await selectTheme(params.get('theme') || DEFAULT_THEME_ID);
   }
   applyPool();
+  await scene.looksReady().catch((e) => console.error('could not build the dice', e));
   if (params.get('mode') === 'roll') setTimeout(() => scene.roll(), 300);
   document.body.dataset.ready = '1';
 }

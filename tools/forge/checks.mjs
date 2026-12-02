@@ -43,11 +43,33 @@ export function validate(t) {
   return p;
 }
 
+// ---------- Foundry parity ----------
+/**
+ * Compare a theme's dice as Dice Forge draws them with the same dice built from the exported module by the stand-in
+ * Dice So Nice factory (docs/js/dsn/factory.js: world-size geometry, Dice So Nice's base material, the module's own
+ * processMaterial callbacks and DiceFactory.create wrapper). Both reports come from DiceScene.materialReport(), in
+ * size-independent terms (glass depth in die radii), so a unit or conversion slip in the exporter shows up here.
+ * Returns a list of problems.
+ */
+export function compareParity(preview, pack) {
+  const problems = [];
+  const near = (a, b, rel) => a === b || (typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) <= Math.max(0.02, rel * Math.max(Math.abs(a), Math.abs(b))));
+  const KEYS = { roughness: 0.05, metalness: 0.05, clearcoat: 0.05, clearcoatRoughness: 0.05, sheen: 0.05, iridescence: 0.05, transmission: 0.02, ior: 0.02, thicknessInRadii: 0.1, attenuationInRadii: 0.1, transmissionMap: 0, sculpted: 0 };
+  for (const [type, p] of Object.entries(pack || {})) {
+    const f = preview?.[type];
+    if (!f) continue;
+    if (p.built !== 'dice-so-nice factory') { problems.push(`${type}: the module's dice were not built by the Dice So Nice factory (${p.built})`); continue; }
+    for (const [k, rel] of Object.entries(KEYS)) if (!near(f[k], p[k], rel)) problems.push(`Foundry parity, ${type} ${k}: Dice Forge ${f[k]}, in Dice So Nice ${p[k]}`);
+  }
+  return problems;
+}
+
 // ---------- check ----------
 /** Validate, export through the real exporter, load the module back like Dice So Nice would, play the effects. */
 async function checkOne(s, opt, t) {
   const problems = validate(t);
   const { ctx, page, errors } = await open(s, { ...opt, transparent: false, closeup: null }, t, { dice: 'd20,d6' });
+  const preview = await page.evaluate(() => window.diceScene.materialReport());
   const { zip } = await exportModule(page);
   await ctx.close();
   const zfile = path.resolve(opt.dir || 'forge-out', `${t.id}-check.zip`);
@@ -55,12 +77,14 @@ async function checkOne(s, opt, t) {
   fs.writeFileSync(zfile, zip);
   const c2 = await s.browser.newContext({ viewport: { width: 700, height: 460 } });
   const p2 = await c2.newPage();
-  const errs2 = [];
-  p2.on('pageerror', (e) => errs2.push(e.message));
+  const errs2 = collectErrors(p2, /GL Driver|favicon|404/);
   await p2.goto(previewUrl(s.base, { ui: '0', spin: '0', dice: 'd20,d6', pack: '/@abs' + zfile }));
   await ready(p2, errs2);
+  await p2.waitForTimeout(300); // a few frames: the module converts glass depth when a die is first drawn
+  const pack = await p2.evaluate(() => window.diceScene.materialReport());
+  problems.push(...compareParity(preview, pack));
   const sfx = await p2.evaluate(() => Object.keys(window.diceScene.sfx));
-  for (const k of ['crit', 'fumble']) if (await p2.evaluate((x) => window.diceScene.previewEffect(x), k)) await p2.waitForTimeout(1200);
+  for (const k of ['crit', 'fumble']) if (await p2.evaluate((x) => window.diceScene.previewEffect(x), k)) { await p2.evaluate(() => window.diceScene.lastSFX); await p2.waitForTimeout(1200); }
   await c2.close();
   const fx = Object.keys(t.json.effects || {});
   if (fx.length && sfx.length < fx.length) problems.push(`only ${sfx.length} of ${fx.length} effects registered in Dice So Nice`);
@@ -173,10 +197,12 @@ export async function roundtrip({ jobs = 6, swiftshader = false, outDir = path.j
     try {
       await p.goto(previewUrl(s.base, { ui: '0', spin: '0', dice: 'd20,d12,d6', pack: '/@abs' + zip }));
       await ready(p, errors, 60000);
-      const info = await p.evaluate(() => ({ theme: window.diceScene.theme.name, effects: Object.keys(window.diceScene.sfx), status: document.querySelector('#status').textContent }));
+      await p.waitForTimeout(300); // a few frames: the module converts glass depth when a die is first drawn
+      const info = await p.evaluate(() => ({ theme: window.diceScene.theme.name, effects: Object.keys(window.diceScene.sfx), status: document.querySelector('#status').textContent, report: window.diceScene.materialReport() }));
       const screenshots = [];
       for (const kind of ['crit', 'fumble']) {
         if (!(await p.evaluate((k) => window.diceScene.previewEffect(k), kind))) continue;
+        await p.evaluate(() => window.diceScene.lastSFX); // Dice So Nice starts effects 100–850 ms after the result
         await p.waitForTimeout(kind === 'crit' ? 700 : 600);
         const f = path.join(outDir, `${label}-${kind}.png`);
         await p.screenshot({ path: f });
@@ -195,16 +221,17 @@ export async function roundtrip({ jobs = 6, swiftshader = false, outDir = path.j
     theme: (id) => guard(id, async () => {
       const { ctx, p, errors } = await newPage();
       const zip = path.join(outDir, `${id}.zip`);
-      let hasFx;
+      let hasFx, preview;
       try {
         await p.goto(previewUrl(s.base, { theme: id, spin: '0' }));
         await ready(p, errors, 60000);
+        preview = await p.evaluate(() => window.diceScene.materialReport());
         const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 60000 }), p.click('#btn-export')]);
         await dl.saveAs(zip);
         hasFx = await p.evaluate(() => !!(window.diceScene.theme.effects?.crit || window.diceScene.theme.effects?.fumble));
       } finally { await ctx.close(); }
       const r = await pack(id, zip, hasFx);
-      return result(id, { ...r, errors: [...errors.map((e) => 'export: ' + e), ...r.errors] });
+      return result(id, { ...r, errors: [...errors.map((e) => 'export: ' + e), ...r.errors, ...compareParity(preview, r.report)] });
     }),
     close: s.close,
   };

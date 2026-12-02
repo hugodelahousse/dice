@@ -14,6 +14,7 @@ import { ForgeStage, warmUp } from './forge-runtime.js';
 import { MATERIAL_PRESETS } from './materials.js';
 import { decorate, isAnimated, numeralMask } from './sculpt.js';
 import { renderAtlas, bodyOpacity, isTranslucent, shapeOf, normalizeTheme, loadThemeAssets } from './faces.js';
+import { DSN_D6_EDGE } from './dsn/factory.js';
 
 
 // Dim studio with a few small softboxes, placed so flat faces looking at the camera
@@ -66,7 +67,7 @@ export class DiceScene {
     this.globalBloom = { value: 0 }; // like game.dice3d.uniforms.globalBloom: 1 during the glow pass
     // Dice So Nice compatibility: special-effect classes and dice systems from loaded packs
     this.sfx = {};
-    this.dsnSystems = new Map();
+    this.dsn = null; // a loaded pack's game.dice3d stand-in (attachDsn)
     this.sfxQueue = [];
 
     // ?transparent=1 mimics Dice So Nice: a see-through canvas over the Foundry board (for testing effects)
@@ -167,11 +168,51 @@ export class DiceScene {
     }
     this.matCache.clear();
     for (const d of this.dice) this._applyLook(d);
+    await this.looksReady();
     this.dirty = true;
+  }
+
+  /**
+   * A loaded Dice So Nice pack (host.js) whose dice this scene draws. Its dice are then built by the stand-in
+   * DiceFactory, the way Dice So Nice builds them (world-size geometry, no scale, the pack's processMaterial callbacks
+   * and its DiceFactory.create wrapper), and its effects get a Dice So Nice-like box.
+   */
+  attachDsn(dice3d) {
+    this.dsn = dice3d;
+    dice3d.uniforms.globalBloom = this.globalBloom; // one glow-pass flag, read by dice shaders and effects alike
+    // the board scale that makes Dice So Nice's dice the size of ours (a d6 edge of 16 mm, its default baseScale)
+    dice3d.DiceFactory.setScale((S * (2 * 1.25)) / Math.sqrt(3) / DSN_D6_EDGE);
+    dice3d.box = this._dsnBoxFor(dice3d.DiceFactory);
+    this._dsnCache = { type: 'board' };
+  }
+
+  /** What Dice So Nice hands special effects as `box` (its DiceBox): scene, camera, renderer, factory, sound. */
+  _dsnBoxFor(dicefactory) {
+    return { scene: this.scene, camera: this.camera, renderer: this.renderer, dicefactory, diceScene: { animatedDiceDetected: false }, volume: 0.5, muteSoundSecretRolls: false, globalBloom: this.globalBloom };
+  }
+
+  /** Every die's look is built (pack dice are built asynchronously, like Dice So Nice's). */
+  looksReady() {
+    return Promise.all(this.dice.map((d) => d.lookReady));
   }
 
   /** Geometry + materials for a die; translucent themes get an inner back-face pass. */
   _applyLook(d) {
+    const sys = this.theme.dsn && this.dsn?.systems.get(this.theme.dsn.system);
+    if (sys) return (d.lookReady = this._applyDsnLook(d, sys.id));
+    if (d.dsnBuilt) {
+      // back from a pack's die (built by the factory, at world size): a mesh of our own again, under the S scale
+      d.root.remove(d.mesh);
+      d.mesh = new THREE.Mesh();
+      Object.assign(d.mesh, { castShadow: true, receiveShadow: true, shape: d.shape, options: { secret: false } });
+      d.mesh.layers.enableAll();
+      d.mesh.userData.die = d;
+      d.root.add(d.mesh);
+      d.root.scale.setScalar(S);
+      d.dsnBuilt = false;
+      d.sculpt = d.back = null;
+    }
+    d.lookReady = Promise.resolve();
     const mats = this._materialsFor(d.type);
     const geometry = getRenderGeometry(d.shape, this._bevel());
     d.mesh.geometry = geometry;
@@ -188,6 +229,29 @@ export class DiceScene {
       d.mesh.renderOrder = 2;
       d.mesh.add(d.back);
     }
+  }
+
+  /**
+   * A pack's die, built by the stand-in DiceFactory exactly as Dice So Nice builds it on the board: whatever the pack
+   * does to it (its DiceFactory.create wrapper dresses it with sculpted pieces, its processMaterial callbacks set the
+   * surface) happens here as in Foundry. The mesh is at world size, so its root group is not scaled.
+   */
+  async _applyDsnLook(d, system) {
+    const token = (d.lookToken = {});
+    const appearance = { system, colorset: system };
+    this._dsnCache.textureCube = this.scene.environment;
+    const mesh = await this.dsn.DiceFactory.create(this._dsnCache, d.type, appearance);
+    if (d.lookToken !== token || !mesh) return;
+    if (d.sculpt) { d.mesh.remove(d.sculpt); d.sculpt = null; }
+    d.root.remove(d.mesh);
+    mesh.receiveShadow = true;
+    mesh.userData.die = d;
+    d.mesh = mesh;
+    d.back = null;
+    d.root.add(mesh);
+    d.root.scale.setScalar(1);
+    d.dsnBuilt = true;
+    this.dirty = true;
   }
 
   /** Edge band only when the theme gives an explicit edge colour. */
@@ -226,12 +290,10 @@ export class DiceScene {
     m.transparent = true; // Dice So Nice keeps dice materials transparent (for fading); same sorting here
     this._selectiveBloom(m);
     const mats = [m];
-    this._dsnProcess(type, m);
     const edgeColor = this.theme.edge && this.theme.edge !== 'none' ? this.theme.edge : (Array.isArray(this.theme.background) ? this.theme.background[0] : this.theme.background);
     const edge = new THREE.MeshPhysicalMaterial({ ...preset, color: new THREE.Color(String(edgeColor).slice(0, 7)) });
     this._selectiveBloom(edge);
     mats.push(edge);
-    this._dsnProcess(type, edge);
     if (isTranslucent(this.theme)) {
       // see-through body: alpha comes from the atlas (numerals stay opaque)
       m.transparent = true;
@@ -268,31 +330,30 @@ export class DiceScene {
     material.customProgramCacheKey = () => 'dsn-selective-bloom';
   }
 
-  /** Let a loaded pack's dice system adjust our material, like Dice So Nice's processMaterial callbacks. */
-  _dsnProcess(type, material) {
-    const sys = this.theme.dsn && this.dsnSystems.get(this.theme.dsn.system);
-    if (!sys) return;
-    const t = this.theme;
-    const appearance = { system: sys.id, colorset: t.id, labelColor: t.foreground, diceColor: t.background, outlineColor: t.outline,
-      edgeColor: t.edge, texture: t.texture ? 'custom' : 'none', material: t.material, font: t.font.family };
-    try { sys.processMaterial(type, material, appearance); } catch (e) { console.warn('processMaterial failed', e); }
-  }
-
-  /** Run a Dice So Nice special effect (DiceSFX subclass from a pack) on a die, like DiceSFXManager. */
-  async playSFX(id, die, options = {}) {
+  /**
+   * Run a Dice So Nice special effect (DiceSFX subclass from a pack) on a die, the way its DiceSFXManager does:
+   * the class is initialised the first time it plays (unless it was on the user's list at start-up), the instance
+   * is made at once and played after 100 ms plus up to 750 ms of random delay, then rendered every frame until it
+   * says it's destroyed. Resolves once play() has run (window.diceScene.lastSFX, for automation).
+   */
+  playSFX(id, die, options = {}) {
     const cls = this.sfx[id];
     if (!cls || !die) return false;
-    this._dsnBox ||= { scene: this.scene, camera: this.camera, renderer: this.renderer, dicefactory: { baseScale: Math.hypot(innerWidth, innerHeight) / 13 }, // like Dice So Nice 6: a screen-size factor
-      volume: 0.5, muteSoundSecretRolls: false };
-    try {
-      const inst = new cls(this._dsnBox, die.mesh, options);
-      const r = await inst.play();
-      if (r !== false && typeof inst.render === 'function') this.sfxQueue.push(inst);
-      else if (inst.enableGC) setTimeout(() => inst.destroy?.(), 4000);
-    } catch (e) {
-      console.error('special effect failed', id, e);
-    }
-    this.dirty = true;
+    const box = this.dsn?.box || (this._sfxBox ||= this._dsnBoxFor({ baseScale: (S * (2 * 1.25)) / Math.sqrt(3) / DSN_D6_EDGE }));
+    const delay = this.sfxDelay ?? 100 + Math.floor(Math.random() * 751);
+    this.lastSFX = (async () => {
+      try {
+        await (this.dsn ? this.dsn.initSFX(cls) : cls.init?.());
+        const inst = new cls(box, die.mesh, { ...options });
+        await new Promise((r) => setTimeout(r, delay));
+        const r = await inst.play(options);
+        if (r !== false && typeof inst.render === 'function') this.sfxQueue.push(inst);
+        if (inst.enableGC) setTimeout(() => inst.destroy?.(), 6000); // Dice So Nice collects these when the board hides
+      } catch (e) {
+        console.error('special effect failed', id, e);
+      }
+      this.dirty = true;
+    })();
     return true;
   }
 
@@ -786,8 +847,8 @@ export class DiceScene {
     const ours = layers.filter((l) => l.preset !== 'dsn-sfx');
     // same runner as the exported Foundry module, so the preview matches what players see
     if (ours.length && die) {
-      this._dsnBox ||= { scene: this.scene, camera: this.camera, renderer: this.renderer, dicefactory: { baseScale: Math.hypot(innerWidth, innerHeight) / 13 }, volume: 0.5, muteSoundSecretRolls: false, globalBloom: this.globalBloom };
-      (this.stages ||= []).push(new ForgeStage(this._dsnBox, die.mesh, ours.length === 1 ? ours[0] : ours, kind));
+      this._sfxBox ||= this._dsnBoxFor({ baseScale: (S * (2 * 1.25)) / Math.sqrt(3) / DSN_D6_EDGE });
+      (this.stages ||= []).push(new ForgeStage(this._sfxBox, die.mesh, ours.length === 1 ? ours[0] : ours, kind));
     }
     this.dirty = true;
   }
@@ -812,6 +873,34 @@ export class DiceScene {
     return true;
   }
 
+  /**
+   * The dice's surfaces in terms that don't depend on how big a die is or how it's scaled, one per die type: what
+   * `forge check` compares between Dice Forge's own dice and the same set's dice built by Dice So Nice's (stand-in)
+   * factory. Glass depth is in die radii: thickness is read in the die's object units, attenuationDistance in world
+   * units (three.js), so both are divided by the die's radius in those units.
+   */
+  materialReport() {
+    const out = {};
+    for (const d of this.dice) {
+      if (out[d.type]) continue;
+      const m = [d.mesh.material].flat()[0];
+      if (!m) continue;
+      d.mesh.updateWorldMatrix(true, false);
+      if (!d.mesh.geometry.boundingSphere) d.mesh.geometry.computeBoundingSphere();
+      const r = d.mesh.geometry.boundingSphere.radius, e = d.mesh.matrixWorld.elements, ws = Math.hypot(e[0], e[1], e[2]);
+      const n = (v) => (typeof v === 'number' ? +v.toFixed(3) : v);
+      out[d.type] = {
+        material: m.type, roughness: n(m.roughness), metalness: n(m.metalness), clearcoat: n(m.clearcoat ?? 0), clearcoatRoughness: n(m.clearcoat ? m.clearcoatRoughness : 0),
+        sheen: n(m.sheen ?? 0), iridescence: n(m.iridescence ?? 0), transmission: n(m.transmission ?? 0), ior: n(m.ior ?? 1.5),
+        thicknessInRadii: m.transmission ? n(m.thickness / r) : null,
+        attenuationInRadii: m.transmission && Number.isFinite(m.attenuationDistance) ? n(m.attenuationDistance / (r * ws)) : null,
+        transmissionMap: !!m.transmissionMap, sculpted: !!d.mesh.getObjectByName('forge-sculpt'), emissive: m.emissive && (m.emissive.r || m.emissive.g || m.emissive.b) ? m.emissive.getHexString() : null,
+        built: d.dsnBuilt ? 'dice-so-nice factory' : 'dice forge',
+      };
+    }
+    return out;
+  }
+
   /** Request a redraw (the loop only renders when something moves or changed). */
   invalidate() {
     this.dirty = true;
@@ -819,7 +908,7 @@ export class DiceScene {
 
   _tick() {
     const dt = Math.min(this.clock.getDelta(), 1 / 15);
-    const animating = this.sfxQueue.length > 0 || (this.stages?.length > 0) || this.particles.active || this.fx.active || (this.dice.length && ((this.mode === 'roll' && (this.rolling || this.dragging)) || (this.mode === 'preview' && this.spin) || (this.animateSculpt && isAnimated(this.theme.sculpt))));
+    const animating = this.sfxQueue.length > 0 || (this.stages?.length > 0) || this.particles.active || this.fx.active || (this.dice.length && ((this.mode === 'roll' && (this.rolling || this.dragging)) || (this.mode === 'preview' && this.spin) || (this.animateSculpt && (isAnimated(this.theme.sculpt) || (this.theme.dsn && this.dsn?.box?.diceScene.animatedDiceDetected)))));
     const camMoved = this.controls.update();
     if (!animating && !camMoved && !this.dirty) return; // idle: nothing to draw
     this.dirty = false;
@@ -840,7 +929,7 @@ export class DiceScene {
     this.particles.setScreenUp(this.camera);
     this.particles.update(dt);
     this.fx.update(dt);
-    if (globalThis.game?.dice3d?.uniforms) game.dice3d.uniforms.time.value += dt;
+    if (globalThis.game?.dice3d?.uniforms) game.dice3d.uniforms.time.value = performance.now() / 1000; // as Dice So Nice sets it
     for (const st of [...(this.stages || [])]) if (st.update()) { st.dispose(); this.stages.splice(this.stages.indexOf(st), 1); }
     for (const inst of [...this.sfxQueue]) {
       if (inst.destroyed) { this.sfxQueue.splice(this.sfxQueue.indexOf(inst), 1); continue; }

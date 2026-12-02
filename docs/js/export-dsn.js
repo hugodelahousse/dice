@@ -167,7 +167,10 @@ function buildSet(root, base, theme, assets, setId, labelMode, folder) {
   }
   for (const x of EXTRA_DICE) presets.push({ type: x.type, shape: x.shape, labels: x.labels, ...(x.fontScale ? { fontScale: x.fontScale } : {}) });
   // materials: Dice So Nice's "pristine" is a physical material, so our hook can set everything we use
-  const surface = { ...(MATERIAL_PRESETS[theme.material] || MATERIAL_PRESETS.plastic), ...(theme.surface || {}) };
+  // Every value Dice So Nice's pristine base sets is written out, so nothing of that base survives that Dice Forge's
+  // own material doesn't have: pristine is clear-coated (clearcoat 1, roughness 0.1), so a preset without a clear coat
+  // (wood, metal, frosted…) came out glossy in Foundry. `forge check` compares the two (Foundry parity).
+  const surface = { clearcoat: 0, clearcoatRoughness: 0, ...(MATERIAL_PRESETS[theme.material] || MATERIAL_PRESETS.plastic), ...(theme.surface || {}) };
   // effects: crit / fumble become Dice So Nice special effects
   const effects = [];
   for (const [kind, fallback] of [['crit', 'max'], ['fumble', 'min']]) {
