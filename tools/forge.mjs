@@ -331,7 +331,7 @@ function validate(t) {
     const seeThrough = (j.surface?.transmission ?? 0) > 0 || (j.opacity ?? 1) < 0.8;
     if (ratio < 1.6 && !j.emissive && !j.engrave && !seeThrough && (!j.outline || j.outline === 'none')) p.push(`numerals hard to read: contrast ${ratio.toFixed(1)}:1 (add an outline, a glow or "engrave", or change a colour)`);
   }
-  const kinds = { rope: 1, wire: 1, core: 1, firework: 1, flames: 1, lightning: 1, vortex: 1, rays: 1, waves: 1, body: 1, corona: 1, thunder: 1, eye: 1, storm: 1, radiance: 1, plasma: 1, sonic: 1, quake: 1, crackle: 1, acid: 1, frost: 1, necrotic: 1, fire: 1, arc: 1, stormcloud: 1, force: 1, psyche: 1, panels: 1, gale: 1, codex: 1, oath: 1, nightveil: 1 };
+  const kinds = { rope: 1, wire: 1, core: 1, firework: 1, flames: 1, lightning: 1, vortex: 1, rays: 1, waves: 1, body: 1, corona: 1, thunder: 1, eye: 1, storm: 1, radiance: 1, plasma: 1, sonic: 1, quake: 1, crackle: 1, acid: 1, frost: 1, necrotic: 1, fire: 1, arc: 1, stormcloud: 1, force: 1, psyche: 1, panels: 1, gale: 1, codex: 1, oath: 1, nightveil: 1, dunamancy: 1, grimoire: 1 };
   for (const s of j.sculpt || []) if (!kinds[s.kind]) p.push(`unknown sculpt kind "${s.kind}"`);
   return p;
 }

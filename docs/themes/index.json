@@ -136,5 +136,17 @@
     "name": "Legoless — Starlit",
     "file": "puck-offs/legoless.json",
     "group": "Puck offs"
+  },
+  {
+    "id": "fenwick-dunamancy",
+    "name": "Fenwick — Dunamancy",
+    "file": "fenwick/dunamancy.json",
+    "group": "Fenwick"
+  },
+  {
+    "id": "fenwick-grimoire",
+    "name": "Fenwick — Pyromancer's Grimoire",
+    "file": "fenwick/grimoire.json",
+    "group": "Fenwick"
   }
 ]

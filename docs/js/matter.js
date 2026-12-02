@@ -13,6 +13,8 @@ import { gale } from './matter-elandar.js';
 import { codex } from './matter-yashid.js';
 import { oath } from './matter-marxim.js';
 import { nightveil } from './matter-legoless.js';
+import { dunamancy } from './matter-dunamancy.js';
+import { grimoire } from './matter-grimoire.js';
 
 // ---------- shared ----------
 
@@ -1202,6 +1204,6 @@ function force(poly, o, geometry) {
   return g;
 }
 
-export const MATTER = { acid, frost, necrotic, fire, arc, stormcloud, force, psyche, panels, gale, codex, oath, nightveil };
+export const MATTER = { acid, frost, necrotic, fire, arc, stormcloud, force, psyche, panels, gale, codex, oath, nightveil, dunamancy, grimoire };
 // the building blocks, for builders that live in their own modules
 export { shapeUniforms, SHAPE, HASH, track, restMeter, levelFrame, inside, floorDepth, volume, skin, cloud, wispTexture, flakeTexture, blobGeometry, shell, bloom, halo, rnd };
