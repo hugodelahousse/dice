@@ -12,7 +12,7 @@ import { ParticleSystem } from './particles.js';
 import { SetPieces } from './fx3d.js';
 import { ForgeStage, warmUp } from './forge-runtime.js';
 import { MATERIAL_PRESETS } from './materials.js';
-import { decorate, isAnimated, numeralMask } from './sculpt.js';
+import { decorate, isAnimated, numeralMask, metalMask } from './sculpt.js';
 import { renderAtlas, bodyOpacity, isTranslucent, shapeOf, normalizeTheme, loadThemeAssets } from './faces.js';
 
 
@@ -209,6 +209,10 @@ export class DiceScene {
     tex.anisotropy = 4;
     const m = new THREE.MeshPhysicalMaterial({ ...preset, map: tex });
     if (preset.transmission) m.transmissionMap = numeralMask(tex, this.theme.background, this.theme.foreground); // glass body, solid numerals
+    if (this.theme.gild) {   // gilded numerals: polished metal on a body that keeps its own finish
+      const mm = metalMask(tex, this.theme.background, this.theme.foreground, preset.roughness ?? 0.5, this.theme.gild.roughness ?? 0.22);
+      if (mm) { m.metalnessMap = m.roughnessMap = mm; m.metalness = 1; m.roughness = 1; }
+    }
     if (bump) {
       // engraved numerals / recessed medallions (theme.engrave)
       const bt = new THREE.CanvasTexture(bump);

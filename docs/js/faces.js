@@ -158,6 +158,9 @@ function labelImageFor(assets, type, value) {
   return byType[key] || byType[t] || any[t] || null;
 }
 
+/** Widest a text label may be, in units of the face's fit radius (SHAPES imageFit): a little under its diameter. */
+const LABEL_FIT = 1.35;
+
 function fontPx(theme, type, size) {
   const shape = shapeOf(type);
   const base = SHAPES[shape].labelScale;
@@ -218,7 +221,15 @@ function drawLabel(ctx, theme, assets, type, value, x, y, rot, px, mode, imagePx
   ctx.textAlign = 'center';
   // measure against the same baseline we draw with, so the glyph box is centred exactly
   ctx.textBaseline = 'alphabetic';
-  const m = ctx.measureText(text);
+  let m = ctx.measureText(text);
+  // never wider than the face allows (two-digit d100 labels in a wide font ran off their kite faces): shrink to fit the
+  // same circle that custom images fit in
+  const maxW = imagePx * LABEL_FIT;
+  if (m.width > maxW) {
+    px *= maxW / m.width;
+    ctx.font = `${theme.font.weight} ${px}px "${theme.font.family}", Georgia, serif`;
+    m = ctx.measureText(text);
+  }
   // visually centre using actual glyph bounds
   const asc = m.actualBoundingBoxAscent || px * 0.7, desc = m.actualBoundingBoxDescent || 0;
   ctx.textBaseline = 'alphabetic';
