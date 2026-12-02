@@ -100,7 +100,7 @@ const CODEX_SKIN = `uniform float uIn[20]; uniform float uHalf; uniform float uC
     glow += uLight * L * 0.25 * (1.0 - calm); ga += L * 0.15 * (1.0 - calm);
 
     // 2) illumination: a gold rule round every face, lapis bosses ringed in gold at the corners
-    float r1 = smoothstep(0.017, 0.011, e), r2 = 0.0;                         // one gold line on each edge (both faces meet in it)
+    float r1 = smoothstep(0.032, 0.024, e), r2 = 0.0;                         // one gold line on each edge (both faces meet in it)
     vec3 q = vP / uR * 60.0; vec3 ci = floor(q); vec3 hr = h3(ci + float(fi));
     float tw = pow(max(0.0, sin(t * (1.2 + 2.5 * hr.y) + hr.z * 40.0)), 8.0) * step(0.6, hr.x);
     float leaf = 0.82 + 0.25 * fn(q * 0.6) ;
@@ -182,17 +182,26 @@ const STONE_FRAG = `uniform vec3 uHot; uniform vec3 uAmber; uniform vec3 uDeep; 
     float ndv = abs(dot(N, V));
     vec3 c = mix(uDeep, uAmber, smoothstep(0.1, 0.8, ndv)) + uHot * pow(ndv, 5.0) * 0.9;
     float spec = pow(max(0.0, dot(reflect(-V, N), normalize(vec3(0.3, 1.0, 0.2)))), 40.0);
-    // runes round its girdle: a few strokes per cell
+    // a ruled band of runes round its girdle, in Ioun's script (a stem plus one or two strokes per glyph)
     float a = atan(vO.z, vO.x) / 6.2832 + 0.5;
-    float cell = floor(a * 7.0), u = fract(a * 7.0), y = vO.y / (uS * 0.3);
+    float hb = uS * 0.24, yb = vO.y / hb;                        // -1..1 across the band
     float r = 0.0;
-    if (abs(y) < 1.0) {
-      float k = hh(cell + uSeed * 7.0);
-      r = max(r, smoothstep(0.1, 0.03, abs(u - 0.5)) * step(abs(y), 0.75));                     // the stem
-      r = max(r, smoothstep(0.1, 0.03, abs(y - (u - 0.5) * (k > 0.5 ? 2.2 : -2.2))) * step(abs(u - 0.5), 0.32)); // a slash
-      if (k > 0.7) r = max(r, smoothstep(0.12, 0.05, abs(length(vec2(u - 0.5, y * 0.5)) - 0.22)));                // a ring
+    float rule = smoothstep(0.16, 0.06, abs(abs(yb) - 1.0));
+    if (abs(yb) < 0.85) {
+      float cells = 9.0, cell = floor(a * cells), u = fract(a * cells);
+      vec2 p = vec2((u - 0.18) / 0.64, (yb + 0.72) / 1.44);       // the glyph box, 0..1
+      float k1 = hh(cell + uSeed * 7.0), k2 = hh(cell * 3.7 + uSeed * 1.3), k3 = hh(cell * 5.1 + uSeed * 2.9);
+      float sx = k1 < 0.42 ? 0.1 : k1 < 0.84 ? 0.9 : 0.5;
+      vec2 q; float d;
+      #define SEG(pa, pb) q = p - (pa); d = min(d, length(q - ((pb) - (pa)) * clamp(dot(q, (pb) - (pa)) / dot((pb) - (pa), (pb) - (pa)), 0.0, 1.0)));
+      d = 9.0;
+      SEG(vec2(sx, 0.0), vec2(sx, 1.0))
+      if (k2 < 0.4) { SEG(vec2(0.1, 1.0), vec2(0.9, 1.0)) } else if (k2 < 0.65) { SEG(vec2(0.1, 0.0), vec2(0.9, 1.0)) } else if (k2 < 0.85) { d = min(d, abs(length((p - vec2(0.5, 0.5)) * vec2(1.0, 1.2)) - 0.32)); }
+      if (k3 < 0.35) { SEG(vec2(0.1, 0.5), vec2(0.9, 0.5)) } else if (k3 < 0.6) { SEG(vec2(0.1, 0.0), vec2(0.9, 0.0)) } else if (k3 < 0.8) { SEG(vec2(sx, 1.0), vec2(sx < 0.5 ? 0.9 : 0.1, 0.45)) }
+      r = smoothstep(0.13, 0.07, d);
     }
-    float runes = r * (0.75 + 0.25 * sin(uSeed * 3.0 + vO.x * 4.0));
+    r = max(r, rule);
+    float runes = r;
     vec3 col = c * (1.0 + uF * 1.5) + uRune * runes * (1.1 + 2.5 * uF) + vec3(1.0, 0.95, 0.85) * spec * 1.4;
     if (uPass < 0.5) col = (uHot * pow(ndv, 3.0) * 0.5 + uRune * runes * 0.8) * (0.4 + 1.6 * uF);
     gl_FragColor = vec4(col, 1.0);
@@ -276,10 +285,14 @@ export function codex(poly, o, geometry) {
   const stoneS = 0.19 * R;
   const STONES = o.stoneColors || [[aHot, aAmber, aDeep], ['#d8e6ff', '#3f6fe0', '#101c52'], ['#ffe6ee', '#d97a93', '#4f1428']];
   const faceted = (geo) => { const n = geo.toNonIndexed(); n.computeVertexNormals(); return n; };
+  const lathe = (pts, seg) => faceted(new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x * stoneS, y * stoneS)), seg));
   const CUTS = [
-    () => faceted(new THREE.OctahedronGeometry(stoneS, 0).scale(0.72, 1.35, 0.72)),                 // rhomboid
-    () => faceted(new THREE.CylinderGeometry(stoneS * 0.62, stoneS * 0.62, stoneS * 1.7, 6, 1).rotateZ(Math.PI / 2)),  // prism
-    () => faceted(new THREE.IcosahedronGeometry(stoneS, 0).scale(0.7, 1.25, 0.7)),                 // spindle
+    // amber: a long faceted spindle with a flat girdle for its runes
+    () => lathe([[0, -1.45], [0.5, -0.55], [0.62, -0.25], [0.62, 0.25], [0.5, 0.55], [0, 1.45]], 8),
+    // lapis: a polished sphere, a little flattened (its rune band rides the equator)
+    () => { const g2 = new THREE.SphereGeometry(stoneS * 0.82, 40, 24).scale(1, 0.9, 1); g2.computeVertexNormals(); return g2; },
+    // rose: a crystal: a six-sided prism with pointed terminations
+    () => lathe([[0, -1.5], [0.5, -0.8], [0.5, 0.8], [0, 1.5]], 6),
   ];
   const ringU = { uC: { value: new THREE.Color(ringCol) }, uHot: { value: new THREE.Color(hot) }, uA: { value: [0, 0, 0] }, uI: { value: (o.ringGlow ?? 1) * 1.8 }, uF: { value: 0 } };
   const ringVert = `varying float vA; varying vec3 vN; varying vec3 vV;
