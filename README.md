@@ -4,18 +4,56 @@ A tool for designing custom 3D dice (d4, d6, d8, d10, d12, d20 and percentile) a
 an agent can iterate quickly: a CLI that renders with the real renderer, an online previewer to share results,
 and a Foundry VTT (Dice So Nice!) exporter so every design is playable at the table.
 
-![Character sets: dice made of wind, an illuminated codex, battered holy plate, the night sky…](media/character-sets.png)
+Every set is a die **made of** something, not a printed texture: a watch movement ticking inside violet glass, a
+spellbook with an ember heart, a gust with leaves caught in it, vellum with gold edges, battered holy plate with real
+fissures lit from inside, a slice of night sky.
 
-Every set is a die **made of** something, not a printed texture: a gust with leaves caught in it, vellum with gold
-edges and Ioun stones circling the d20, holy plate with real fissures lit from inside, a slice of night sky. Each has its
-own crit and fumble, staged like a cinematic beat:
+<table>
+<tr>
+<td align="center"><img src="media/sets/fenwick-dunamancy.webp" width="150" alt="Fenwick, Dunamancy"><br><sub>Fenwick · Dunamancy</sub></td>
+<td align="center"><img src="media/sets/fenwick-grimoire.webp" width="150" alt="Fenwick, Pyromancer's Grimoire"><br><sub>Fenwick · Grimoire</sub></td>
+<td align="center"><img src="media/sets/fenwick-midnight-glass.webp" width="150" alt="Fenwick, Midnight Glass"><br><sub>Fenwick · Midnight Glass</sub></td>
+<td align="center"><img src="media/sets/elandar-gale.webp" width="150" alt="Elandar, Gale"><br><sub>Elandar · Gale</sub></td>
+<td align="center"><img src="media/sets/yashid-codex.webp" width="150" alt="Yashid, Codex"><br><sub>Yashid · Codex</sub></td>
+</tr>
+<tr>
+<td align="center"><img src="media/sets/marxim-oni-bane.webp" width="150" alt="Marxim, Oni Bane"><br><sub>Marxim · Oni Bane</sub></td>
+<td align="center"><img src="media/sets/legoless-starlit.webp" width="150" alt="Legoless, Starlit"><br><sub>Legoless · Starlit</sub></td>
+<td align="center"><img src="media/sets/yashid-pearl.webp" width="150" alt="Yashid, Pearl"><br><sub>Yashid · Pearl</sub></td>
+<td align="center"><img src="media/sets/legoless-moonstone.webp" width="150" alt="Legoless, Moonstone"><br><sub>Legoless · Moonstone</sub></td>
+<td align="center"><img src="media/sets/baptiste-gryphons-gold.webp" width="150" alt="DM, Gryphon's Gold"><br><sub>DM · Gryphon's Gold</sub></td>
+</tr>
+</table>
 
-![Marxim's crit: a dawn hammer comes down on the die and the plate floods with light](media/crit-marxim.png)
-![Legoless's crit: night falls, the moon rises behind the die, and the sky shatters](media/crit-legoless.png)
+Each has its own crit and fumble, staged like a cinematic beat:
 
-The elemental damage sets (acid, frost, fire, lightning, necrotic, force, radiant, psychic) crit on a max roll:
+<table>
+<tr>
+<td><img src="media/crits/fenwick-dunamancy.webp" width="400" alt="Dunamancy crit: time stops, the roll rewinds, gears and gold timelines burst out"></td>
+<td><img src="media/crits/fenwick-grimoire.webp" width="400" alt="Grimoire crit: a storm of pages folds into a burning phoenix"></td>
+</tr>
+<tr>
+<td><img src="media/crits/marxim-oni-bane.webp" width="400" alt="Oni Bane crit: a dawn hammer comes down and the plate floods with light"></td>
+<td><img src="media/crits/legoless-starlit.webp" width="400" alt="Starlit crit: night falls, the moon rises behind the die"></td>
+</tr>
+</table>
 
-![Elemental damage sets](media/elemental-sets.png)
+The elemental damage sets crit on a max roll:
+
+<table>
+<tr>
+<td align="center"><img src="media/sets/damage-acid.webp" width="150" alt="Acid"><br><sub>Acid</sub></td>
+<td align="center"><img src="media/sets/damage-frost.webp" width="150" alt="Frost"><br><sub>Frost</sub></td>
+<td align="center"><img src="media/sets/damage-fire.webp" width="150" alt="Fire"><br><sub>Fire</sub></td>
+<td align="center"><img src="media/sets/damage-lightning.webp" width="150" alt="Lightning"><br><sub>Lightning</sub></td>
+</tr>
+<tr>
+<td align="center"><img src="media/sets/damage-necrotic.webp" width="150" alt="Necrotic"><br><sub>Necrotic</sub></td>
+<td align="center"><img src="media/sets/damage-force.webp" width="150" alt="Force"><br><sub>Force</sub></td>
+<td align="center"><img src="media/sets/damage-radiant.webp" width="150" alt="Radiant"><br><sub>Radiant</sub></td>
+<td align="center"><img src="media/sets/damage-psychic.webp" width="150" alt="Psychic"><br><sub>Psychic</sub></td>
+</tr>
+</table>
 
 A full set (d4 to d20 and percentile), here Yashid's codex:
 
@@ -41,9 +79,10 @@ npm test                                         # every theme exported and load
   node tools/forge.mjs link yashid-pearl                           # an online preview link with the theme inside
   node tools/forge.mjs kind dunamancy                              # scaffold a new "made of" sculpt kind + its effects
   ```
-  Films step a virtual clock, so each frame shows exactly the moment on its label. `--transparent` renders without
-  the backdrop (the images here: `sheet … --dice d20 --size 300x300 --closeup 0.42 --cols 4 --transparent`). Batch themes into one call
-  (`check a b c`): each call starts a browser.
+  Films step a virtual clock, so each frame shows exactly the moment on its label. `forge clip` makes a looping
+  animated WebP (the images here: `clip <id> --transparent --size 200x200 --closeup 0.34 --fps 10 --duration 4000`
+  for the dice, `clip <id> --effect crit --size 400x300 --closeup 1 --fps 12` for the crits). Batch themes into one
+  call (`check a b c`): each call starts a browser.
 - **Online previewer** (`docs/`, GitHub Pages: https://hugodelahousse.github.io/dice/): spin, roll, play effects,
   download the Foundry module. It opens themes from the picker, from `forge link` URLs, from `?themeUrl=`, or
   dropped onto the page as a `.json`.
