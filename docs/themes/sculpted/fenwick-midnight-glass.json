@@ -2,120 +2,53 @@
   "id": "fenwick-midnight-glass",
   "name": "Fenwick — Midnight Glass",
   "category": "Fenwick",
-  "description": "Violet glass with fireworks slowly blooming inside it, one after another. Glowing gold numerals; the chrysanthemum on the 20.",
-  "foreground": "#fff0cf",
-  "background": "#5a49a6",
-  "outline": "#1a1233",
-  "outlineWidth": 0.04,
+  "description": "Night glass with real fireworks going off inside it: comets rise, shells burst into chrysanthemums, willows, rings and crossettes, and the glass catches every flash. Carved gold numerals; the chrysanthemum on the 20. A nat 20 holds the table's breath, then puts on a fireworks show over it ending in a great gold chrysanthemum; a nat 1 is a dud that fills the glass with smoke.",
+  "foreground": "#f4cf78",
+  "background": "#c6b6f0",
+  "outline": "none",
   "edge": "none",
-  "material": "pristine",
+  "material": "glass",
   "surface": {
-    "roughness": 0.08,
     "transmission": 1,
-    "thickness": 1.2,
-    "ior": 1.4,
-    "attenuationColor": "#6a58c8",
-    "attenuationDistance": 2.6
+    "roughness": 0.05,
+    "thickness": 1.4,
+    "ior": 1.48,
+    "attenuationColor": "#8f7ae0",
+    "attenuationDistance": 2.4
   },
+  "engrave": { "depth": 5, "bevel": 0.5 },
+  "gild": { "roughness": 0.2 },
   "font": {
-    "family": "Marcellus SC",
-    "weight": 400,
-    "url": "https://fonts.googleapis.com/css2?family=Marcellus+SC&display=swap"
+    "family": "Cinzel",
+    "weight": 700,
+    "url": "https://fonts.googleapis.com/css2?family=Cinzel:wght@700&display=swap"
   },
-  "fontScale": {
-    "d100": 0.95
-  },
+  "fontScale": { "d20": 0.95 },
+  "underline69": true,
   "labels": {
     "d20": {
-      "20": {
-        "src": "../fenwick/assets/nat20-chrysanthemum.svg"
-      },
-      "1": {
-        "src": "../fenwick/assets/nat1-spent-shell.svg"
-      }
+      "20": { "src": "../fenwick/assets/nat20-chrysanthemum.svg" },
+      "1": { "src": "../fenwick/assets/nat1-spent-shell.svg" }
     }
   },
-  "emissive": {
-    "color": "#ffcf5c",
-    "intensity": 0.5
-  },
+  "emissive": { "color": "#ffc861", "intensity": 0.35 },
   "sculpt": [
-    {
-      "kind": "core",
-      "side": "back",
-      "color": "#4a3898",
-      "size": 0.96,
-      "intensity": 1,
-      "glow": false
-    },
-    {
-      "kind": "firework",
-      "colors": [
-        "#ffc46b",
-        "#cdb8ff",
-        "#ff8a6a"
-      ]
-    }
+    { "kind": "fireworkglass" }
   ],
   "effects": {
-    "crit": [
-      {
-        "preset": "firework",
-        "dice": [
-          "d20"
-        ],
-        "value": "max",
-        "colors": [
-          "#ffcf5c",
-          "#ff8fb8",
-          "#cdb8ff",
-          "#ffffff",
-          "#8fe3ff"
-        ],
-        "shells": 7,
-        "interval": 230,
-        "styles": [
-          "peony",
-          "ring",
-          "crossette",
-          "willow",
-          "peony",
-          "crossette",
-          "peony"
-        ],
-        "crackle": true,
-        "finale": true,
-        "count": 50,
-        "speed": 4.2,
-        "height": 2.6,
-        "size": 0.2
-      },
-      {
-        "preset": "burst",
-        "colors": [
-          "#ffcf5c",
-          "#fff3c4",
-          "#ff8fb8"
-        ],
-        "count": 40,
-        "speed": 6,
-        "life": 0.7
-      }
-    ],
+    "crit": {
+      "preset": "grandFinale",
+      "dice": ["d20"],
+      "value": "max",
+      "colors": ["#ffcf6b", "#ff7aa8", "#c7a2ff", "#8fe3ff", "#fff3d6"]
+    },
     "fumble": {
-      "preset": "fizzle",
-      "dice": [
-        "d20"
-      ],
+      "preset": "dud",
+      "dice": ["d20"],
       "value": "min",
-      "colors": [
-        "#b3abc9",
-        "#857c9e"
-      ],
-      "sparkColors": [
-        "#ffcf5c"
-      ]
+      "colors": ["#aaa3ba", "#ffb35a"]
     }
   },
-  "stageBackground": "#17131f"
+  "stageBackground": "#0e0b18",
+  "opacity": 1
 }

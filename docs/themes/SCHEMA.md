@@ -87,7 +87,8 @@ Dice So Nice! colorset + dice presets when exported.
                              //   light ("cells", "period" s between impacts, "core" size)
     // more "made of" kinds, each in its own module (docs/js/matter-<kind>.js; options are read at the top of the builder):
     // "psyche" (psychic), "panels" (radiant: alabaster panels around a core of light), and the character sets "gale"
-    // (Elandar), "codex" (Yashid), "oath" (Marxim), "nightveil" (Legoless), "dunamancy" (Fenwick).
+    // (Elandar), "codex" (Yashid), "oath" (Marxim), "nightveil" (Legoless), "dunamancy" and
+    // "fireworkglass" (Fenwick; its crit / fumble presets: "grandFinale", "dud").
     // New kinds: `bun forge kind <name>` scaffolds and registers one.
   ],                                     // pair glowing insides with a see-through body: "surface": { "transmission": 1, … }
   "stageBackground": "#1d1a24"           // optional: preview backdrop only (not exported)
