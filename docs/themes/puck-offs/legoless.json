@@ -1,22 +1,57 @@
 {
   "id": "legoless-starlit",
-  "name": "Legoless \u2014 Starlit",
-  "description": "(placeholder, being built)",
-  "foreground": "#D9E6F5",
-  "background": "#131017",
+  "name": "Legoless — Starlit",
+  "description": "A die made of the night sky: a nebula and five depths of stars inside black-violet glass, wrapped in her sheer violet cape embroidered with gold stars, a little crescent moon orbiting it.",
+  "category": "Puck offs",
+  "foreground": "#e4ebf7",
+  "background": "#e2dfee",
   "outline": "none",
+  "edge": "none",
   "material": "glass",
+  "surface": {
+    "transmission": 1,
+    "roughness": 0.06,
+    "thickness": 1.4,
+    "ior": 1.45,
+    "attenuationColor": "#cfc6ee",
+    "attenuationDistance": 3.0,
+    "clearcoat": 1,
+    "clearcoatRoughness": 0.04
+  },
+  "engrave": { "depth": 3 },
+  "font": {
+    "family": "Cinzel",
+    "weight": 700,
+    "url": "https://fonts.googleapis.com/css2?family=Cinzel:wght@700&display=swap"
+  },
+  "fontScale": { "d20": 1.0, "d6": 1.05 },
+  "underline69": true,
   "sculpt": [
-    {
-      "kind": "nightveil"
-    }
+    { "kind": "nightveil" }
   ],
   "labels": {
     "d20": {
-      "20": "assets/legoless-nat20.svg"
+      "20": { "src": "assets/legoless-moonpiercer.svg" },
+      "1": { "src": "assets/legoless-poof.svg" }
     }
   },
-  "effects": {},
-  "edge": "none",
-  "underline69": true
+  "effects": {
+    "crit": {
+      "preset": "moonpiercer",
+      "dice": ["d20"],
+      "value": "max",
+      "glowColor": "#8a5cd6",
+      "goldColor": "#f1d68a",
+      "moonColor": "#d9e6f5",
+      "colors": ["#ffffff", "#f1d68a", "#b9a6ff"]
+    },
+    "fumble": {
+      "preset": "puckPoof",
+      "dice": ["d20"],
+      "value": "min",
+      "colors": ["#6e6490", "#4a4366"]
+    }
+  },
+  "stageBackground": "#0c0a12",
+  "opacity": 1
 }
