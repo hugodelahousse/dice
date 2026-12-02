@@ -201,7 +201,10 @@ export function gale(poly, o, geometry) {
 
   // 3) the leaves and the ribbons live in a level frame (world up), whirling round the die
   const lv = levelFrame(g);
-  const NL = o.leaves ?? 11;
+  // only the d20 has its leaves whirling outside (orbits round every die were distracting); the others hold a
+  // small whirl of leaves inside the glass, and no wind ribbons
+  const outside = o.outside ?? poly.planes.length === 20;
+  const NL = outside ? (o.leaves ?? 11) : (o.innerLeaves ?? 7);
   const leafCols = (o.leafColors || ['#c9562a', '#d9822b', '#e7b866', '#8a3b1c', '#7d8a3a', '#b5541c']).map((c) => new THREE.Color(c));
   const leaves = new THREE.InstancedMesh(sharedLeaf(), leafMaterial(), NL);
   leaves.name = 'leaves'; leaves.frustumCulled = false;
@@ -209,17 +212,19 @@ export function gale(poly, o, geometry) {
   const LF = Array.from({ length: NL }, (_, i) => {
     const near = Math.random();
     return {
-      a: (i / NL) * Math.PI * 2 * 0.8 + rnd(-0.2, 0.2), r: R * (1.08 + 0.3 * near), y: R * rnd(-0.25, 0.55), w: rnd(1.5, 2.1) * (1.15 - 0.3 * near),
-      bob: R * rnd(0.05, 0.14), bf: rnd(0.8, 2.0), ph: rnd(0, 6.28), size: R * rnd(0.26, 0.36),
+      a: (i / NL) * Math.PI * 2 * 0.8 + rnd(-0.2, 0.2), r: outside ? R * (1.08 + 0.3 * near) : poly.inr * (0.6 + 0.25 * near), y: outside ? R * rnd(-0.25, 0.55) : poly.inr * rnd(-0.35, 0.35), w: rnd(1.5, 2.1) * (1.15 - 0.3 * near),
+      bob: (outside ? R : poly.inr * 0.5) * rnd(0.05, 0.14), bf: rnd(0.8, 2.0), ph: rnd(0, 6.28), size: (outside ? R : poly.inr * 0.95) * rnd(0.26, 0.36),
       ax: new THREE.Vector3(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize(), tr: rnd(2, 6) * (Math.random() < 0.5 ? -1 : 1),
       // fumble: where it comes to rest on the table
       fallA: 0, fallR: 0, rest: new THREE.Quaternion(), fy: 0,
     };
   });
   LF.forEach((l, i) => leaves.setColorAt(i, leafCols[i % leafCols.length]));
+  // inside the glass the vortex volume would bury them: draw them after the die, through it, a little faded
+  if (!outside) Object.assign(leaves.material, { transparent: true, opacity: o.innerOpacity ?? 0.8, depthTest: false, depthWrite: false }), (leaves.renderOrder = 16);
   lv.add(leaves);
 
-  const NR = o.ribbons ?? 3;
+  const NR = outside ? (o.ribbons ?? 3) : 0;
   const ribCol = new THREE.Color(o.ribbon || '#f3e7c6');
   const ribbons = Array.from({ length: NR }, (_, i) => {
     const mat = lightBlend(shaderMaterial({
