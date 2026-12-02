@@ -21,6 +21,8 @@
 //   forge list                               themes registered in docs/themes/index.json
 //
 // <theme> is a theme id from docs/themes/index.json or a path to a theme .json file.
+// --transparent (render, sheet, film): no backdrop, PNG with alpha, for docs. Crits are additive light, so film them
+// on the stage (without it).
 // Outputs default to ./forge-out/. Images are PNG at 2x unless --scale 1.
 import http from 'node:http';
 import fs from 'node:fs';
@@ -95,8 +97,12 @@ async function open(t, { dice = opt.dice || 'd4,d6,d8,d10,d12,d20,d%', spin = fa
   if (!spin) q.set('spin', '0');
   if (opt.glow) q.set('glow', opt.glow); // --glow dsn: render the glow exactly like Dice So Nice (slower)
   if (opt.show) q.set('show', opt.show);
+  if (opt.transparent) q.set('transparent', '1'); // --transparent: no backdrop, PNGs with alpha (for docs)
   await page.goto(`${base}/index.html?${q}`);
   await page.waitForSelector('body[data-ready="1"]', { timeout: 120000 });
+  if (opt.transparent) await page.evaluate(() => {
+    for (let e = window.diceScene.renderer.domElement; e; e = e.parentElement) e.style.background = 'transparent';
+  });
   if (opt.try) await page.evaluate((js) => new Function('scene', 'THREE', js)(window.diceScene, window.THREE), opt.try);
   if (opt.closeup) await page.evaluate((k) => { const s = window.diceScene; s.camera.position.multiplyScalar(+k); s.controls.update(); s.invalidate(); }, opt.closeup);
   await page.waitForTimeout(400);
@@ -108,14 +114,16 @@ const report = (errors) => { if (errors.length) console.warn('page errors:\n  ' 
 async function contact(cells, cols, file, title) {
   const ctx = await browser.newContext({ deviceScaleFactor: 1, viewport: { width: 200, height: 100 } }); // fullPage grows to fit
   const page = await ctx.newPage();
-  const html = `<body style="margin:0;background:#121019;font:600 22px system-ui,sans-serif;color:#d6cdee">
-    ${title ? `<div style="padding:14px 18px 0">${title}</div>` : ''}
+  // transparent sheets get a mid-grey text that reads on light and dark pages
+  const [bg, fg, cap] = opt.transparent ? ['transparent', '#8a8498', '#8a8498'] : ['#121019', '#d6cdee', '#a49cb6'];
+  const html = `<html style="background:${bg}"><body style="margin:0;background:${bg};font:600 22px system-ui,sans-serif;color:${fg}">
+    ${title ? `<div style="padding:14px 18px 0;white-space:nowrap">${title}</div>` : ''}
     <div style="display:grid;grid-template-columns:repeat(${cols},auto);gap:10px;padding:14px;width:max-content">
     ${cells.map((c) => `<figure style="margin:0;width:${c.w}px"><img src="data:image/png;base64,${c.png.toString('base64')}" style="display:block;width:${c.w}px">
-      <figcaption style="padding:6px 4px 0;font-size:18px;color:#a49cb6">${c.label}</figcaption></figure>`).join('')}</div></body>`;
+      <figcaption style="padding:6px 4px 0;font-size:18px;color:${cap}">${c.label}</figcaption></figure>`).join('')}</div></body></html>`;
   await page.setContent(html);
   await page.waitForTimeout(100);
-  await page.screenshot({ path: file, fullPage: true });
+  await page.screenshot({ path: file, fullPage: true, omitBackground: !!opt.transparent });
   await ctx.close();
 }
 
@@ -126,7 +134,7 @@ const commands = {
     await start();
     const { ctx, page, errors } = await open(t);
     const file = out(`${t.id}`, '.png');
-    await page.screenshot({ path: file });
+    await page.screenshot({ path: file, omitBackground: !!opt.transparent });
     report(errors); await ctx.close();
     console.log(file);
   },
@@ -138,7 +146,7 @@ const commands = {
     for (const ref of pos) {
       const t = theme(ref);
       const { ctx, page, errors } = await open(t);
-      cells.push({ png: await page.screenshot(), w: W, label: `${t.json.name || t.id} · ${t.id}` });
+      cells.push({ png: await page.screenshot({ omitBackground: !!opt.transparent }), w: W, label: `${t.json.name || t.id} · ${t.id}` });
       report(errors); await ctx.close();
     }
     const file = out(`sheet-${pos.length}`, '.png');
@@ -167,7 +175,7 @@ const commands = {
       if (real) await page.waitForTimeout(Math.max(0, ms - (Date.now() - start0)));
       else { await advance(ms - at0); at0 = ms; }
       const at = real ? Date.now() - start0 : ms;
-      cells.push({ png: await page.screenshot(), w: opt.size ? W : 640, label: `${ms} ms${at - ms > 150 ? ` (taken at ${at})` : ''}` });
+      cells.push({ png: await page.screenshot({ omitBackground: !!opt.transparent }), w: opt.size ? W : 640, label: `${ms} ms${at - ms > 150 ? ` (taken at ${at})` : ''}` });
     }
     report(errors); await ctx.close();
     const file = out(`${t.id}-${kind}`, '.png');

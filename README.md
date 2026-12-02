@@ -41,7 +41,8 @@ npm test                                         # every theme exported and load
   node tools/forge.mjs link yashid-pearl                           # an online preview link with the theme inside
   node tools/forge.mjs kind dunamancy                              # scaffold a new "made of" sculpt kind + its effects
   ```
-  Films step a virtual clock, so each frame shows exactly the moment on its label. Batch themes into one call
+  Films step a virtual clock, so each frame shows exactly the moment on its label. `--transparent` renders without
+  the backdrop (the images here: `sheet … --dice d20 --size 300x300 --closeup 0.42 --cols 4 --transparent`). Batch themes into one call
   (`check a b c`): each call starts a browser.
 - **Online previewer** (`docs/`, GitHub Pages: https://hugodelahousse.github.io/dice/): spin, roll, play effects,
   download the Foundry module. It opens themes from the picker, from `forge link` URLs, from `?themeUrl=`, or
