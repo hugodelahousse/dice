@@ -10,7 +10,6 @@ import { fxYashid } from './fx-yashid.js';
 import { fxMarxim } from './fx-marxim.js';
 import { fxLegoless } from './fx-legoless.js';
 import { fxDunamancy } from './fx-dunamancy.js';
-import { fxGrimoire } from './fx-grimoire.js';
 
 // ---------- emblem-style art (single colour, recoloured per theme) ----------
 const ART = {
@@ -2429,4 +2428,4 @@ export { buildFist, buildWarhammer };
 /** Shared helpers for the per-set effect files (fx-*.js). */
 export const fxKit = { THREE, rand, ease, clamp01, logDepthShader, glowMat, polyTube, jagged, screenUp, buildWarhammer, buildRapier, buildFist, mergeGeometries, lightBlend, ghostMaterial, setGroupOpacity, addDepthPrepass, artTexture, tintedTexture, waxSealTexture, sunTexture, streakTexture, FX_NOISE };
 // per-set crit / fumble set pieces
-Object.assign(SetPieces.prototype, fxElandar, fxYashid, fxMarxim, fxLegoless, fxDunamancy, fxGrimoire);
+Object.assign(SetPieces.prototype, fxElandar, fxYashid, fxMarxim, fxLegoless, fxDunamancy);

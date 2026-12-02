@@ -13,7 +13,7 @@ const POOL_TYPES = [
 ];
 const FULL_SET = { d4: 1, d6: 1, d8: 1, d10: 1, d12: 1, d20: 1, 'd%': 1 };
 
-const DEFAULT_THEME_ID = 'fenwick-midnight-fireworks';
+const DEFAULT_THEME_ID = 'fenwick-dunamancy';
 
 const state = {
   pool: { ...FULL_SET },

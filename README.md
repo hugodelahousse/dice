@@ -11,7 +11,6 @@ fissures lit from inside, a slice of night sky.
 <table>
 <tr>
 <td align="center"><img src="media/sets/fenwick-dunamancy.webp" width="150" alt="Fenwick, Dunamancy"><br><sub>Fenwick · Dunamancy</sub></td>
-<td align="center"><img src="media/sets/fenwick-grimoire.webp" width="150" alt="Fenwick, Pyromancer's Grimoire"><br><sub>Fenwick · Grimoire</sub></td>
 <td align="center"><img src="media/sets/fenwick-midnight-glass.webp" width="150" alt="Fenwick, Midnight Glass"><br><sub>Fenwick · Midnight Glass</sub></td>
 <td align="center"><img src="media/sets/elandar-gale.webp" width="150" alt="Elandar, Gale"><br><sub>Elandar · Gale</sub></td>
 <td align="center"><img src="media/sets/yashid-codex.webp" width="150" alt="Yashid, Codex"><br><sub>Yashid · Codex</sub></td>
@@ -30,10 +29,9 @@ Each has its own crit and fumble, staged like a cinematic beat:
 <table>
 <tr>
 <td><img src="media/crits/fenwick-dunamancy.webp" width="400" alt="Dunamancy crit: time stops, the roll rewinds, gears and gold timelines burst out"></td>
-<td><img src="media/crits/fenwick-grimoire.webp" width="400" alt="Grimoire crit: a storm of pages folds into a burning phoenix"></td>
+<td><img src="media/crits/marxim-oni-bane.webp" width="400" alt="Oni Bane crit: a dawn hammer comes down and the plate floods with light"></td>
 </tr>
 <tr>
-<td><img src="media/crits/marxim-oni-bane.webp" width="400" alt="Oni Bane crit: a dawn hammer comes down and the plate floods with light"></td>
 <td><img src="media/crits/legoless-starlit.webp" width="400" alt="Starlit crit: night falls, the moon rises behind the die"></td>
 </tr>
 </table>

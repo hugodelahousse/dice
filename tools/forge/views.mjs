@@ -229,7 +229,7 @@ async function animatedWebp(s, pngs, w, h, frameMs, quality) {
 }
 
 /** The share card (docs/og-image.png, 1200×630): one d20 per theme, 20 face up, feathered next to the title. */
-const OG_ROWS = [['fenwick-midnight-fireworks', 'legoless-night-veil'], ['yashid-illumination', 'fenwick-firebrand', 'marxim-oath'], ['elandar-wind', 'baptiste-gryphons-gold']];
+const OG_ROWS = [['fenwick-dunamancy', 'legoless-night-veil'], ['yashid-illumination', 'fenwick-firebrand', 'marxim-oath'], ['elandar-wind', 'baptiste-gryphons-gold']];
 export async function og({ opt, log }) {
   const file = opt.out ? path.resolve(opt.out) : path.join(docs, 'og-image.png');
   return withSession(async (s) => {
