@@ -173,7 +173,7 @@ export const fxMarxim = {
       headPos.copy(H);
       hammer.position.copy(H).sub(new THREE.Vector3(0, L, 0).applyQuaternion(hammer.quaternion));
     };
-    const UP0 = 0.4, UP1 = 1.05, DOWN = 1.33, PEAK = 2.0 * k, OFF = 0.65;
+    const UP0 = 0.4, UP1 = 1.05, DOWN = 1.33, PEAK = 1.25 * k, OFF = 1.0;
     hammer.visible = false;
     const setFade = (f) => hammer.traverse((o) => { if (o.material) { o.material.transparent = f < 1; o.material.opacity = f; } });
     // a glint on the head while it hangs against the sun
