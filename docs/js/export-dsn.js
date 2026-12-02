@@ -222,15 +222,32 @@ if (SWAP.owner === ${JSON.stringify(moduleId)}) {
   // the dice set on the player's d20 (its own tab, else the global one)
   const d20System = () => { const a = flag('appearance') || {}; return a.d20?.system || a.global?.system || null; };
   let lastSystem;
+  // Dice So Nice keeps the packages' default lines private (bundled), so record them as they are registered: modules
+  // add them from diceSoNiceReady, which comes after diceSoNiceInit. Cleaned the way Dice So Nice cleans them.
+  const defaults = [];
+  Hooks.once('diceSoNiceInit', (dice3d) => {
+    const add = dice3d?.addSFXDefaults;
+    if (typeof add !== 'function') return;
+    dice3d.addSFXDefaults = function (lines) {
+      for (const line of lines || []) {
+        const clean = foundry.utils.deepClone(line);
+        clean.options = { ...(clean.options ?? {}) };
+        delete clean.options.isGlobal;
+        defaults.push(clean);
+      }
+      return add.call(this, lines);
+    };
+  });
   async function currentList() {
     if (flag('saved')?.sfx) return foundry.utils.deepClone(flag('sfxList') || []);
     // never saved: they're on the packages' default lines, so start from those
-    try { const m = await import('../../../dice-so-nice/module/sfx/DiceSFXManager.js'); return foundry.utils.deepClone(m.DiceSFXManager?.DEFAULT_LINES || []); } catch { return []; }
+    return foundry.utils.deepClone(defaults);
   }
   // two lines fire on the same roll (same die type, a shared result)
   const sameSlot = (a, b) => a.mode !== 'advanced' && a.diceType === b.diceType && [].concat(a.onResult).some((r) => [].concat(b.onResult).map(String).includes(String(r)));
   // the list as it was before the latest save: a line that wasn't in it was just picked by the player
-  const lineKey = (l) => [l.diceType, [].concat(l.onResult).join('|'), l.specialEffect, l.mode || ''].join('/');
+  // (Dice So Nice's form saves basic lines with mode 'basic', packages register them without a mode: the same line)
+  const lineKey = (l) => l.mode === 'advanced' ? ['advanced', l.formula, l.specialEffect].join('/') : [l.diceType, [].concat(l.onResult).join('|'), l.specialEffect].join('/');
   let known = null;
   async function follow() {
     if (typeof game.user?.getFlag !== 'function') return; // not in Foundry (Dice Forge's previewer)
@@ -253,7 +270,7 @@ if (SWAP.owner === ${JSON.stringify(moduleId)}) {
     let added = 0;
     for (const e of set.effects) for (const t of e.triggers) {
       if (next.some((l) => sameSlot(l, t))) continue;
-      next.push({ ...t, specialEffect: e.id, options: {} });
+      next.push({ mode: 'basic', ...t, specialEffect: e.id, options: {} });
       added++;
     }
     await game.user.setFlag(SWAP.owner, 'followed', system);
