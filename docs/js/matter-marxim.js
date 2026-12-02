@@ -54,6 +54,25 @@ const COMMON = `uniform vec4 uDent[${ND}];
       heart += exp(-dl * dl * 9.0 / (wid * wid));
     }
     return crack;
+  }
+  float dentHeat(vec3 p, float wid){ float heart = 0.0;
+    for (int i = 0; i < ${ND}; i++) { vec4 dn = uDent[i]; if (dn.w <= 0.0) continue; float dl = length(p - dn.xyz) / dn.w; heart += exp(-dl * dl * 9.0 / (wid * wid)); }
+    return heart; }
+  // the nearest crack: its distance, its half-width there, and the direction from it to p (along the plate)
+  float crackNear(vec3 p, vec3 n, out vec3 away, out float w){
+    float best = 1e9; away = vec3(0.0); w = 0.0;
+    for (int i = 0; i < ${NSEG}; i++) {
+      if (i >= uNSeg) break;
+      vec4 A = uSegA[i], B = uSegB[i];
+      vec3 pa = p - A.xyz, ba = B.xyz - A.xyz;
+      float h = clamp(dot(pa, ba) / max(1e-6, dot(ba, ba)), 0.0, 1.0);
+      vec3 dv = pa - ba * h;
+      float ww = mix(A.w, B.w, h) * uCracks;
+      if (ww <= 0.0) continue;
+      float d = length(dv) / ww;                                   // in widths: the widest crack nearby wins
+      if (d < best) { best = d; away = dv / max(1e-6, length(dv)); w = ww; }
+    }
+    return best;
   }`;
 
 // ---------- the plate: dents, scratches, gold inlay, water (normal blend over the steel body) ----------
@@ -100,8 +119,21 @@ const PLATE = `${COMMON}
     }
 
     // the plate is scorched dark round its cracks and dents (the light inside shows through them)
-    float hh; float scorch = fracture(vP, n, fu, fv, 2.2, hh);
-    col = mix(col, vec4(uSteelLo * 0.2, 1.0), clamp(scorch * 0.75 + hh * 0.12, 0.0, 0.8));
+    vec3 away; float cw; float cdw = crackNear(vP, n, away, cw);
+    float hh = dentHeat(vP, 2.2);
+    float scorch = cw > 0.0 ? smoothstep(2.2, 0.44, cdw) + 0.35 * exp(-cdw / 5.5) : 0.0;
+    col = mix(col, vec4(uSteelLo * 0.2, 1.0), clamp(scorch * 0.45 + hh * 0.12, 0.0, 0.6));
+    // the cracks are cut into the plate: torn lips bevelled down into each fissure, lit on one side and shadowed on
+    // the other, and the walls falling away into the dark (the light at the bottom is the oath layer's)
+    if (cw > 0.0 && cdw < 4.0) {
+      float lip = smoothstep(4.0, 1.0, cdw) * step(0.85, cdw);
+      vec3 Nb = normalize(n - away * 1.1);                         // the plate slopes down into the crack
+      float sh = dot(Nb, L) - dot(n, L);
+      float hiEdge = exp(-pow((cdw - 1.15) * 3.5, 2.0)) * max(0.0, dot(normalize(n + away * 0.8), L));   // the torn edge catching light
+      col = mix(col, vec4(sh > 0.0 ? uSteelHi * 1.25 : uSteelLo * 0.25, 1.0), lip * clamp(abs(sh) * 1.8, 0.0, 0.85));
+      col = mix(col, vec4(uSteelHi * 1.4, 1.0), clamp(hiEdge * 0.9, 0.0, 0.9));
+      col = mix(col, vec4(uSteelLo * 0.05, 1.0), smoothstep(1.0, 0.7, cdw));   // the opening: walls going down into the dark
+    }
 
     // gold inlay: a bevel along every edge, a fine engraved line inside it, caps on the corners
     float g = 1.0 - smoothstep(0.016, 0.022, e);
@@ -176,16 +208,81 @@ const LIGHT = `${COMMON}
     float e = edgeDist(vP, fi), inr = faceInr(fi), x = e / inr;
     vec3 fu, fv; faceBasis(n, fu, fv);
     float glow = 0.0;
-    float crack = fracture(vP, n, fu, fv, 1.0, glow);
+    // (the cracks' own light comes from the fissure geometry; here: the dents' hot hearts, and the crit's flood)
+    glow = dentHeat(vP, 1.0);
+    float crack = 0.0;
     // the light breathes; a crit floods it, forcing the cracks wide and spilling over the plate
     float L = uLevel;
     vec3 wp = uWRot * vP / uR;
     float shim = 0.8 + 0.4 * fn(wp * 6.0 - vec3(0.0, uTime * 0.7, 0.0));
-    float k1 = (crack * 1.5 + glow * 0.9) * L * shim;
+    float k1 = (crack * 2.6 + glow * 1.3) * L * shim;
     float flood = uFlare * (0.25 + 0.75 * exp(-e * 9.0)) * shim * (1.0 - 0.6 * smoothstep(0.4, 0.9, x));
     vec3 c = mix(uGlow, uHot, clamp(crack * 0.8 + glow * 0.4, 0.0, 1.0)) * k1 + mix(uGlow, uHot, 0.5) * flood;
     gl_FragColor = vec4(c * uPass, 1.0);
   }`;
+
+// ---------- the fissures: real V-shaped cracks cut down into the plate, a seam of light at the bottom ----------
+// Each crack segment is two walls meeting at a floor line below the surface. They are drawn after the plate without
+// a depth test, and only where the view ray enters through that crack's opening; the near wall faces away and hides
+// itself, so the far wall and the glowing seam read as a real fissure from any angle.
+const FISSURE_VERT = `attribute vec3 aA; attribute vec3 aB; attribute vec2 aW; attribute vec3 aN; attribute vec3 aWN; attribute float aT;
+  varying vec3 vL; varying vec3 vCam; varying vec3 vA; varying vec3 vB; varying vec2 vWd; varying vec3 vN; varying vec3 vWN; varying float vT;
+  #include <common>
+  #include <logdepthbuf_pars_vertex>
+  void main(){
+    // everything in the die's own frame: the camera is brought into it
+    vL = position; vCam = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz;
+    vA = aA; vB = aB; vWd = aW; vN = aN; vWN = aWN; vT = aT;
+    gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0);
+    #include <logdepthbuf_vertex>
+  }`;
+const FISSURE_FRAG = `uniform vec3 uHot; uniform vec3 uGlow; uniform vec3 uSteelLo; uniform float uLevel; uniform float uFlare; uniform float uPass; uniform float uTime;
+  varying vec3 vL; varying vec3 vCam; varying vec3 vA; varying vec3 vB; varying vec2 vWd; varying vec3 vN; varying vec3 vWN; varying float vT;
+  #include <logdepthbuf_pars_fragment>
+  void main(){
+    #include <logdepthbuf_fragment>
+    vec3 N = normalize(vN), WN = normalize(vWN);
+    vec3 rd = normalize(vL - vCam);
+    if (dot(WN, -rd) <= 0.0) discard;                          // the near wall: seen from behind, hidden
+    float dn = dot(rd, N); if (dn > -1e-4) discard;            // the ray must go into the plate
+    vec3 sp = vCam + rd * (dot(vA - vCam, N) / dn);            // where it crosses the surface
+    vec3 ba = vB - vA; float h = clamp(dot(sp - vA, ba) / max(1e-8, dot(ba, ba)), 0.0, 1.0);
+    vec3 dv = sp - vA - ba * h; dv -= N * dot(dv, N);
+    if (length(dv) > mix(vWd.x, vWd.y, h) * 1.05) discard;    // only through this crack's opening
+    float g = pow(clamp(vT, 0.0, 1.0), 2.2);                   // brighter toward the seam at the bottom
+    float shim = 0.85 + 0.15 * sin(uTime * 3.0 + dot(vL, vec3(37.0, 21.0, 13.0)));
+    float L = (uLevel * 1.4 + 2.5 * uFlare) * shim;
+    vec3 light = mix(uGlow, uHot, g) * (0.25 + 2.2 * g) * L;
+    vec3 c = uSteelLo * 0.35 * (1.0 - g) + light;
+    gl_FragColor = vec4(uPass < 0.5 ? light * 0.9 : c, 1.0);
+  }`;
+
+function fissureGeometry(poly, segA, segB, nSeg, k, onPlate) {
+  const P = [], A = [], B = [], W = [], N = [], WN = [], T = [];
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), m = new THREE.Vector3(), perp = new THREE.Vector3();
+  const push = (p, n, wn, t, wA, wB) => { P.push(p.x, p.y, p.z); A.push(a.x, a.y, a.z); B.push(b.x, b.y, b.z); W.push(wA, wB); N.push(n.x, n.y, n.z); WN.push(wn.x, wn.y, wn.z); T.push(t); };
+  for (let i = 0; i < nSeg; i++) {
+    a.set(segA[i].x, segA[i].y, segA[i].z); b.set(segB[i].x, segB[i].y, segB[i].z);
+    const wA = segA[i].w * k, wB = Math.max(segB[i].w * k, poly.R * 0.002);
+    if (wA <= 0) continue;
+    const n = onPlate(m.copy(a).add(b).multiplyScalar(0.5)).n;
+    perp.crossVectors(n, b.clone().sub(a)).normalize();
+    const dA = wA * 2.2, dB = wB * 2.2, lift = poly.R * 0.001;
+    const fa = a.clone().addScaledVector(n, -dA), fb = b.clone().addScaledVector(n, -dB);
+    for (const sgn of [1, -1]) {
+      const la = a.clone().addScaledVector(perp, sgn * wA).addScaledVector(n, lift), lb = b.clone().addScaledVector(perp, sgn * wB).addScaledVector(n, lift);
+      // the wall's inner face looks across the crack (toward the other lip) and up
+      const wn = perp.clone().multiplyScalar(-sgn * dA).addScaledVector(n, wA).normalize();
+      for (const [p, t] of [[la, 0], [lb, 0], [fb, 1], [la, 0], [fb, 1], [fa, 1]]) push(p, n, wn, t, wA, wB);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  g.setAttribute('aA', new THREE.Float32BufferAttribute(A, 3)); g.setAttribute('aB', new THREE.Float32BufferAttribute(B, 3));
+  g.setAttribute('aW', new THREE.Float32BufferAttribute(W, 2)); g.setAttribute('aN', new THREE.Float32BufferAttribute(N, 3));
+  g.setAttribute('aWN', new THREE.Float32BufferAttribute(WN, 3)); g.setAttribute('aT', new THREE.Float32BufferAttribute(T, 1));
+  return g;
+}
 
 /** The faces whose normals face `axis`: their outline is one closed loop of edges round the die (a belt). */
 function belt(poly, axis) {
@@ -333,8 +430,15 @@ export function oath(poly, o, geometry) {
   const lightU = { ...U, uHot: { value: new THREE.Color(hot) }, uGlow: { value: new THREE.Color(glowC) }, uFlare: { value: 0 }, uPass: { value: 1 } };
   const light = bloom(skin(poly, geometry, LIGHT, lightU, { scale: 1.003, blend: 'light', order: 12 }));
   const lightTick = light.onBeforeRender;
-  light.onBeforeRender = (...a) => { lightTick(...a); lightU.uPass.value = inBloom() ? 0.35 + 0.8 * lightU.uFlare.value : 1; };
+  light.onBeforeRender = (...a) => { lightTick(...a); lightU.uPass.value = inBloom() ? 0.9 + 0.8 * lightU.uFlare.value : 1; };
   g.add(light);
+  // 2b) the fissures: the cracks cut for real, light at the bottom of each
+  const fisU = { uHot: lightU.uHot, uGlow: lightU.uGlow, uSteelLo: plateU.uSteelLo, uLevel: U.uLevel, uFlare: lightU.uFlare, uPass: { value: 1 }, uTime: { value: 0 } };
+  const fissures = bloom(new THREE.Mesh(fissureGeometry(poly, segA, segB, nSeg, o.cracks ?? 1, onPlate),
+    new THREE.ShaderMaterial({ uniforms: fisU, vertexShader: FISSURE_VERT, fragmentShader: FISSURE_FRAG, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide })));
+  fissures.renderOrder = 11; fissures.frustumCulled = false; fissures.name = 'fissures';
+  fissures.onBeforeRender = () => { fisU.uPass.value = inBloom() ? 0 : 1; fisU.uTime.value = clock(); };
+  g.add(fissures);
   const hm = halo(poly, glowC, { reach: 0.4, inner: 0.0, intensity: 0 });
   g.add(hm);
   const haloU = hm.material.uniforms;   // (kept: Dice So Nice's glow pass swaps materials while it renders)
@@ -443,7 +547,7 @@ export function oath(poly, o, geometry) {
     const level = (0.78 + 0.22 * Math.sin((t / breath) * Math.PI * 2 + ph)) * sputter(t) + 2.6 * f;
     U.uLevel.value = level;
     lightU.uFlare.value = f;
-    haloU.uI.value = 0.9 * f + 0.06 * level;
+    haloU.uI.value = 0.9 * f + 0.22 * level;
     const sa = t - soakAt;
     plateU.uSoak.value = sa >= 0 && sa < 6 ? soakK * (sa < 0.3 ? sa / 0.3 : Math.max(0, 1 - (sa - 0.3) / 5.7)) : 0;
 

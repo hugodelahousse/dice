@@ -27,7 +27,8 @@
   },
   "sculpt": [
     {
-      "kind": "oath"
+      "kind": "oath",
+      "cracks": 2.0
     }
   ],
   "labels": {

@@ -415,12 +415,20 @@ export function renderAtlas(theme, assets, dieGeo, type, cell = 256) {
     if (bctx) {
       bctx.save();
       bctx.translate(x0, y0);
+      bctx.filter = engraveBevel(theme, px);
       for (const l of labels) drawLabel(bctx, theme, assets, type, l.value, l.x * cell, l.y * cell, l.rot, px, 'bump', ipx);
       bctx.restore();
     }
   });
   if (bump) bump = softenBump(bump, cell);
   return { map, emissive, bump };
+}
+
+/** theme.engrave.bevel (0–1): soften the carving's walls into a chiselled slope that catches the light (a canvas
+ * blur on the bump map, as a fraction of the numeral size / 10). */
+function engraveBevel(theme, px) {
+  const b = typeof theme.engrave === 'object' ? theme.engrave.bevel : 0;
+  return b > 0 ? `blur(${(b * px * 0.1).toFixed(2)}px)` : 'none';
 }
 
 /**
@@ -434,6 +442,7 @@ export function renderLabelImage(theme, assets, dieGeo, type, faceIndex, size = 
   if (mode === 'bump') { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, size, size); }
   const px = fontPx(theme, type, size);
   const ipx = SHAPES[shapeOf(type)].imageFit * size;
+  if (mode === 'bump') ctx.filter = engraveBevel(theme, px);
   for (const l of faceLabels(dieGeo, type, faceIndex, assets, theme)) drawLabel(ctx, theme, assets, type, l.value, l.x * size, l.y * size, l.rot, px, mode, ipx);
   return c;
 }

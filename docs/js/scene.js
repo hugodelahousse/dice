@@ -523,8 +523,10 @@ export class DiceScene {
       if (!e.isPrimary || pinch) return;
       this.raycaster.setFromCamera(toNdc(e), this.camera);
       const hits = this.raycaster.intersectObjects(this.dice.map((d) => d.mesh));
-      if (!hits.length) return;
-      const die = hits[0].object.userData.die;
+      // the ray may hit a sculpted piece on the die (cord, leaves, stones…): walk up to the die itself
+      let die = null;
+      for (const h of hits) { for (let o = h.object; o && !die; o = o.parent) die = o.userData?.die || null; if (die) break; }
+      if (!die) return;
       this.controls.enabled = false;
       el.setPointerCapture(e.pointerId);
       if (this.mode === 'preview') {

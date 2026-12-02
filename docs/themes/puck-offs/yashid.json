@@ -7,8 +7,8 @@
   "background": "#efe6d0",
   "outline": "none",
   "material": "stone",
-  "surface": { "roughness": 0.55, "clearcoat": 0.25, "clearcoatRoughness": 0.3, "metalness": 0 },
-  "engrave": { "depth": 1.4 },
+  "surface": { "roughness": 0.5, "clearcoat": 0, "metalness": 0 },
+  "engrave": { "depth": 6, "bevel": 0.5 },
   "font": {
     "family": "Uncial Antiqua",
     "weight": 400,
