@@ -46,6 +46,7 @@ Dice So Nice! colorset + dice presets when exported.
                                          // (with "engrave"); "behindNumeral": true keeps the numeral on top
     "*":   { "1":  { "src": "assets/fizzle.svg" } }  // "*" = every die type, keyed by label text
                                          // "glow": 0–1 (default 1) = how much of the theme's emissive glow the image gets
+                                         // "scale": size against the face's fit (default 1; <1 leaves room round it)
   },
 
   "emissive": { "color": "#ffd27a", "intensity": 0.6 }, // optional: numerals/images glow

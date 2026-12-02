@@ -192,7 +192,7 @@ function buildSet(root, base, theme, assets, setId, labelMode, folder) {
   if (theme.texture) colorset.textureComposite = theme.texture.composite || 'source-over';
   // Dice So Nice 6 dice roles (damage types…) this set claims by default: the GM's Dice Roles table can still override
   const roles = [].concat(theme.role || []);
-  return { id: setId, name, roles, textGlow: labelMode !== 'image' && !!theme.emissive, texture, colorset, presets, surface, opacity: bodyOpacity(theme), sculpt: theme.sculpt || null, foreground: theme.foreground, background: Array.isArray(theme.background) ? theme.background[0] : theme.background, effects, font: theme.font?.url ? { family: theme.font.family, weight: theme.font.weight, url: theme.font.url } : null };
+  return { id: setId, name, roles, textGlow: labelMode !== 'image' && !!theme.emissive, texture, colorset, presets, surface, opacity: bodyOpacity(theme), sculpt: theme.sculpt || null, gild: theme.gild || null, foreground: theme.foreground, background: Array.isArray(theme.background) ? theme.background[0] : theme.background, effects, font: theme.font?.url ? { family: theme.font.family, weight: theme.font.weight, url: theme.font.url } : null };
 }
 
 function diceScript(title, sets, { defaults, runtime = './js/forge-runtime.js', version = '', moduleId = '' }) {
@@ -346,6 +346,11 @@ function surfaceCallback(set) {
     // our values replace Dice So Nice's own roughness/metalness textures
     if ('roughness' in set.surface && 'roughnessMap' in material) material.roughnessMap = null;
     if ('metalness' in set.surface && 'metalnessMap' in material) material.metalnessMap = null;
+    // gilded numerals: polished metal on a body that keeps its own finish (same map as Dice Forge)
+    if (set.gild && sculpt?.metalMask && material.map && 'metalnessMap' in material) {
+      const mm = sculpt.metalMask(material.map, set.background, set.foreground, set.surface.roughness ?? 0.5, set.gild.roughness ?? 0.22);
+      if (mm) { material.metalnessMap = material.roughnessMap = mm; material.metalness = 1; material.roughness = 1; }
+    }
     // see-through body: also draw the inside faces (2 = DoubleSide; three.js draws back then front), so the far side
     // and its numerals show through like in Dice Forge. Without them the die only looks faded, not transparent.
     if (set.opacity < 1) { material.transparent = true; material.opacity = set.opacity; material.side = 2; }
@@ -382,7 +387,7 @@ Hooks.once('diceSoNiceReady', async (dice3d) => {
   // web fonts used by text labels (styles/fonts.css imports them): wait until they're usable before Dice So Nice draws
   await Promise.all(SETS.filter((s) => s.font).map((s) => document.fonts?.load(\`\${s.font.weight || 400} 64px "\${s.font.family}"\`).catch(() => {})));
   const defaults = [];
-  if (SETS.some((s) => s.sculpt || s.surface.transmission)) {
+  if (SETS.some((s) => s.sculpt || s.gild || s.surface.transmission)) {
     sculpt = await import(${JSON.stringify(runtime.replace('forge-runtime.js', 'sculpt.js'))});
     // dress our dice as Dice So Nice builds them (board, showcase and settings previews alike)
     const factory = dice3d.DiceFactory, create = factory?.create;

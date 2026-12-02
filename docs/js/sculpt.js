@@ -1086,6 +1086,27 @@ export const isAnimated = (sculpt) => !!sculpt?.some((o) => ['firework', 'flames
  * A see-through (transmission) body would also turn its numerals to glass. Mask them out: transmission only where
  * the face texture shows the body colour, numerals and emblems stay solid.
  */
+/**
+ * Gilded numerals (theme "gild"): a metalness + roughness map (three reads metalness from blue, roughness from green)
+ * that makes everything on the face that isn't the body colour (numerals, emblems, underlines) polished metal, and
+ * leaves the body as it was. Use with material.metalness = 1 and material.roughness = 1 (the map holds the values).
+ */
+export function metalMask(map, background, foreground, bodyRoughness = 0.5, metalRoughness = 0.22) {
+  const mask = numeralMask(map, background, foreground);
+  if (!mask) return null;
+  const c = mask.image, x = c.getContext('2d', { willReadFrequently: true });
+  const d = x.getImageData(0, 0, c.width, c.height);
+  for (let i = 0; i < d.data.length; i += 4) {
+    const w = 1 - d.data[i] / 255;                                    // 1 on the numeral, 0 on the body
+    d.data[i] = 0;
+    d.data[i + 1] = Math.round(255 * (bodyRoughness + (metalRoughness - bodyRoughness) * w));
+    d.data[i + 2] = Math.round(255 * w);
+  }
+  x.putImageData(d, 0, 0);
+  mask.needsUpdate = true;
+  return mask;
+}
+
 export function numeralMask(map, background, foreground) {
   const img = map?.image;
   if (!img?.width) return null;
