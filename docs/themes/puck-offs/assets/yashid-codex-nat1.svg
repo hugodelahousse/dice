@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <mask id="m">
+      <rect width="256" height="256" fill="#fff"/>
+      <!-- "no", written in the spilled ink (negative space): the answer Ioun gave -->
+      <g fill="none" stroke="#000" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M118 186 C119 176 120 168 122 162 C126 154 140 153 141 162 C142 170 140 178 139 188"/>
+        <path d="M172 160 C160 158 154 168 156 177 C158 188 172 189 177 180 C182 170 180 160 172 160 C170 160 184 154 194 160"/>
+      </g>
+      <!-- the inkwell's mouth and a glint on its shoulder -->
+      <ellipse cx="117" cy="128" rx="6" ry="12" fill="#000" transform="rotate(-20 117 128)"/>
+      <path d="M62 98 C58 110 60 124 66 134" stroke="#000" stroke-width="5" fill="none" stroke-linecap="round"/>
+    </mask>
+  </defs>
+  <g fill="#1f3a7a" mask="url(#m)">
+    <!-- the inkwell, knocked over on its side -->
+    <path d="M52 92 C52 78 66 72 84 74 L98 76 C104 77 106 84 106 90 L106 96 L118 102 C124 106 124 130 118 134 L106 140 L106 146 C106 152 104 158 98 160 L84 162 C66 164 52 158 52 144 Z" transform="rotate(-20 88 118)"/>
+    <!-- the spill -->
+    <path d="M112 140 C120 150 104 164 106 180 C108 198 130 202 150 200 C168 206 198 206 212 192 C224 180 216 160 202 150 C190 140 168 146 156 142 C142 138 128 128 116 132 Z"/>
+    <!-- droplets -->
+    <circle cx="216" cy="140" r="7"/><circle cx="228" cy="160" r="4.5"/><circle cx="196" cy="218" r="5"/><circle cx="92" cy="198" r="5.5"/><circle cx="232" cy="124" r="3"/>
+  </g>
+</svg>
