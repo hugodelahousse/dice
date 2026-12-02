@@ -1,0 +1,65 @@
+{
+  "id": "damage-psychic",
+  "name": "Psychic",
+  "description": "A die made of a mind: a folded cortex in rose glass, thoughts igniting and racing through its neural filaments in waves, each wave breaking over its skin as an iridescent interference ripple, stray thoughts in the air drawn in and swallowed.",
+  "category": "Elemental damage",
+  "role": "psychic",
+  "foreground": "#fff4fa",
+  "background": "#e6d8ec",
+  "outline": "none",
+  "edge": "none",
+  "material": "glass",
+  "surface": {
+    "transmission": 1,
+    "roughness": 0.05,
+    "thickness": 1.5,
+    "ior": 1.45,
+    "attenuationColor": "#c8a0d0",
+    "attenuationDistance": 3.0,
+    "clearcoat": 1,
+    "clearcoatRoughness": 0.03
+  },
+  "engrave": {
+    "depth": 3
+  },
+  "font": {
+    "family": "Gilda Display",
+    "weight": 400,
+    "url": "https://fonts.googleapis.com/css2?family=Gilda+Display&display=swap"
+  },
+  "fontScale": {
+    "d20": 1.1,
+    "d6": 1.1
+  },
+  "underline69": true,
+  "sculpt": [
+    {
+      "kind": "psyche",
+      "intensity": 2,
+      "period": 3.2
+    }
+  ],
+  "effects": {
+    "crit": {
+      "preset": "psychicPulse",
+      "dice": [
+        "d4",
+        "d6",
+        "d8",
+        "d10",
+        "d12",
+        "d20"
+      ],
+      "value": "max",
+      "quiet": true,
+      "intensity": 0.7,
+      "colors": [
+        "#fff2fa",
+        "#ff7cc4",
+        "#b02a86"
+      ]
+    }
+  },
+  "stageBackground": "#140b16",
+  "opacity": 1
+}

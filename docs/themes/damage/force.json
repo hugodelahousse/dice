@@ -1,0 +1,59 @@
+{
+  "id": "damage-force",
+  "name": "Force",
+  "description": "A die of solid force: near-clear, a hexagonal force lattice shimmering and rippling on its skin, its own shape turning inside in light.",
+  "category": "Elemental damage",
+  "role": "force",
+  "foreground": "#f6f0ff",
+  "background": "#3a2a6e",
+  "outline": "none",
+  "material": "pristine",
+  "surface": {
+    "roughness": 0.2,
+    "clearcoat": 0.3,
+    "clearcoatRoughness": 0.2
+  },
+  "font": {
+    "family": "Cormorant Garamond",
+    "weight": 700,
+    "url": "https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@700&display=swap"
+  },
+  "fontScale": {
+    "d20": 1.1,
+    "d6": 1.1
+  },
+  "sculpt": [
+    {
+      "kind": "force"
+    }
+  ],
+  "effects": {
+    "crit": {
+      "preset": "forceBurst",
+      "dice": [
+        "d4",
+        "d6",
+        "d8",
+        "d10",
+        "d12",
+        "d20"
+      ],
+      "value": "max",
+      "quiet": true,
+      "intensity": 0.7,
+      "colors": [
+        "#ffffff",
+        "#c9b6ff",
+        "#6a4bd8"
+      ]
+    }
+  },
+  "stageBackground": "#0f0b1a",
+  "edge": "none",
+  "underline69": true,
+  "opacity": 0.14,
+  "emissive": {
+    "color": "#d9ccff",
+    "intensity": 0.45
+  }
+}

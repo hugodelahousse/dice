@@ -472,9 +472,55 @@ export class DiceScene {
       ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
       return ndc;
     };
-    let drag = null;
+    let drag = null, endDrag = () => {};
+    // two-finger pinch (touch): zoom toward the point between the fingers and pan with them. It takes over from a die
+    // drag (the first finger usually lands on a die) and from OrbitControls (which can only dolly to the centre).
+    const touches = new Map();
+    let pinch = null;
+    const table = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit = new THREE.Vector3(), hit2 = new THREE.Vector3();
+    const mid = () => { const [a, b] = [...touches.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, span: Math.hypot(a.x - b.x, a.y - b.y) }; };
+    const onTable = (m, out) => { this.raycaster.setFromCamera(toNdc({ clientX: m.x, clientY: m.y }), this.camera); return this.raycaster.ray.intersectPlane(table, out); };
     el.addEventListener('pointerdown', (e) => {
-      if (!e.isPrimary) return;
+      if (e.pointerType !== 'touch') return;
+      touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (touches.size === 2) {
+        if (drag) endDrag(e);
+        this.controls.enabled = false;
+        pinch = mid();
+        e.stopImmediatePropagation(); e.preventDefault();
+      }
+    }, { capture: true });
+    el.addEventListener('pointermove', (e) => {
+      if (!touches.has(e.pointerId)) return;
+      touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (!pinch || touches.size < 2) return;
+      e.stopImmediatePropagation(); e.preventDefault();
+      const m = mid();
+      if (!onTable(pinch, hit)) { pinch = m; return; }
+      // dolly by the change in finger spread, keeping the table point under the fingers' midpoint
+      const cam = this.camera, tgt = this.controls.target;
+      const off = cam.position.clone().sub(tgt), dist = off.length();
+      const nd = THREE.MathUtils.clamp(dist * (pinch.span / Math.max(1, m.span)), this.controls.minDistance, this.controls.maxDistance);
+      cam.position.copy(tgt).addScaledVector(off.normalize(), nd);
+      cam.updateMatrixWorld();
+      if (onTable(m, hit2)) {
+        const shift = hit.sub(hit2); shift.y = 0;
+        cam.position.add(shift); tgt.add(shift);
+        const b = this.bounds, lim = (v, lo, hi) => (lo < hi ? THREE.MathUtils.clamp(v, lo, hi) : v);
+        if (b) { const cx = lim(tgt.x / S, b.minX, b.maxX) * S, cz = lim(tgt.z / S, b.minZ, b.maxZ) * S; cam.position.x += cx - tgt.x; cam.position.z += cz - tgt.z; tgt.x = cx; tgt.z = cz; }
+      }
+      cam.updateMatrixWorld();
+      pinch = m;
+      this.dirty = true;
+    }, { capture: true });
+    const lift = (e) => {
+      if (!touches.delete(e.pointerId)) return;
+      if (pinch && touches.size < 2) { pinch = null; this.controls.enabled = true; this.controls.update(); }
+    };
+    el.addEventListener('pointerup', lift, { capture: true });
+    el.addEventListener('pointercancel', lift, { capture: true });
+    el.addEventListener('pointerdown', (e) => {
+      if (!e.isPrimary || pinch) return;
       this.raycaster.setFromCamera(toNdc(e), this.camera);
       const hits = this.raycaster.intersectObjects(this.dice.map((d) => d.mesh));
       if (!hits.length) return;
@@ -497,7 +543,7 @@ export class DiceScene {
       e.preventDefault();
     });
     el.addEventListener('pointermove', (e) => {
-      if (!drag || !e.isPrimary) return;
+      if (!drag || !e.isPrimary || pinch) return;
       if (drag.kind === 'rotate') {
         const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
         drag.x = e.clientX; drag.y = e.clientY;
@@ -545,6 +591,7 @@ export class DiceScene {
       drag = null;
       this.dragging = false;
     };
+    endDrag = end;
     el.addEventListener('pointerup', end);
     el.addEventListener('pointercancel', end);
   }
@@ -612,7 +659,9 @@ export class DiceScene {
     const target = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: 4 });
     const pass = new RenderPass(this.scene, this.camera);
     this.bloomPass = new UnrealBloomPass(size, 1.1, 0.2, 0);
-    const bloom = (this.bloomComposer = new EffectComposer(r, target.clone()));
+    // the glow is a heavy blur: its scene pass needs no MSAA
+    const bloomTarget = target.clone(); bloomTarget.samples = 0;
+    const bloom = (this.bloomComposer = new EffectComposer(r, bloomTarget));
     bloom.renderToScreen = false;
     bloom.addPass(pass);
     bloom.addPass(this.bloomPass);
@@ -639,6 +688,51 @@ export class DiceScene {
     this._bloomLayer.set(1);
     this._dark = new THREE.MeshBasicMaterial({ color: 'black' });
     this._saved = new Map();
+    // fast path: the bloom image added straight onto the normal (on-screen, canvas-antialiased) render
+    this._glowQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+      uniforms: { tBloom: { value: bloom.renderTarget2.texture } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      fragmentShader: `uniform sampler2D tBloom; varying vec2 vUv;
+        void main(){ vec3 g = texture2D(tBloom, vUv).rgb; gl_FragColor = vec4(sRGBTransferOETF(vec4(g, 1.0)).rgb, 1.0); }`,
+      depthTest: false, depthWrite: false, transparent: true,
+      blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+    }));
+    this._glowQuad.frustumCulled = false;
+    this._glowScene = new THREE.Scene(); this._glowScene.add(this._glowQuad);
+    this._glowCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  }
+
+  /**
+   * The glow, cheaply (default; ?glow=dsn renders it exactly the way Dice So Nice does, for comparisons). Same look:
+   * the bloom image (a heavy blur) is rendered at half resolution, without the glass dice's transmission pass (it is
+   * blurred away anyway), and added onto the normal render, which goes straight to the screen with the canvas's own
+   * antialiasing instead of through a full-resolution half-float MSAA target and two full-screen passes.
+   * Dice So Nice's pipeline costs a 60 fps frame's whole budget with glass dice on a retina screen; this costs ~1/4.
+   */
+  _renderFastGlow(size) {
+    const d = this.glowHalf === false ? 1 : 2, bw = Math.ceil(size.x / d), bh = Math.ceil(size.y / d);
+    if (this._bloomSize !== bw + 'x' + bh) { this._bloomSize = bw + 'x' + bh; this.bloomComposer.setSize(bw, bh); }
+    this.globalBloom.value = 1;
+    const glass = [];
+    this.scene.traverseVisible((o) => {
+      if (!o.isMesh) return;
+      if (!this._bloomLayer.test(o.layers)) { this._saved.set(o, o.material); o.material = this._dark; return; }
+      if (this.glowGlass !== true) for (const m of [o.material].flat()) if (m?.transmission > 0) { glass.push([m, m.transmission]); m.transmission = 0; }
+    });
+    // the backdrop never glows (in Foundry the dice canvas is transparent: there is no backdrop to bloom)
+    const bg = this.scene.background; this.scene.background = null;
+    this.bloomComposer.render();
+    this.scene.background = bg;
+    for (const [o, m] of this._saved) o.material = m;
+    this._saved.clear();
+    for (const [m, t] of glass) m.transmission = t;
+    this.globalBloom.value = 0;
+    const r = this.renderer;
+    r.setRenderTarget(null);
+    r.render(this.scene, this.camera);
+    const ac = r.autoClear; r.autoClear = false;
+    r.render(this._glowScene, this._glowCam);
+    r.autoClear = ac;
   }
 
   _render() {
@@ -646,6 +740,7 @@ export class DiceScene {
     if (!hasEmissive) { this.renderer.render(this.scene, this.camera); return; }
     if (!this.finalComposer) this._setupBloom();
     const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+    if (this.glowMode !== 'dsn') return this._renderFastGlow(size);
     if (this._bloomSize !== size.x + 'x' + size.y) {
       this._bloomSize = size.x + 'x' + size.y;
       this.bloomComposer.setSize(size.x, size.y);

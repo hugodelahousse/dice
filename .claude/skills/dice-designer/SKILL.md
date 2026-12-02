@@ -18,6 +18,7 @@ node tools/forge.mjs render <theme> [--dice d20,d12,d6] [--show 20] [--closeup 0
 node tools/forge.mjs sheet <theme> <theme> …               # variants side by side, labelled: show these to the user
 node tools/forge.mjs film <theme> --effect crit|fumble|idle [--times 300,800,1500,2500]  # animation as a contact sheet
 node tools/forge.mjs check <theme>                         # schema + contrast, export, load back in Dice So Nice, play effects
+node tools/forge.mjs perf <theme> … [--profile]            # GPU frame time, idle + crit, vs the 60 fps budget (exits 1 if over)
 node tools/forge.mjs link <theme>                          # online previewer URL with the whole theme inside (for the user)
 node tools/forge.mjs export <theme>                        # the Foundry module zip
 ```
@@ -44,8 +45,9 @@ body, glossy vs matte, quiet vs busy). Don't make four shades of the same idea. 
 and you refine it.
 
 ### Palette rules (legibility first)
-- Numeral vs body contrast ratio **≥ 4.5:1**. On pale bodies use dark numerals or a white numeral with a
-  dark `outline` (outlineWidth 0.05–0.08). On dark bodies use light or glowing numerals.
+- Numerals must read, but judge it on the render, not the hex codes: carved (`engrave`), glowing or outlined numerals
+  and see-through bodies read fine at low ratios, and users preferred no outline on the elemental sets. `forge check`
+  only flags numerals that are truly lost (ratio < 1.6 with none of those). On flat, pale, opaque bodies use dark numerals.
 - `edge` is usually a slightly lighter or darker step of the body colour. A metallic accent edge reads as "premium".
 - Keep textures low-contrast against the body (opacity 0.25–0.6, or `multiply`/`soft-light` composite), so they
   never fight the numerals.
@@ -111,6 +113,10 @@ docs/themes/<character>/assets/*.svg
 
 - Apply feedback to the JSON/SVG files and re-render only what changed.
 - `forge check <theme>` before you call a theme done: it must pass.
+- **60 fps is a hard requirement.** `forge perf <theme>` must pass (idle and crit median under 16.7 ms at DPR 2,
+  full dice set). Over budget? `--profile` ranks what each piece costs (sculpt kinds, bloom, glass, shadows) by
+  ablation; fix the top line. Numbers that jump across every theme at once mean the GPU is busy elsewhere: rerun.
+  Press **F** in the previewer (or add `?fps`) for a live meter.
 - Register it in `docs/themes/index.json` (and in the party pack's list in `tools/publish-modules.mjs` if it belongs
   there), commit, and push to `main`: the release workflow publishes the Foundry modules and Foundry offers the update.
 
@@ -121,6 +127,37 @@ docs/themes/<character>/assets/*.svg
 from inside), `firework` (shells bursting inside on a loop). Glowing insides need a see-through body:
 `"surface": { "transmission": 1, "roughness": 0.1, "thickness": 1.2, "attenuationColor": … }`; the numerals stay
 solid automatically. Keep frames fine and satin (not chunky, not mirror-bright) or they read as tacky.
+
+### Dice made OF an element
+What makes these work (acid, lightning, force): depth and life. Something lives *inside* a glass body (a refracted
+volume: bubbles, filaments, a turning core), something moves on its skin, and it reacts (drips, arcs, impacts).
+A flat image texture wrapped on an opaque body reads as a printed die, however good the image, even with a glow on
+it: users rejected magma, stormcloud and fulgurite takes built that way. Use image textures as a supporting layer
+(necrotic's bone under its living rot), never as the idea. Electricity re-forks, it never drifts: no slow-moving
+noise for lightning.
+
+Glass caps what it transmits at roughly mid grey (and a tinted body multiplies it down further), so light *inside* a
+volume can never look bright on its own: a storm's strikes, a core's flare. Keep the glass clear and let the volume
+bring the colour, and add the bright part as an additive layer drawn over the die (light where the view ray passes the source) or on the bloom
+layer (lightning's filaments). If a held-on effect (force its uniform on, `forge render`) barely changes the frame,
+debug channel by channel (`gl_FragColor = vec4(a, b, c, 1)`) before tuning colours.
+"Made of" a storm means violent: a turning, boiling cloud with strikes every fraction of a second, never a calm one,
+and no rings or decals on the table (users called them lame).
+Frost means a heavy freezer-burn crust: thousands of tiny instanced crystals standing up off the faces, thick at the
+edges and thin over the numerals. Spikes at the corners and vertices, and flat fern patterns, both read as fake.
+A crit on a "made of" die should come from the die's own light: flood the body, bloom it, and put a `halo` round it.
+Hold the peak for about half a second so it registers. Don't use fx3d's `flash()` for this. Its sprite never drops
+below about 35% opacity and covers the closeup frame, so a pale flash greys the whole table.
+
+### Performance rules
+- Glass (`transmission`) is the most expensive surface: it re-renders the scene into a buffer. Use it only when you
+  can see something inside. A body with nothing inside reads as well with `opacity` and no transmission (force).
+- Glow (`emissive`) adds the bloom pass. Glass plus glow is the costliest pair, so use glow only where it carries the
+  look (lightning). Glow paints only the dice, never the backdrop.
+- Interior raymarches (`volume`) draw only into the glass buffer. Pass `transmissionScale` < 1 for soft interiors
+  (default 0.5), and 1 for fine detail like filaments.
+- Raymarches: few steps, skip empty space with the polyhedron SDF, and sample the shared `uNoiseTex`, not ALU noise.
+- Anything moving like smoke or flame must sample noise in world space (`uWRot`), or it spins with the die.
 
 ## Gotchas
 - `labels` keys: per die type use the face value (`"20"`). For `"*"` use the label text (`"1"`, `"00"`).

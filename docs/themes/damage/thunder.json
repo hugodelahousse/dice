@@ -1,0 +1,56 @@
+{
+  "id": "damage-thunder",
+  "name": "Thunder",
+  "description": "A die that can barely hold its storm: thundercloud billows out past its edges, flashes from inside, and every boom (boom\u2026 boom) ripples across its skin and out through the air.",
+  "category": "Elemental damage",
+  "role": "thunder",
+  "foreground": "#f4f7ff",
+  "background": "#e2e8f2",
+  "outline": "none",
+  "material": "frosted",
+  "surface": {
+    "roughness": 0.8
+  },
+  "engrave": {
+    "depth": 3
+  },
+  "font": {
+    "family": "Cormorant Garamond",
+    "weight": 600,
+    "url": "https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&display=swap"
+  },
+  "sculpt": [
+    {
+      "kind": "stormcloud"
+    }
+  ],
+  "effects": {
+    "crit": {
+      "preset": "thunderBoom",
+      "dice": [
+        "d4",
+        "d6",
+        "d8",
+        "d10",
+        "d12",
+        "d20"
+      ],
+      "value": "max",
+      "quiet": true,
+      "intensity": 0.7,
+      "colors": [
+        "#eef4ff",
+        "#9db8ff",
+        "#4a5878"
+      ]
+    }
+  },
+  "stageBackground": "#11141b",
+  "edge": "none",
+  "underline69": true,
+  "fontScale": {
+    "d20": 1.1,
+    "d6": 1.1
+  },
+  "opacity": 0.1
+}

@@ -89,6 +89,7 @@ export class ForgeStage {
     // draw the light effects over the dice: Dice So Nice's top-down view otherwise hides bursts behind the die
     this.units.renderOrder = 1000;
     this.fx = new SetPieces(this.units, box.camera, this.particles, box.renderer || { toneMappingExposure: 1 }, k);
+    this.fx.die = dicemesh; // set pieces can take the die's own shape
     // where the die is, in units
     const root = dicemesh.parent || dicemesh;
     root.updateMatrixWorld?.(true);

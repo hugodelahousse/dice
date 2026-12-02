@@ -1,0 +1,76 @@
+{
+  "id": "damage-radiant",
+  "name": "Radiant",
+  "description": "A die broken into its faces: alabaster panels set in white-gold frames, held a hair apart around a core of holy light that pours out through every seam and through the numerals cut into the panels, breathing, rising in motes.",
+  "category": "Elemental damage",
+  "role": "radiant",
+  "foreground": "#fff4d6",
+  "background": "#bfa67a",
+  "outline": "none",
+  "material": "stone",
+  "surface": {
+    "roughness": 0.62,
+    "clearcoat": 0,
+    "metalness": 0
+  },
+  "texture": {
+    "src": "assets/tex-alabaster.svg",
+    "composite": "source-over",
+    "opacity": 0.6
+  },
+  "font": {
+    "family": "Bodoni Moda",
+    "weight": 700,
+    "url": "https://fonts.googleapis.com/css2?family=Bodoni+Moda:wght@700&display=swap"
+  },
+  "fontScale": {
+    "d4": 0.8,
+    "d6": 0.9,
+    "d8": 0.8,
+    "d10": 0.82,
+    "d12": 0.85,
+    "d20": 0.72
+  },
+  "labelOffset": {
+    "d10": 0.0
+  },
+  "sculpt": [
+    {
+      "kind": "panels",
+      "frame": "#d4ad5c",
+      "light": [
+        "#fffaf0",
+        "#ffe2a0",
+        "#ffad3d"
+      ]
+    }
+  ],
+  "effects": {
+    "crit": {
+      "preset": "radiantFlare",
+      "dice": [
+        "d4",
+        "d6",
+        "d8",
+        "d10",
+        "d12",
+        "d20"
+      ],
+      "value": "max",
+      "quiet": true,
+      "intensity": 0.7,
+      "colors": [
+        "#fffaf0",
+        "#ffe2a0",
+        "#ffad3d"
+      ]
+    }
+  },
+  "stageBackground": "#16120c",
+  "edge": "none",
+  "underline69": true,
+  "emissive": {
+    "color": "#fff3cc",
+    "intensity": 1.0
+  }
+}

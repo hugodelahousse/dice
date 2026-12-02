@@ -4,6 +4,7 @@
 import * as THREE from '../vendor/three.module.js';
 import { mergeGeometries } from '../vendor/utils/BufferGeometryUtils.js';
 import { lightBlend } from './particles.js';
+import { MATTER } from './matter.js';
 
 /**
  * The die's polyhedron, recovered from its render mesh: the large flat faces become planes (bevels and chamfers are
@@ -56,11 +57,12 @@ export function polyhedron(geometry) {
  * ShaderMaterial that also works with a logarithmic depth buffer (Dice So Nice and Dice Forge both use one):
  * without these chunks our pieces depth-test wrongly against the dice and vanish behind their faces.
  */
-function shaderMaterial(params) {
+export function shaderMaterial(params) {
   const v = params.vertexShader, f = params.fragmentShader;
   const end = v.lastIndexOf('}');
   params.vertexShader = '#include <common>\n#include <logdepthbuf_pars_vertex>\n' + v.slice(0, end) + '\n#include <logdepthbuf_vertex>\n}' + v.slice(end + 1);
   params.fragmentShader = '#include <logdepthbuf_pars_fragment>\n' + f.replace(/void main\(\)\s*\{/, 'void main(){\n#include <logdepthbuf_fragment>\n');
+  if ((v + f).includes('uNoiseTex')) (params.uniforms ||= {}).uNoiseTex = { value: noiseTexture() };
   return new THREE.ShaderMaterial(params);
 }
 
@@ -124,7 +126,7 @@ function core(poly, o, geometry) {
  * heads are glowing flares (additive points) that bloom. One burst soon after the die appears, then every `period`.
  */
 let glowTex = null;
-function glowTexture() {
+export function glowTexture() {
   if (glowTex) return glowTex;
   const c = document.createElement('canvas'); c.width = c.height = 64;
   const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
@@ -233,12 +235,47 @@ function firework(poly, o) {
 }
 
 // ---------- elemental pieces ----------
-const NOISE = `float fh(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+// Smooth value noise, precomputed into a tiling 3D texture: one texture fetch per octave instead of eight sin()
+// hashes. Volumes and envelopes sample noise dozens of times per pixel, so this is most of their cost.
+// (Period: 16 noise units. Any shader built with shaderMaterial() that uses NOISE gets the texture bound.)
+const NOISE_P = 16, NOISE_RES = 64;
+let noiseTex = null;
+export function noiseTexture() {
+  if (noiseTex) return noiseTex;
+  let seed = 1234567;
+  const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+  const lat = new Float32Array(NOISE_P ** 3).map(rnd);
+  const L = (x, y, z) => lat[((z & 15) * NOISE_P + (y & 15)) * NOISE_P + (x & 15)];
+  const sm = (t) => t * t * (3 - 2 * t), mix = (a, b, t) => a + (b - a) * t;
+  const data = new Uint16Array(NOISE_RES ** 3), step = NOISE_P / NOISE_RES;
+  for (let k = 0, o = 0; k < NOISE_RES; k++) for (let j = 0; j < NOISE_RES; j++) for (let i = 0; i < NOISE_RES; i++, o++) {
+    const x = (i + 0.5) * step, y = (j + 0.5) * step, z = (k + 0.5) * step;
+    const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z), fx = sm(x - xi), fy = sm(y - yi), fz = sm(z - zi);
+    const v = mix(
+      mix(mix(L(xi, yi, zi), L(xi + 1, yi, zi), fx), mix(L(xi, yi + 1, zi), L(xi + 1, yi + 1, zi), fx), fy),
+      mix(mix(L(xi, yi, zi + 1), L(xi + 1, yi, zi + 1), fx), mix(L(xi, yi + 1, zi + 1), L(xi + 1, yi + 1, zi + 1), fx), fy), fz);
+    data[o] = THREE.DataUtils.toHalfFloat(v);
+  }
+  noiseTex = new THREE.Data3DTexture(data, NOISE_RES, NOISE_RES, NOISE_RES);
+  noiseTex.format = THREE.RedFormat; noiseTex.type = THREE.HalfFloatType;
+  noiseTex.minFilter = noiseTex.magFilter = THREE.LinearFilter;
+  noiseTex.wrapS = noiseTex.wrapT = noiseTex.wrapR = THREE.RepeatWrapping;
+  noiseTex.unpackAlignment = 1; noiseTex.generateMipmaps = false;
+  noiseTex.needsUpdate = true;
+  return noiseTex;
+}
+/** The same noise computed in the shader: smooth at any zoom. For thin features (pow(ridge, 30) filaments) the baked
+ * texture's trilinear creases show as banded ripples; use this there, and NOISE everywhere else (much cheaper). */
+export const NOISE_ALU = `float fh(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
   float fn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
     return mix(mix(mix(fh(i), fh(i+vec3(1,0,0)), f.x), mix(fh(i+vec3(0,1,0)), fh(i+vec3(1,1,0)), f.x), f.y),
                mix(mix(fh(i+vec3(0,0,1)), fh(i+vec3(1,0,1)), f.x), mix(fh(i+vec3(0,1,1)), fh(i+vec3(1,1,1)), f.x), f.y), f.z); }
   float fbm(vec3 p){ return 0.55 * fn(p) + 0.3 * fn(p * 2.1 + 3.7) + 0.15 * fn(p * 4.3 + 9.1); }`;
-const clock = () => performance.now() / 1000;
+export const NOISE = `uniform highp sampler3D uNoiseTex;
+  float fh(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+  float fn(vec3 p){ return texture(uNoiseTex, p * ${(1 / NOISE_P).toFixed(4)}).r; }
+  float fbm(vec3 p){ return 0.55 * fn(p) + 0.3 * fn(p * 2.1 + 3.7) + 0.15 * fn(p * 4.3 + 9.1); }`;
+export const clock = () => performance.now() / 1000;
 
 /**
  * Living flames around the die: shells of its own shape burning outward, fire rising in world space (so it climbs
@@ -689,7 +726,7 @@ function eye(poly, o) {
 
 // soft cloud puff (canvas), shared
 let puffTex = null;
-function puffTexture() {
+export function puffTexture() {
   if (puffTex) return puffTex;
   const c = document.createElement('canvas'); c.width = c.height = 128;
   const x = c.getContext('2d');
@@ -1023,7 +1060,7 @@ function crackle(poly, o) {
   return g;
 }
 
-const BUILDERS = { rope, wire, core, firework, flames, lightning, vortex, rays, waves, body, corona, thunder, eye, storm, radiance, plasma, sonic, quake, crackle };
+const BUILDERS = { rope, wire, core, firework, flames, lightning, vortex, rays, waves, body, corona, thunder, eye, storm, radiance, plasma, sonic, quake, crackle, ...MATTER };
 
 /** Add a theme's sculpted pieces to a die mesh (returns the group added, or null). */
 export function decorate(mesh, sculpt) {
@@ -1032,13 +1069,18 @@ export function decorate(mesh, sculpt) {
   if (!poly.verts.length) return null;
   const group = new THREE.Group();
   group.name = 'forge-sculpt';
-  for (const o of sculpt) BUILDERS[o.kind] && group.add(BUILDERS[o.kind](poly, o, mesh.geometry));
+  for (const o of sculpt) {
+    if (!BUILDERS[o.kind]) continue;
+    const piece = BUILDERS[o.kind](poly, o, mesh.geometry);
+    piece.traverse((c) => { c.userData.piece ||= o.kind + (c.name ? ':' + c.name : ''); }); // for profiling (forge perf --trace)
+    group.add(piece);
+  }
   mesh.add(group);
   return group;
 }
 
 /** Does this theme need a continuous render (animated pieces)? */
-export const isAnimated = (sculpt) => !!sculpt?.some((o) => ['firework', 'flames', 'lightning', 'vortex', 'rays', 'waves', 'body', 'corona', 'thunder', 'eye', 'storm', 'radiance', 'plasma', 'sonic', 'quake', 'crackle'].includes(o.kind));
+export const isAnimated = (sculpt) => !!sculpt?.some((o) => ['firework', 'flames', 'lightning', 'vortex', 'rays', 'waves', 'body', 'corona', 'thunder', 'eye', 'storm', 'radiance', 'plasma', 'sonic', 'quake', 'crackle', ...Object.keys(MATTER)].includes(o.kind));
 
 /**
  * A see-through (transmission) body would also turn its numerals to glass. Mask them out: transmission only where
@@ -1047,6 +1089,10 @@ export const isAnimated = (sculpt) => !!sculpt?.some((o) => ['firework', 'flames
 export function numeralMask(map, background, foreground) {
   const img = map?.image;
   if (!img?.width) return null;
+  // dark numerals need no mask: glass tints what it transmits by the texel colour, so black stays black, with the
+  // texture's own smooth anti-aliasing (a mask would cut a hard edge and leave a rim of body colour round them)
+  const fg = new THREE.Color(String(Array.isArray(foreground) ? foreground[0] : foreground || '#000000').slice(0, 7));
+  if (0.2126 * fg.r + 0.7152 * fg.g + 0.0722 * fg.b < 0.04) return null;
   const c = document.createElement('canvas');
   c.width = img.width; c.height = img.height;
   const x = c.getContext('2d', { willReadFrequently: true });

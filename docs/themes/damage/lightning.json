@@ -1,0 +1,60 @@
+{
+  "id": "damage-lightning",
+  "name": "Lightning",
+  "description": "A die of storm glass whose every edge is a live arc of lightning, re-forking constantly; arcs crawl its faces and bolts leap off its corners.",
+  "category": "Elemental damage",
+  "role": "lightning",
+  "foreground": "#eef6ff",
+  "background": "#1d2f66",
+  "outline": "#08102a",
+  "outlineWidth": 0.035,
+  "material": "glass",
+  "surface": {
+    "transmission": 1,
+    "roughness": 0.05,
+    "thickness": 1.6,
+    "ior": 1.45,
+    "attenuationColor": "#14245a",
+    "attenuationDistance": 1.5,
+    "clearcoat": 1,
+    "clearcoatRoughness": 0.03
+  },
+  "font": {
+    "family": "Marcellus SC",
+    "weight": 400,
+    "url": "https://fonts.googleapis.com/css2?family=Marcellus+SC&display=swap"
+  },
+  "sculpt": [
+    {
+      "kind": "arc"
+    }
+  ],
+  "effects": {
+    "crit": {
+      "preset": "stormStrike",
+      "dice": [
+        "d4",
+        "d6",
+        "d8",
+        "d10",
+        "d12",
+        "d20"
+      ],
+      "value": "max",
+      "quiet": true,
+      "intensity": 0.7,
+      "colors": [
+        "#f4f9ff",
+        "#9cc8ff",
+        "#2f58d0"
+      ]
+    }
+  },
+  "stageBackground": "#0b0f1c",
+  "edge": "none",
+  "underline69": true,
+  "emissive": {
+    "color": "#bcd8ff",
+    "intensity": 0.5
+  }
+}
