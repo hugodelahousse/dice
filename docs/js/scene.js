@@ -278,6 +278,7 @@ export class DiceScene {
     d.root.remove(d.mesh);
     mesh.receiveShadow = true;
     mesh.userData.die = d;
+    mesh.userData.system = system; // Dice So Nice's throw engine tags each die with its dice set like this
     d.mesh = mesh;
     d.back = null;
     d.root.add(mesh);

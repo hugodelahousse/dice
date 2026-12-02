@@ -217,6 +217,7 @@ console.info(${JSON.stringify(`%c${title} — Dice Forge build ${version}`)}, 'c
 // turn it off ("Effects follow my dice set"). Every Dice Forge module shares one coordinator (the first one loaded
 // owns the setting and the hooks), so packs and single sets agree.
 const SWAP = (globalThis.__diceForgeSwap ||= { owner: ${JSON.stringify(moduleId)}, sets: new Map(), effects: new Set() });
+SWAP.roleFx ||= new Map(); // elemental sets' crits, by dice set id (see makeMaxDamage)
 if (SWAP.owner === ${JSON.stringify(moduleId)}) {
   const SETTING = 'followSet';
   const enabled = () => { try { return game.settings.get(SWAP.owner, SETTING) !== false; } catch { return true; } };
@@ -271,7 +272,8 @@ if (SWAP.owner === ${JSON.stringify(moduleId)}) {
     // the new set fills its slots (nat 20, nat 1) unless the player already put something there
     let added = 0;
     for (const e of set.effects) for (const t of e.triggers) {
-      if (next.some((l) => sameSlot(l, t))) continue;
+      // (the max-damage line shares the d20 = 20 slot without competing: it only plays on elemental dice)
+      if (next.some((l) => l.specialEffect !== MAX_ID && sameSlot(l, t))) continue;
       next.push({ mode: 'basic', ...t, specialEffect: e.id, options: {} });
       added++;
     }
@@ -283,11 +285,41 @@ if (SWAP.owner === ${JSON.stringify(moduleId)}) {
     await game.user.setFlag('dice-so-nice', 'saved', { ...(flag('saved') || {}), sfx: true });
     if (added) ui.notifications?.info(set.name + ': its ' + (added > 1 ? 'critical and fumble effects are' : 'effect is') + ' now on your d20 (change it any time in Dice So Nice\\'s settings).');
   }
+  // Max damage on elemental dice: on by default. The lines are added once (a user flag remembers it), so a player who
+  // deletes them in Dice So Nice's settings keeps them deleted; the setting adds or removes them on demand.
+  const MAX_SETTING = 'maxDamage';
+  const maxEnabled = () => { try { return game.settings.get(SWAP.owner, MAX_SETTING) !== false; } catch { return true; } };
+  async function maxDamage(changed) {
+    if (typeof game.user?.getFlag !== 'function' || !SWAP.roleFx.size) return;
+    const on = maxEnabled();
+    if (!changed && game.user.getFlag(SWAP.owner, 'maxDamage') === on) return; // already applied: their list is theirs
+    let list = await currentList();
+    if (!Array.isArray(list)) list = Object.values(list);
+    const next = list.filter((l) => l.specialEffect !== MAX_ID);
+    if (on) {
+      // the max of every die type an elemental set covers (d4…d20)
+      const lines = new Map();
+      for (const { effect } of SWAP.roleFx.values()) for (const t of effect.triggers) lines.set(t.diceType + '/' + t.onResult, t);
+      for (const t of lines.values()) next.push({ mode: 'basic', ...t, specialEffect: MAX_ID, options: {} });
+    }
+    await game.user.setFlag(SWAP.owner, 'maxDamage', on);
+    if (JSON.stringify(next) === JSON.stringify(list)) return;
+    await game.user.unsetFlag('dice-so-nice', 'sfxList');
+    await game.user.setFlag('dice-so-nice', 'sfxList', next);
+    await game.user.setFlag('dice-so-nice', 'saved', { ...(flag('saved') || {}), sfx: true });
+    if (on && !changed) ui.notifications?.info("Elemental dice: rolling max damage now sets off the element (turn it off in Dice Forge's module settings).");
+  }
   Hooks.once('init', () => {
     game.settings?.register?.(SWAP.owner, SETTING, {
       name: 'Effects follow my dice set',
       hint: "When you switch your d20 to one of these character dice sets, its critical and fumble effects replace the previous set's. Effects you picked yourself are never changed.",
       scope: 'client', config: true, type: Boolean, default: true,
+    });
+    game.settings?.register?.(SWAP.owner, MAX_SETTING, {
+      name: 'Max damage effects on elemental dice',
+      hint: "When an elemental damage die (fire, acid, frost…) rolls its highest face, it sets off its element. Only elemental dice: your other dice and effects are untouched. Adds or removes the lines in Dice So Nice's special effects.",
+      scope: 'client', config: true, type: Boolean, default: true,
+      onChange: () => maxDamage(true).catch((e) => console.warn('Dice Forge: max damage', e)),
     });
   });
   // Dice So Nice saves the look first and the effects list after it: act once its save has settled
@@ -299,13 +331,22 @@ if (SWAP.owner === ${JSON.stringify(moduleId)}) {
   });
   // each module calls kick() once its sets are registered; the first check runs after the last of them
   let kickTimer = null;
-  SWAP.kick = () => { clearTimeout(kickTimer); kickTimer = setTimeout(() => follow().catch((e) => console.warn('Dice Forge: effects swap', e)), 500); };
+  SWAP.kick = () => { clearTimeout(kickTimer); kickTimer = setTimeout(() => follow().catch((e) => console.warn('Dice Forge: effects swap', e)).then(() => maxDamage(false)).catch((e) => console.warn('Dice Forge: max damage', e)), 500); };
 }
 
 let runtime = null;
 const loadRuntime = () => (runtime ||= import(${JSON.stringify(runtime)}));
 // sculpted pieces (gold frames, glowing cores, fireworks inside the dice); loaded up front when a set uses them
 let sculpt = null;
+
+/** Start one of our effects on a Dice So Nice special effect instance (load: the runtime of the module that owns it). */
+async function startStage(sfx, effect, load) {
+  const rt = await load();
+  await rt.preload();
+  await rt.warmUp(sfx.box); // first time only: compile shaders before animating
+  sfx.stage = new rt.ForgeStage(sfx.box, sfx.dicemesh, effect.cfg, effect.kind, FX_SCALE);
+  sfx.renderReady = true;
+}
 
 /** One Dice So Nice special effect per crit/fumble; the animation itself is Dice Forge's effect code. */
 function makeEffect(effect) {
@@ -317,11 +358,33 @@ function makeEffect(effect) {
       await rt.preload();
       return true;
     }
+    async play() { await startStage(this, effect, loadRuntime); }
+    render() {
+      if (!this.renderReady) return;
+      if (this.stage.update()) this.destroy();
+    }
+    destroy() {
+      this.stage?.dispose();
+      this.destroyed = true;
+    }
+  };
+}
+
+// ---------- max damage on elemental dice ----------
+// Dice So Nice's effect lines only know a die type and a result ("d6 shows 6"), not the die's damage type, so one line
+// per element would fire on every 6. Instead one shared effect sits on each die type's max: it looks up the set of the
+// die that rolled it (Dice So Nice tags each die with its dice set) and plays that element's crit, or nothing at all
+// for a die that isn't elemental. Sets register their crit in SWAP.roleFx; the first module to need it adds the effect.
+const MAX_ID = 'dice-forge-max-damage';
+function makeMaxDamage() {
+  return class extends DiceSFX {
+    static id = MAX_ID;
+    static specialEffectName = 'Dice Forge: elemental dice, max damage (only plays on elemental dice)';
+    static async init() { return true; }
     async play() {
-      const { ForgeStage, warmUp } = await loadRuntime();
-      await warmUp(this.box); // first time only: compile shaders before animating
-      this.stage = new ForgeStage(this.box, this.dicemesh, effect.cfg, effect.kind, FX_SCALE);
-      this.renderReady = true;
+      const fx = SWAP.roleFx.get(this.dicemesh?.userData?.system);
+      if (!fx) return false; // not an elemental die: Dice So Nice drops an effect whose play() returns false
+      await startStage(this, fx.effect, fx.load);
     }
     render() {
       if (!this.renderReady) return;
@@ -425,6 +488,9 @@ Hooks.once('diceSoNiceReady', async (dice3d) => {
     }
     for (const effect of set.effects) {
       await dice3d.addSFXMode(makeEffect(effect));
+      // an elemental set's crit goes through the shared max-damage effect instead: as a plain line ("d6 shows 6") it
+      // would fire on every die. It stays on the list for players who want to pick it by hand.
+      if (set.roles?.length && effect.kind === 'crit') { SWAP.roleFx.set(set.id, { effect, load: loadRuntime }); continue; }
       for (const t of effect.triggers) defaults.push({ ...t, specialEffect: effect.id });
     }
     // character sets (no damage role) take part in "effects follow my dice set"
@@ -433,6 +499,7 @@ Hooks.once('diceSoNiceReady', async (dice3d) => {
       for (const e of set.effects) SWAP.effects.add(e.id);
     }
   }
+  if (SWAP.roleFx.size && !SWAP.maxDamage) { SWAP.maxDamage = makeMaxDamage(); await dice3d.addSFXMode(SWAP.maxDamage); }
   // players who already customised their effects pick them in Dice So Nice's settings
   if (SET_DEFAULTS && defaults.length) dice3d.addSFXDefaults(defaults);
   // recommended by Dice So Nice: load the images now so the first roll with a set doesn't stall
