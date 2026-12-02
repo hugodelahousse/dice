@@ -2,7 +2,7 @@ import { createRequire } from 'node:module'; import http from 'node:http'; impor
 const pw = createRequire('/home/user/dice/')('playwright');
 // Renders an exported pack's sculpted dice (theme.sculpt) inside Dice So Nice's real DiceScene: its three.js, log depth,
 // bloom pipeline and transparent canvas. Setup as in README.md (DSN_WORK holds dsn-src and three), then:
-//   node tools/forge.mjs export <id> --out $DSN_WORK/x-<id>.zip && (mkdir -p $DSN_WORK/x-<id> && cd $DSN_WORK/x-<id> && unzip -oq ../x-<id>.zip)
+//   bun forge export <id> --out $DSN_WORK/x-<id>.zip && (mkdir -p $DSN_WORK/x-<id> && cd $DSN_WORK/x-<id> && unzip -oq ../x-<id>.zip)
 //   DSN_WORK=… node tools/dsn-harness/sculpt-run.mjs <id> <theme file under docs/themes> <out prefix> 500,2500
 import { fileURLToPath } from 'node:url';
 const S = process.env.DSN_WORK || '/tmp/dsn-harness', HERE = path.dirname(fileURLToPath(import.meta.url));

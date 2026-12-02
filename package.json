@@ -5,10 +5,9 @@
   "description": "Design custom 3D dice and their animations, preview them online, export them to Foundry VTT (Dice So Nice!).",
   "bin": { "forge": "tools/forge.mjs" },
   "scripts": {
-    "forge": "node tools/forge.mjs",
-    "test": "node tools/test-roundtrip.mjs",
-    "serve": "node tools/serve.mjs",
-    "publish-modules": "node tools/publish-modules.mjs"
+    "forge": "bun tools/forge.mjs",
+    "serve": "bun tools/forge.mjs serve",
+    "test": "bun tools/forge.mjs test"
   },
   "devDependencies": {
     "playwright": "^1.65.2"
