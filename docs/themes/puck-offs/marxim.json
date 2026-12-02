@@ -1,11 +1,30 @@
 {
   "id": "marxim-oni-bane",
-  "name": "Marxim \u2014 Oni Bane",
-  "description": "(placeholder, being built)",
-  "foreground": "#8C1C1C",
-  "background": "#A6A9AD",
+  "name": "Marxim — Oni Bane",
+  "description": "A die of battered holy plate: dented steel inlaid with gold, bound in Ilmater's red cord, still dripping from the shower, with his oath burning through every crack.",
+  "category": "Puck offs",
+  "foreground": "#D9A23A",
+  "background": "#959AA2",
   "outline": "none",
-  "material": "glass",
+  "material": "metal",
+  "surface": {
+    "roughness": 0.55,
+    "metalness": 0.9,
+    "clearcoat": 0.25,
+    "clearcoatRoughness": 0.3
+  },
+  "engrave": {
+    "depth": 2.2
+  },
+  "font": {
+    "family": "Cinzel",
+    "weight": 900,
+    "url": "https://fonts.googleapis.com/css2?family=Cinzel:wght@900&display=swap"
+  },
+  "emissive": {
+    "color": "#ffd77a",
+    "intensity": 0.5
+  },
   "sculpt": [
     {
       "kind": "oath"
@@ -13,10 +32,34 @@
   ],
   "labels": {
     "d20": {
-      "20": "assets/marxim-nat20.svg"
+      "20": "assets/marxim-nat20.svg",
+      "1": "assets/marxim-nat1.svg"
     }
   },
-  "effects": {},
+  "effects": {
+    "crit": {
+      "preset": "dawnHammer",
+      "dice": [
+        "d20"
+      ],
+      "value": "max",
+      "hammerColor": "#d9a942",
+      "emblem": "themes/puck-offs/assets/marxim-hands.svg",
+      "gold": "#f2cf6a",
+      "hot": "#fff6dc",
+      "crimson": "#b3261e",
+      "sea": "#2f8c8a",
+      "foam": "#e9fbf6"
+    },
+    "fumble": {
+      "preset": "drizzle",
+      "dice": [
+        "d20"
+      ],
+      "value": "min"
+    }
+  },
   "edge": "none",
-  "underline69": true
+  "underline69": true,
+  "stageBackground": "#14121a"
 }
