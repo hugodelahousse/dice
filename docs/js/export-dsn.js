@@ -208,10 +208,12 @@ const SET_DEFAULTS = ${defaults};
 console.info(${JSON.stringify(`%c${title} — Dice Forge build ${version}`)}, 'color:#b79cff');
 
 // ---------- effects follow the dice set ----------
-// When a player picks one of our character sets for their d20 and saves Dice So Nice's settings, the set's own crit and
-// fumble replace those of our other character sets in their effects list. Other lines (other modules' effects, damage
-// sets, sounds) are never touched. Each player can turn it off ("Effects follow my dice set"). Every Dice Forge module
-// shares one coordinator (the first one loaded owns the setting and the hooks), so packs and single sets agree.
+// When a player switches their d20 to one of our character sets and saves Dice So Nice's settings, the set they were
+// following loses its crit and fumble lines, and the new set's take their place. Overrides always win: a crit or fumble
+// slot the player filled with anything else (another set's effect, another module's) is left alone, and nothing changes
+// until they switch sets again (also across reloads: the set being followed is kept in a user flag). Each player can
+// turn it off ("Effects follow my dice set"). Every Dice Forge module shares one coordinator (the first one loaded
+// owns the setting and the hooks), so packs and single sets agree.
 const SWAP = (globalThis.__diceForgeSwap ||= { owner: ${JSON.stringify(moduleId)}, sets: new Map(), effects: new Set() });
 if (SWAP.owner === ${JSON.stringify(moduleId)}) {
   const SETTING = 'followSet';
@@ -219,37 +221,53 @@ if (SWAP.owner === ${JSON.stringify(moduleId)}) {
   const flag = (k) => game.user.getFlag('dice-so-nice', k);
   // the dice set on the player's d20 (its own tab, else the global one)
   const d20System = () => { const a = flag('appearance') || {}; return a.d20?.system || a.global?.system || null; };
-  let last;
+  let lastSystem;
   async function currentList() {
     if (flag('saved')?.sfx) return foundry.utils.deepClone(flag('sfxList') || []);
     // never saved: they're on the packages' default lines, so start from those
     try { const m = await import('../../../dice-so-nice/module/sfx/DiceSFXManager.js'); return foundry.utils.deepClone(m.DiceSFXManager?.DEFAULT_LINES || []); } catch { return []; }
   }
-  async function follow({ firstLoad = false } = {}) {
+  // two lines fire on the same roll (same die type, a shared result)
+  const sameSlot = (a, b) => a.mode !== 'advanced' && a.diceType === b.diceType && [].concat(a.onResult).some((r) => [].concat(b.onResult).map(String).includes(String(r)));
+  // the list as it was before the latest save: a line that wasn't in it was just picked by the player
+  const lineKey = (l) => [l.diceType, [].concat(l.onResult).join('|'), l.specialEffect, l.mode || ''].join('/');
+  let known = null;
+  async function follow() {
     if (typeof game.user?.getFlag !== 'function') return; // not in Foundry (Dice Forge's previewer)
     const system = d20System();
-    const changed = system !== last;
-    last = system;
-    if (!enabled() || !changed) return;
-    const set = SWAP.sets.get(system);
-    if (!set?.effects.length) return;            // not one of our character sets: leave everything as it is
     let list = await currentList();
     if (!Array.isArray(list)) list = Object.values(list);
-    const ours = (l) => SWAP.effects.has(l.specialEffect);
-    // on load, only fill in when the player has none of our character effects yet (never undo their own choices)
-    if (firstLoad && list.some(ours)) return;
-    const next = list.filter((l) => !ours(l));
-    for (const e of set.effects) for (const t of e.triggers) next.push({ ...t, specialEffect: e.id, options: {} });
+    const before = known;
+    known = new Set(list.map(lineKey));
+    if (system === lastSystem) return;           // only a change of dice set does anything
+    lastSystem = system;
+    if (!enabled()) return;
+    const set = SWAP.sets.get(system);
+    if (!set?.effects.length) return;            // not one of our character sets: leave everything as it is
+    const followed = game.user.getFlag(SWAP.owner, 'followed');
+    if (followed === system) return;             // already following it: whatever they changed since is theirs
+    // drop the lines the set we were following put there (only those, and not ones re-picked in this very save)
+    const prevIds = new Set((SWAP.sets.get(followed)?.effects || []).map((e) => e.id));
+    const next = list.filter((l) => !(prevIds.has(l.specialEffect) && (!before || before.has(lineKey(l)))));
+    // the new set fills its slots (nat 20, nat 1) unless the player already put something there
+    let added = 0;
+    for (const e of set.effects) for (const t of e.triggers) {
+      if (next.some((l) => sameSlot(l, t))) continue;
+      next.push({ ...t, specialEffect: e.id, options: {} });
+      added++;
+    }
+    await game.user.setFlag(SWAP.owner, 'followed', system);
+    known = new Set(next.map(lineKey));
     if (JSON.stringify(next) === JSON.stringify(list)) return;
     await game.user.unsetFlag('dice-so-nice', 'sfxList');
     await game.user.setFlag('dice-so-nice', 'sfxList', next);
     await game.user.setFlag('dice-so-nice', 'saved', { ...(flag('saved') || {}), sfx: true });
-    ui.notifications?.info(set.name + ': its critical and fumble effects are now on your d20.');
+    if (added) ui.notifications?.info(set.name + ': its ' + (added > 1 ? 'critical and fumble effects are' : 'effect is') + ' now on your d20 (change it any time in Dice So Nice\\'s settings).');
   }
   Hooks.once('init', () => {
     game.settings?.register?.(SWAP.owner, SETTING, {
       name: 'Effects follow my dice set',
-      hint: "When you pick one of these character dice sets for your d20, its own critical and fumble effects replace the other sets' ones. Your other effects are never changed.",
+      hint: "When you switch your d20 to one of these character dice sets, its critical and fumble effects replace the previous set's. Effects you picked yourself are never changed.",
       scope: 'client', config: true, type: Boolean, default: true,
     });
   });
@@ -262,7 +280,7 @@ if (SWAP.owner === ${JSON.stringify(moduleId)}) {
   });
   // each module calls kick() once its sets are registered; the first check runs after the last of them
   let kickTimer = null;
-  SWAP.kick = () => { clearTimeout(kickTimer); kickTimer = setTimeout(() => follow({ firstLoad: true }).catch((e) => console.warn('Dice Forge: effects swap', e)), 500); };
+  SWAP.kick = () => { clearTimeout(kickTimer); kickTimer = setTimeout(() => follow().catch((e) => console.warn('Dice Forge: effects swap', e)), 500); };
 }
 
 let runtime = null;
