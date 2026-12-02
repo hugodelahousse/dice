@@ -1,0 +1,22 @@
+{
+  "id": "legoless-starlit",
+  "name": "Legoless \u2014 Starlit",
+  "description": "(placeholder, being built)",
+  "foreground": "#D9E6F5",
+  "background": "#131017",
+  "outline": "none",
+  "material": "glass",
+  "sculpt": [
+    {
+      "kind": "nightveil"
+    }
+  ],
+  "labels": {
+    "d20": {
+      "20": "assets/legoless-nat20.svg"
+    }
+  },
+  "effects": {},
+  "edge": "none",
+  "underline69": true
+}

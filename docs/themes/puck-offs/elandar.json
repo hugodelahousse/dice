@@ -1,0 +1,22 @@
+{
+  "id": "elandar-gale",
+  "name": "Elandar \u2014 Gale",
+  "description": "(placeholder, being built)",
+  "foreground": "#CFC3A2",
+  "background": "#3F4A2E",
+  "outline": "none",
+  "material": "glass",
+  "sculpt": [
+    {
+      "kind": "gale"
+    }
+  ],
+  "labels": {
+    "d20": {
+      "20": "assets/elandar-nat20.svg"
+    }
+  },
+  "effects": {},
+  "edge": "none",
+  "underline69": true
+}

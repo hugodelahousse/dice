@@ -1,0 +1,22 @@
+{
+  "id": "marxim-oni-bane",
+  "name": "Marxim \u2014 Oni Bane",
+  "description": "(placeholder, being built)",
+  "foreground": "#8C1C1C",
+  "background": "#A6A9AD",
+  "outline": "none",
+  "material": "glass",
+  "sculpt": [
+    {
+      "kind": "oath"
+    }
+  ],
+  "labels": {
+    "d20": {
+      "20": "assets/marxim-nat20.svg"
+    }
+  },
+  "effects": {},
+  "edge": "none",
+  "underline69": true
+}
