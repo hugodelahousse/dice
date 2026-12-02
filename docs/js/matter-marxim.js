@@ -1,7 +1,7 @@
 // =====================================================================================================
 // MARXIM (sculpt kind `oath`): a die of battered holy plate. Worn steel, hammered and dented where blows landed, its
-// edges trimmed in gold inlay; Ilmater's red cord binds it round its seams, knotted at one corner, the loose ends
-// hanging (real gravity, they swing when the die moves); still wet from the shower (he showers in his armour):
+// edges trimmed in gold inlay; Ilmater's red cord binds it round its seams, its ends meeting under a gold clasp at one
+// corner; still wet from the shower (he showers in his armour):
 // beads on the steel, drops running down whichever way it lies, a drop now and then falling off its lowest corner.
 // And his oath burns inside it: light pours through every dent and crack, breathing like a man at prayer. The crit
 // (fx-marxim `_oathbreaker`) floods it through the cracks; userData.oathFlare(k) / userData.oathSoak(k) are its hooks.
@@ -369,29 +369,19 @@ export function oath(poly, o, geometry) {
       const band = new THREE.Mesh(new THREE.TubeGeometry(curve, loop.length * 16, cr, 7, true), cordMat);
       band.castShadow = true; band.name = 'cord';
       g.add(band);
-      // the knot: on the loop's highest corner (seen from `axis`), a little wrapped bundle
+      // where the cord's ends meet, on the loop's highest corner (seen from `axis`): a gold clasp, a low domed boss
+      // with a fine rim, tucked over the corner (no loose ends: hanging tails read as untidy)
       const kv = pts.reduce((best, p) => (p.dot(axis) > best.dot(axis) ? p : best), pts[0]);
-      knotLocal = kv.clone().addScaledVector(kv.clone().normalize(), cr * 0.5);
-      const knotGeo = new THREE.TorusKnotGeometry(cr * 1.3, cr * 0.75, 40, 6, 2, 3);
-      const knot = new THREE.Mesh(knotGeo, cordMat);
-      knot.position.copy(knotLocal); knot.lookAt(knotLocal.clone().multiplyScalar(2)); knot.castShadow = true;
-      g.add(knot);
-      // two loose ends: chains of points under gravity, in the level frame
-      const tailTex = cordTexture().clone(); tailTex.needsUpdate = true; tailTex.repeat.set(9, 1);
-      const tailMat = new THREE.MeshStandardMaterial({ color: cordMat.color, map: tailTex, roughness: 0.72, bumpMap: tailTex, bumpScale: 1.5 });
-      const NP = 10;
-      for (let t = 0; t < 2; t++) {
-        const mesh = liveTube(NP, cr * 0.9, 6, tailMat);
-        mesh.castShadow = true;
-        lv.add(mesh);
-        const L = R * (0.62 + 0.18 * t) / (NP - 1);
-        const P = Array.from({ length: NP }, () => new THREE.Vector3()), Q = Array.from({ length: NP }, () => new THREE.Vector3());
-        // a gold aglet at the end
-        const tip = new THREE.Mesh(new THREE.CylinderGeometry(cr * 1.05, cr * 0.7, cr * 3.2, 10), new THREE.MeshStandardMaterial({ color: o.gold || '#c9a04a', metalness: 0.7, roughness: 0.35, emissive: new THREE.Color('#3a2400') }));
-        tip.castShadow = true;
-        lv.add(tip);
-        tails.push({ mesh, tip, P, Q, L, side: t ? 1 : -1, init: false });
-      }
+      const nk = kv.clone().normalize();
+      const goldMat = new THREE.MeshStandardMaterial({ color: o.gold || '#c9a04a', metalness: 0.85, roughness: 0.3, emissive: new THREE.Color('#3a2400') });
+      const clasp = new THREE.Group();
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(cr * 2.1, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.45, 1), goldMat);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(cr * 2.1, cr * 0.32, 8, 32).rotateX(Math.PI / 2), goldMat);
+      dome.castShadow = rim.castShadow = true;
+      clasp.add(dome, rim);
+      clasp.position.copy(kv).addScaledVector(nk, cr * 0.35);
+      clasp.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), nk);
+      g.add(clasp);
     }
   }
 
