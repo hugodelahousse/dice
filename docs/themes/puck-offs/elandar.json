@@ -1,11 +1,36 @@
 {
   "id": "elandar-gale",
   "name": "Elandar \u2014 Gale",
-  "description": "(placeholder, being built)",
-  "foreground": "#CFC3A2",
-  "background": "#3F4A2E",
+  "description": "A die made of a gust: clear glass with a vortex of wind and gold leaf turning inside, wind racing over its skin, autumn leaves whirling round it. A nat 20 is a Flurry of Blows.",
+  "category": "Puck offs",
+  "foreground": "#f4ead0",
+  "background": "#6f7d52",
   "outline": "none",
+  "edge": "none",
   "material": "glass",
+  "surface": {
+    "transmission": 1,
+    "roughness": 0.06,
+    "thickness": 1.4,
+    "ior": 1.45,
+    "attenuationColor": "#c4cfa6",
+    "attenuationDistance": 3.5,
+    "clearcoat": 1,
+    "clearcoatRoughness": 0.04
+  },
+  "engrave": {
+    "depth": 3
+  },
+  "font": {
+    "family": "Philosopher",
+    "weight": 700,
+    "url": "https://fonts.googleapis.com/css2?family=Philosopher:wght@700&display=swap"
+  },
+  "fontScale": {
+    "d20": 1.05,
+    "d6": 1.1
+  },
+  "underline69": true,
   "sculpt": [
     {
       "kind": "gale"
@@ -13,10 +38,39 @@
   ],
   "labels": {
     "d20": {
-      "20": "assets/elandar-nat20.svg"
+      "20": {
+        "src": "assets/elandar-gale-nat20.svg"
+      },
+      "1": {
+        "src": "assets/elandar-gale-nat1.svg"
+      }
     }
   },
-  "effects": {},
-  "edge": "none",
-  "underline69": true
+  "effects": {
+    "crit": {
+      "preset": "galeFlurry",
+      "dice": [
+        "d20"
+      ],
+      "value": "max",
+      "colors": [
+        "#fff1c8",
+        "#e7b866",
+        "#c9562a"
+      ]
+    },
+    "fumble": {
+      "preset": "windfall",
+      "dice": [
+        "d20"
+      ],
+      "value": "min",
+      "colors": [
+        "#8f8770",
+        "#c9562a"
+      ]
+    }
+  },
+  "stageBackground": "#15160f",
+  "opacity": 1
 }
