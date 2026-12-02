@@ -3,6 +3,7 @@
 // - Foundry-ish globals (Hooks, game, foundry, CONFIG, ui) and a game.dice3d stand-in collect what the pack registers
 // - registrations are converted into Dice Forge themes; special effects (DiceSFX classes) are kept to run in our scene
 import { DiceSystem } from './api.js';
+import { DiceFactoryStandIn } from './factory.js';
 
 const SITE = new URL('../../', import.meta.url); // site root (where index.html and sw.js live)
 const CACHE = 'dsn-packs-v1';
@@ -27,14 +28,25 @@ class HooksImpl {
   on(name, fn) { const id = this.nextId++; (this.events.get(name) || this.events.set(name, []).get(name)).push({ id, fn }); return id; }
   once(name, fn) { const id = this.on(name, fn); this.onceIds.add(id); return id; }
   off(name, fnOrId) { const l = this.events.get(name) || []; this.events.set(name, l.filter((h) => h.fn !== fnOrId && h.id !== fnOrId)); }
-  async callAllAsync(name, ...args) {
-    for (const h of [...(this.events.get(name) || [])]) {
-      if (this.onceIds.has(h.id)) this.off(name, h.id);
-      await h.fn(...args);
+  // Foundry's semantics: handlers run synchronously, one after the other, and are NOT awaited (an async handler's
+  // continuation runs later, interleaved with the next handlers); a handler that throws is logged and the others still
+  // run. this.async collects the promises async handlers return, so loadPack can wait for them to settle and report
+  // their rejections (in Foundry: an unhandled rejection in the console, and the rest of that handler never runs).
+  _run(h, name, args) {
+    if (this.onceIds.has(h.id)) this.off(name, h.id);
+    try {
+      const r = h.fn(...args);
+      if (r && typeof r.then === 'function') this.async.push(Promise.resolve(r).catch((e) => { console.error(`Error in async hooked function for hook '${name}':`, e); throw new Error(`${name}: ${e.message}`); }));
+      return r;
+    } catch (e) {
+      console.error(`Error thrown in hooked function for hook '${name}':`, e);
+      this.errors.push(`${name}: ${e.message}`);
     }
   }
-  callAll(name, ...args) { for (const h of [...(this.events.get(name) || [])]) { if (this.onceIds.has(h.id)) this.off(name, h.id); h.fn(...args); } return true; }
-  call(name, ...args) { for (const h of [...(this.events.get(name) || [])]) { if (this.onceIds.has(h.id)) this.off(name, h.id); if (h.fn(...args) === false) return false; } return true; }
+  callAll(name, ...args) { for (const h of [...(this.events.get(name) || [])]) this._run(h, name, args); return true; }
+  call(name, ...args) { for (const h of [...(this.events.get(name) || [])]) if (this._run(h, name, args) === false) return false; return true; }
+  async = [];
+  errors = [];
 }
 
 class Dice3DStandIn {
@@ -48,8 +60,19 @@ class Dice3DStandIn {
     this.sfxDefaults = [];
     this.sfxTriggers = {};
     this.pending = [];
-    this.uniforms = { time: { value: 0 } };
-    this.DiceFactory = { baseScale: 0.016, systems: this.systems };
+    // Dice So Nice's shared uniforms (the scene points globalBloom at its own glow-pass flag, see DiceScene.attachDsn)
+    this.uniforms = { time: { value: 0 }, globalBloom: { value: 0 }, bloomStrength: { value: 1.1 }, bloomRadius: { value: 0.2 }, bloomThreshold: { value: 0 } };
+    // builds the dice the way Dice So Nice does, so the pack's DiceFactory.create wrapper runs on them
+    this.DiceFactory = new DiceFactoryStandIn(this);
+    this.box = null; // set by the scene: { scene, camera, renderer, dicefactory, diceScene, volume, … }
+    this.packId = null;
+    this.manifest = {};
+  }
+  /** The Dice Forge theme one registered system describes (labels, colours, font). */
+  themeFor(system) {
+    const t = toThemes(this, this.packId, this.manifest, [], system)[0];
+    if (!t) throw new Error(`no dice registered for system "${system}"`);
+    return t;
   }
   isEnabled() { return true; }
   addSystem(system) {
@@ -63,12 +86,20 @@ class Dice3DStandIn {
     this.systems.get(preset.system)?.dice.set(preset.type, preset);
   }
   addDiceShape(bundle) { this.shapes[bundle?.name] = bundle; return true; }
+  // as in Dice So Nice: registering does not initialise the effect. init() runs when it first plays, or at start-up
+  // for effects already on the user's list (its defaults, here): see initListedSFX and DiceScene.playSFX.
   addSFXMode(cls) {
-    if (!cls?.id) return Promise.resolve();
+    if (!cls?.id) return;
     this.sfxModes[cls.id] = cls;
-    const p = Promise.resolve(cls.init?.()).catch((e) => console.warn('SFX init failed', cls.id, e));
-    this.pending.push(p);
-    return p;
+  }
+  /** init() once per class, like Dice So Nice's DiceSFXManager.addSFXMode; errors are the effect's to report. */
+  initSFX(cls) {
+    if (!cls.__forgeInit) cls.__forgeInit = Promise.resolve().then(() => cls.init?.());
+    return cls.__forgeInit;
+  }
+  initListedSFX() {
+    const ids = new Set(this.sfxDefaults.map((l) => l.specialEffect));
+    return Promise.all([...ids].filter((id) => this.sfxModes[id]).map((id) => this.initSFX(this.sfxModes[id])));
   }
   addSFXDefaults(lines) { this.sfxDefaults.push(...(lines || [])); }
   addSFXTrigger(id, name, results) { this.sfxTriggers[id] = { name, results }; }
@@ -186,10 +217,20 @@ export async function loadPack(source) {
       document.head.appendChild(s);
     });
   }
-  for (const hook of ['init', 'i18nInit', 'setup', 'ready', 'diceSoNiceInit', 'diceSoNiceReady']) {
-    try { await Hooks.callAllAsync(hook, hook.startsWith('diceSoNice') ? dice3d : undefined); } catch (e) { warnings.push(`${hook}: ${e.message}`); console.error(e); }
-  }
-  await Promise.all(dice3d.pending);
+  dice3d.packId = id;
+  dice3d.manifest = manifest;
+  // Foundry's order, none of it awaited: init, i18nInit, setup, ready (Hooks.callAll); Dice So Nice builds game.dice3d
+  // in "ready" and calls diceSoNiceInit from its constructor, then diceSoNiceReady once its textures are loaded
+  // (Hooks.call). Async handlers keep running after that, as in Foundry; we wait for them before reading what they
+  // registered.
+  for (const hook of ['init', 'i18nInit', 'setup', 'ready']) Hooks.callAll(hook);
+  Hooks.call('diceSoNiceInit', dice3d);
+  await new Promise((r) => setTimeout(r, 0)); // Dice So Nice loads its textures in between
+  Hooks.call('diceSoNiceReady', dice3d);
+  for (const r of await Promise.allSettled(Hooks.async)) if (r.status === 'rejected') warnings.push(r.reason.message);
+  warnings.push(...Hooks.errors);
+  // then Dice So Nice initialises the effects already on the user's list (here: the packs' defaults)
+  await dice3d.initListedSFX().catch((e) => { warnings.push(`special effect init: ${e.message}`); console.error(e); });
 
   const themes = toThemes(dice3d, id, manifest, warnings);
   const sfx = Object.fromEntries(Object.values(dice3d.sfxModes).map((c) => [c.id, { name: game.i18n.localize(c.specialEffectName || c.id), cls: c }]));
@@ -210,10 +251,11 @@ const asset = (p) => (p ? new URL(String(p).replace(/^\//, ''), SITE).href : nul
 const hex = (n) => (typeof n === 'number' ? '#' + n.toString(16).padStart(6, '0') : n);
 const first = (v) => (Array.isArray(v) ? v[0] : v);
 
-function toThemes(dice3d, packId, manifest, warnings) {
+function toThemes(dice3d, packId, manifest, warnings, only = null) {
   const themes = [];
   const colorsets = Object.values(dice3d.colorsets);
   for (const system of dice3d.systems.values()) {
+    if (only && system.id !== only) continue;
     const presets = dice3d.presets.filter((p) => p.system === system.id);
     if (!presets.length) continue;
     const csName = presets.find((p) => p.colorset)?.colorset;

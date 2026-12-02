@@ -50,19 +50,20 @@ export class DiceSystem {
   fire(type, event) { for (const l of this._listeners) if (l.type === type) l.fn(event); }
   getCacheString(appearance) { return this._id + JSON.stringify(appearance || {}); }
 
+  // as in Dice So Nice 6: callbacks only run for dice types this system has presets for. The factory then replaces
+  // material.onBeforeCompile with its own shader hook, which calls beforeShaderCompile(): a callback that sets
+  // onBeforeCompile itself is overwritten there, so the stand-in factory does the same (docs/js/dsn/factory.js).
   processMaterial(diceType, material, appearance) {
-    for (const cb of this._registeredProcessMaterialCallbacks) cb(diceType, material, appearance);
-    material.userData.diceType = diceType;
-    material.userData.system = this._id;
-    material.userData.appearance = appearance;
-    if (this._registeredBeforeShaderCompileCallbacks.length) {
-      const prev = material.onBeforeCompile;
-      material.onBeforeCompile = (shader, renderer) => {
-        prev?.call(material, shader, renderer);
-        for (const cb of this._registeredBeforeShaderCompileCallbacks) cb(shader, material, diceType, appearance);
-      };
+    if (this._dice.has(diceType)) {
+      for (const cb of this._registeredProcessMaterialCallbacks) cb(diceType, material, appearance);
+      material.userData.diceType = diceType;
+      material.userData.system = this._id;
+      material.userData.appearance = appearance;
     }
     return material;
+  }
+  beforeShaderCompile(shader, material) {
+    for (const cb of this._registeredBeforeShaderCompileCallbacks) cb(shader, material, material.userData.diceType, material.userData.appearance);
   }
   registerProcessMaterialCallback(cb) { this._registeredProcessMaterialCallbacks.push(cb); }
   registerBeforeShaderCompileCallback(cb) { this._registeredBeforeShaderCompileCallbacks.push(cb); }
@@ -100,7 +101,8 @@ export class DiceSFX {
     this.destroyed = false;
     this.enableGC = false;
     this.renderReady = false;
-    this.volume = (dicemesh.options?.secret && box.muteSoundSecretRolls) || this.options.muteSound ? 0 : box.volume;
+    // (not optional: Dice So Nice reads dicemesh.options.secret, so a die without options throws there too)
+    this.volume = (dicemesh.options.secret && box.muteSoundSecretRolls) || this.options.muteSound ? 0 : box.volume;
   }
 
   static async init() { return true; }
