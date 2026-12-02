@@ -14,7 +14,9 @@ import { ForgeStage, warmUp } from './forge-runtime.js';
 import { MATERIAL_PRESETS } from './materials.js';
 import { decorate, isAnimated, numeralMask } from './sculpt.js';
 import { renderAtlas, bodyOpacity, isTranslucent, shapeOf, normalizeTheme, loadThemeAssets } from './faces.js';
-import { DSN_D6_EDGE } from './dsn/factory.js';
+import { DSN_D6_EDGE, autoBaseScale } from './dsn/factory.js';
+
+const D6_EDGE_UNITS = (2 * 1.25) / Math.sqrt(3); // our d6 edge, in units
 
 
 // Dim studio with a few small softboxes, placed so flat faces looking at the camera
@@ -85,6 +87,9 @@ export class DiceScene {
 
     const scene = (this.scene = new THREE.Scene());
     this.setBackground('#1d1a24');
+    // meters per unit. S (a 16 mm d6) for Dice Forge's own dice, which themes are tuned at; a pack's dice are shown at
+    // the size Dice So Nice gives them on a board this big (setWorldScale)
+    this.S = S;
     const units = (this.units = new THREE.Group());
     units.scale.setScalar(S);
     scene.add(units);
@@ -163,6 +168,7 @@ export class DiceScene {
     const assets = await loadThemeAssets(t, baseUrl);
     this.theme = t;
     this.assets = assets;
+    if (this.dsn) this._dsnScale(); // a pack's set is shown at Dice So Nice's size, ours at S
     for (const m of this.matCache.values()) {
       [...m, ...(m.back || [])].forEach((x) => { x.map?.dispose(); x.emissiveMap?.dispose(); x.bumpMap?.dispose(); x.dispose(); });
     }
@@ -180,10 +186,36 @@ export class DiceScene {
   attachDsn(dice3d) {
     this.dsn = dice3d;
     dice3d.uniforms.globalBloom = this.globalBloom; // one glow-pass flag, read by dice shaders and effects alike
-    // the board scale that makes Dice So Nice's dice the size of ours (a d6 edge of 16 mm, its default baseScale)
-    dice3d.DiceFactory.setScale((S * (2 * 1.25)) / Math.sqrt(3) / DSN_D6_EDGE);
     dice3d.box = this._dsnBoxFor(dice3d.DiceFactory);
     this._dsnCache = { type: 'board' };
+    this._dsnScale();
+  }
+
+  /**
+   * Dice So Nice's board scale for this canvas (autoscale, its default): its dice are that big in meters, and the
+   * scene takes the matching world scale while a pack's set is shown, so the module's dice sit in the layout at the
+   * exact world size they have in Foundry on a screen this size. Dice Forge's own dice stay at S.
+   */
+  _dsnScale() {
+    const packShown = !!(this.dsn && this.theme?.dsn);
+    const el = this.renderer.domElement;
+    const base = autoBaseScale(el.clientWidth || this.container.clientWidth || 1, el.clientHeight || this.container.clientHeight || 1);
+    if (this.dsn) this.dsn.DiceFactory.setScale(base);
+    this.dsnFraming = packShown; // and Dice So Nice's camera: its d6 edge spans the diagonal/26 (ours is closer)
+    this.setWorldScale(packShown ? (base * DSN_D6_EDGE) / D6_EDGE_UNITS : S);
+  }
+
+  /** Meters per unit: the units group, dice roots, shadow camera and particle sizes follow. */
+  setWorldScale(s) {
+    if (s === this.S) return;
+    this.S = s;
+    this.units.scale.setScalar(s);
+    Object.assign(this.key.shadow.camera, { left: -16 * s, right: 16 * s, top: 16 * s, bottom: -16 * s, near: 1 * s, far: 50 * s });
+    this.key.shadow.camera.updateProjectionMatrix();
+    this.fx.worldScale = s;
+    for (const d of this.dice) if (!d.dsnBuilt) d.root.scale.setScalar(s);
+    this._sfxBox = null;
+    this._resize();
   }
 
   /** What Dice So Nice hands special effects as `box` (its DiceBox): scene, camera, renderer, factory, sound. */
@@ -208,7 +240,7 @@ export class DiceScene {
       d.mesh.layers.enableAll();
       d.mesh.userData.die = d;
       d.root.add(d.mesh);
-      d.root.scale.setScalar(S);
+      d.root.scale.setScalar(this.S);
       d.dsnBuilt = false;
       d.sculpt = d.back = null;
     }
@@ -339,7 +371,7 @@ export class DiceScene {
   playSFX(id, die, options = {}) {
     const cls = this.sfx[id];
     if (!cls || !die) return false;
-    const box = this.dsn?.box || (this._sfxBox ||= this._dsnBoxFor({ baseScale: (S * (2 * 1.25)) / Math.sqrt(3) / DSN_D6_EDGE }));
+    const box = this.dsn?.box || (this._sfxBox ||= this._dsnBoxFor({ baseScale: (this.S * D6_EDGE_UNITS) / DSN_D6_EDGE }));
     const delay = this.sfxDelay ?? 100 + Math.floor(Math.random() * 751);
     this.lastSFX = (async () => {
       try {
@@ -375,7 +407,7 @@ export class DiceScene {
     mesh.receiveShadow = true;
     // Dice So Nice structure: a root group positioned in meters, holding the die mesh
     const root = new THREE.Group();
-    root.scale.setScalar(S);
+    root.scale.setScalar(this.S);
     root.add(mesh);
     this.scene.add(root);
     const poly = new CANNON.ConvexPolyhedron({
@@ -397,13 +429,13 @@ export class DiceScene {
 
   /** Place a die: position in units (physics space), quaternion in world space. */
   _place(d, posUnits, quat) {
-    if (posUnits) { d.pos.copy(posUnits); d.root.position.copy(posUnits).multiplyScalar(S); }
+    if (posUnits) { d.pos.copy(posUnits); d.root.position.copy(posUnits).multiplyScalar(this.S); }
     if (quat) d.root.quaternion.copy(quat);
   }
 
   /** Camera position in units (our layout maths), from the meter-space camera. */
   _camUnits() {
-    return this.camera.position.clone().divideScalar(S);
+    return this.camera.position.clone().divideScalar(this.S);
   }
 
   layoutPreview() {
@@ -431,20 +463,19 @@ export class DiceScene {
   }
 
   /**
-   * Frame like Dice So Nice: camera straight down, dice at its default size on screen. Dice So Nice makes a d6 edge
-   * span sqrt(w² + h²) / 13 pixels (its autoscale at the default 75% setting); we pull back only if the line-up
-   * wouldn't fit.
+   * Frame the dice straight down. Dice Forge's own preview shows a d6 edge over sqrt(w² + h²) / 13 pixels; a pack's
+   * set is framed like Dice So Nice frames it in Foundry (its camera sees twice the board height, so a d6 edge of
+   * 1.042 base scales covers 1.042 · sqrt(w² + h²) / 26 pixels). We pull back only if the line-up wouldn't fit.
    */
   _fitCamera(cols, rows, gap) {
     const el = this.renderer.domElement;
     const wpx = el.clientWidth || this.container.clientWidth || 1, hpx = el.clientHeight || this.container.clientHeight || 1;
-    const d6EdgeUnits = (2 * 1.25) / Math.sqrt(3);
-    const frac = Math.hypot(wpx, hpx) / 13 / hpx; // d6 edge as a fraction of screen height
-    let visH = d6EdgeUnits / frac; // visible height in units at the table
+    const frac = (Math.hypot(wpx, hpx) * (this.dsnFraming ? DSN_D6_EDGE / 26 : 1 / 13)) / hpx; // d6 edge / screen height
+    let visH = D6_EDGE_UNITS / frac; // visible height in units at the table
     const needH = rows * gap + 1, needW = cols * gap + 1;
     visH = Math.max(visH, needH, needW / this.camera.aspect);
     const tan = Math.tan((this.camera.fov * Math.PI) / 360);
-    const height = ((visH / 2) / tan) * S;
+    const height = ((visH / 2) / tan) * this.S;
     this.camera.position.set(0, height, 0);
     this.camera.near = height / 50;
     this.camera.far = height * 3;
@@ -462,7 +493,7 @@ export class DiceScene {
     for (const [x, y] of [[-0.88, -0.8], [0.88, -0.8], [-0.88, 0.62], [0.88, 0.62]]) {
       this.raycaster.setFromCamera(new THREE.Vector2(x, y), this.camera);
       const p = new THREE.Vector3();
-      if (this.raycaster.ray.intersectPlane(plane, p)) pts.push(p.divideScalar(S));
+      if (this.raycaster.ray.intersectPlane(plane, p)) pts.push(p.divideScalar(this.S));
     }
     if (pts.length < 4) return { minX: -10, maxX: 10, minZ: -8, maxZ: 8 };
     // use the narrower (far) width so dice stay in view
@@ -568,7 +599,7 @@ export class DiceScene {
         const shift = hit.sub(hit2); shift.y = 0;
         cam.position.add(shift); tgt.add(shift);
         const b = this.bounds, lim = (v, lo, hi) => (lo < hi ? THREE.MathUtils.clamp(v, lo, hi) : v);
-        if (b) { const cx = lim(tgt.x / S, b.minX, b.maxX) * S, cz = lim(tgt.z / S, b.minZ, b.maxZ) * S; cam.position.x += cx - tgt.x; cam.position.z += cz - tgt.z; tgt.x = cx; tgt.z = cz; }
+        if (b) { const S = this.S, cx = lim(tgt.x / S, b.minX, b.maxX) * S, cz = lim(tgt.z / S, b.minZ, b.maxZ) * S; cam.position.x += cx - tgt.x; cam.position.z += cz - tgt.z; tgt.x = cx; tgt.z = cz; }
       }
       cam.updateMatrixWorld();
       pinch = m;
@@ -663,8 +694,8 @@ export class DiceScene {
     if (!this.walls.length) this._buildWalls();
     this.raycaster.setFromCamera(ndc, this.camera);
     const p = new THREE.Vector3();
-    this.raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -drag.height * S), p);
-    p.divideScalar(S);
+    this.raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -drag.height * this.S), p);
+    p.divideScalar(this.S);
     const b = this.bounds;
     p.x = THREE.MathUtils.clamp(p.x, b.minX + 1.2, b.maxX - 1.2);
     p.z = THREE.MathUtils.clamp(p.z, b.minZ + 1.2, b.maxZ - 1.2);
@@ -680,7 +711,7 @@ export class DiceScene {
     this.renderer.setSize(w, h, false);
     // particle size is in world units: convert to pixels at distance 1
     // (sizes are in units, the view is in meters)
-    this.particles.setScale((S * h * this.renderer.getPixelRatio()) / (2 * Math.tan((this.camera.fov * Math.PI) / 360)));
+    this.particles.setScale((this.S * h * this.renderer.getPixelRatio()) / (2 * Math.tan((this.camera.fov * Math.PI) / 360)));
     this.renderer.domElement.style.width = '100%';
     this.renderer.domElement.style.height = '100%';
     this.dirty = true;
@@ -847,7 +878,7 @@ export class DiceScene {
     const ours = layers.filter((l) => l.preset !== 'dsn-sfx');
     // same runner as the exported Foundry module, so the preview matches what players see
     if (ours.length && die) {
-      this._sfxBox ||= this._dsnBoxFor({ baseScale: (S * (2 * 1.25)) / Math.sqrt(3) / DSN_D6_EDGE });
+      this._sfxBox ||= this._dsnBoxFor({ baseScale: (this.S * D6_EDGE_UNITS) / DSN_D6_EDGE });
       (this.stages ||= []).push(new ForgeStage(this._sfxBox, die.mesh, ours.length === 1 ? ours[0] : ours, kind));
     }
     this.dirty = true;
@@ -936,7 +967,7 @@ export class DiceScene {
       try { inst.render(); } catch (e) { console.error(e); inst.destroyed = true; }
     }
     // screen shake: nudge the camera only for this frame's render
-    const shake = this.fx.shakeOffset().clone().multiplyScalar(S);
+    const shake = this.fx.shakeOffset().clone().multiplyScalar(this.S);
     this.camera.position.add(shake);
     this._render();
     this.camera.position.sub(shake);

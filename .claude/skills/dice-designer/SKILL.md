@@ -37,8 +37,14 @@ Films run on a stepped clock: each frame shows exactly the moment on its label, 
 **Look at every image yourself** (Read the PNG) before showing it.
 Each forge call launches a browser (~3 s), so batch: one `check a b c`, one `perf a b c`, one `sheet a b c`, rather
 than a loop of single calls.
-The renderer is Dice Forge's own, matched to Dice So Nice (camera, lighting, bloom, log depth) for speed. For new
-sculpted pieces, also render them once in Dice So Nice's real engine: `tools/dsn-harness/sculpt-run.mjs` (setup in its README).
+The renderer is Dice Forge's own, matched to Dice So Nice (camera, lighting, bloom, log depth) for speed. `check` and
+`test` load the exported module into a stand-in for Dice So Nice 6.4.5 (`docs/js/dsn/`), written from its behaviour
+(no Dice So Nice code is downloaded or run): its DiceFactory builds the pack's dice the way Foundry does (world-size
+geometry at the board's autoscale, no mesh scale, the pack's `processMaterial` callbacks and `DiceFactory.create`
+wrapper, glow-pass material swap, Foundry hook semantics, lazily started effects). They then compare each die's
+material against Dice Forge's own ("Foundry parity": roughness, clearcoat, glass depth in die radii, sculpted
+pieces…). A parity failure means players would see something different from the preview: fix the exporter, not the
+check. What the stand-in still can't reproduce is listed in README.md ("How close is the preview to Foundry?").
 
 ## 1. Read the brief → design language
 
