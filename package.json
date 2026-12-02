@@ -7,6 +7,10 @@
   "scripts": {
     "forge": "node tools/forge.mjs",
     "test": "node tools/test-roundtrip.mjs",
+    "serve": "node tools/serve.mjs",
     "publish-modules": "node tools/publish-modules.mjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.65.2"
   }
 }

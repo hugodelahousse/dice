@@ -20,7 +20,9 @@ Dice So Nice! colorset + dice presets when exported.
   "material": "iridescent",              // plastic|metal|glass|wood|chrome|stone|velvet|resin|frosted|pristine|iridescent
   "surface": { "roughness": 0.24, "metalness": 0.92 }, // optional fine-tuning of the material
                                          // (roughness, metalness, clearcoat, clearcoatRoughness, sheen, iridescence)
-  "engrave": { "depth": 2.5 },           // optional: numerals and images are carved into the body (bump map)
+  "engrave": { "depth": 2.5 },           // optional: numerals and images are carved into the body (bump map);
+                                         //   "bevel": 0–1 softens the walls into a bevel (depth 6 + bevel 0.5 = deep
+                                         //   carved numerals). Clearcoat hides engraving: leave it off on engraved sets
   "opacity": 0.6,                        // optional body opacity 0.15–1 (numerals stay solid; far faces show
                                          // through). Default 1, or glass 0.55 / frosted 0.8 / resin 0.85.
                                          // A #rrggbbaa background also works (per-face alpha with arrays).
@@ -78,8 +80,12 @@ Dice So Nice! colorset + dice presets when exported.
                              //   corners ("rate" redraws/s, "bolts" frequency, "glow")
     { "kind": "stormcloud" },// a storm the die can barely hold: cloud billowing out past its edges, flashes inside, a
                              //   pressure ripple over the skin and out through the air ("period" s, "ripple", "billow", "cloud")
-    { "kind": "force" }      // solid force: a hexagonal lattice rippling on the skin, the die's shape turning inside in
+    { "kind": "force" },     // solid force: a hexagonal lattice rippling on the skin, the die's shape turning inside in
                              //   light ("cells", "period" s between impacts, "core" size)
+    // more "made of" kinds, each in its own module (docs/js/matter-<kind>.js; options are read at the top of the builder):
+    // "psyche" (psychic), "panels" (radiant: alabaster panels around a core of light), and the character sets "gale"
+    // (Elandar), "codex" (Yashid), "oath" (Marxim), "nightveil" (Legoless), "dunamancy" and "grimoire" (Fenwick).
+    // New kinds: `node tools/forge.mjs kind <name>` scaffolds and registers one.
   ],                                     // pair glowing insides with a see-through body: "surface": { "transmission": 1, … }
   "stageBackground": "#1d1a24"           // optional: preview backdrop only (not exported)
 }

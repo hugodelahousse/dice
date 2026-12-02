@@ -5,7 +5,8 @@
 //   forge render <theme> [--dice d20,d12,d6] [--show 20] [--closeup 0.7] [--size 1100x520] [--out file.png]
 //   forge sheet  <theme> [<theme> …] [--dice …] [--out file.png]          one labelled row per theme
 //   forge film   <theme> [--effect crit|fumble|idle] [--times 300,800,1500,2500] [--dice d20] [--out file.png]
-//                one contact sheet of an effect over time (idle = the dice's own animation, e.g. fireworks)
+//                one contact sheet of an effect over time (idle = the dice's own animation, e.g. fireworks). Time is
+//                stepped, so each frame shows exactly its label's moment (--realtime: wall clock, --step ms: tick size)
 //   forge check  <theme> [<theme> …]         validate, export as a Dice So Nice module, load it back, play effects
 //   forge perf   <theme> [<theme> …] [--profile] [--size 1440x900] [--budget 16.7] [--try '<js run first>']
 //                frame time on the REAL GPU (not the software renderer): a full set of dice, idle and during the
@@ -15,6 +16,8 @@
 //   forge export <theme> [--out file.zip]    the Foundry module for one theme
 //   forge link   <theme>                     a previewer URL with the whole theme in it (share with a human)
 //   forge new    <id> [--from <theme>] [--dir docs/themes/<folder>]    start a theme from another one
+//   forge kind   <name>                      scaffold a new sculpt kind: docs/js/matter-<name>.js (the die's build) and
+//                fx-<name>.js (its crit / fumble set pieces), registered in matter.js, fx3d.js and the exporter
 //   forge list                               themes registered in docs/themes/index.json
 //
 // <theme> is a theme id from docs/themes/index.json or a path to a theme .json file.
@@ -74,9 +77,17 @@ const [W, H] = String(opt.size || '1100x520').split('x').map(Number);
 const scale = +(opt.scale || 2);
 
 /** A page showing a theme; errors are collected and reported. */
-async function open(t, { dice = opt.dice || 'd4,d6,d8,d10,d12,d20,d%', spin = false, w = W, h = H } = {}) {
+async function open(t, { dice = opt.dice || 'd4,d6,d8,d10,d12,d20,d%', spin = false, w = W, h = H, virtualClock = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: scale, acceptDownloads: true });
   const page = await ctx.newPage();
+  // a clock the caller can freeze and step (films): performance.now() and requestAnimationFrame run in real time until
+  // window.__vt is set, then time only moves when the caller advances it, so a frame's label is its true effect time
+  if (virtualClock) await page.addInitScript(() => {
+    const real = performance.now.bind(performance), raf = window.requestAnimationFrame.bind(window);
+    window.__vt = null;
+    performance.now = () => (window.__vt == null ? real() : window.__vt);
+    window.requestAnimationFrame = (cb) => raf((t) => { if (window.__vt == null) cb(t); });
+  });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error' && !/GL Driver|favicon|404/.test(m.text())) errors.push(m.text()); });
@@ -141,14 +152,21 @@ const commands = {
     const times = String(opt.times || (kind === 'idle' ? '500,2000,4000,6000,8000,10000' : '250,600,1000,1500,2200,3000')).split(',').map(Number);
     await start();
     opt.closeup ??= 0.6; // effects read better close
-    const { ctx, page, errors } = await open(t, { dice: opt.dice || 'd20', w: opt.size ? W : 640, h: opt.size ? H : 460, spin: kind === 'idle' });
+    const real = !!opt.realtime; // --realtime: wall-clock frames (the old way: labels drift on the slow software renderer)
+    const { ctx, page, errors } = await open(t, { dice: opt.dice || 'd20', w: opt.size ? W : 640, h: opt.size ? H : 460, spin: kind === 'idle', virtualClock: !real });
+    // stepped clock: freeze time, then run the app's own tick in fixed steps up to each frame's time
+    const step = +(opt.step || 33);
+    const advance = (ms) => page.evaluate(([ms, step]) => { const s = window.diceScene; for (let t = 0; t < ms; t += step) { window.__vt += step; s._tick(); } }, [ms, step]);
+    if (!real) { await page.evaluate(() => { window.__vt = performance.now(); }); await advance(100); }
     const start0 = Date.now();
     if (kind === 'idle') await page.evaluate(() => { const s = window.diceScene; s.spin = false; s.scene.traverse((o) => o.userData.restart?.()); });
     else if (!(await page.evaluate((k) => window.diceScene.previewEffect(k), kind))) die(`${t.id} has no ${kind} effect`);
     const cells = [];
+    let at0 = 0;
     for (const ms of times) {
-      await page.waitForTimeout(Math.max(0, ms - (Date.now() - start0)));
-      const at = Date.now() - start0;
+      if (real) await page.waitForTimeout(Math.max(0, ms - (Date.now() - start0)));
+      else { await advance(ms - at0); at0 = ms; }
+      const at = real ? Date.now() - start0 : ms;
       cells.push({ png: await page.screenshot(), w: opt.size ? W : 640, label: `${ms} ms${at - ms > 150 ? ` (taken at ${at})` : ''}` });
     }
     report(errors); await ctx.close();
@@ -277,6 +295,51 @@ const commands = {
     if (failed) process.exitCode = 1;
   },
 
+  /** Scaffold a new sculpt kind (a die "made of" something) with its own effects module, registered everywhere. */
+  async kind() {
+    const k = pos[0];
+    if (!/^[a-z][a-z0-9]*$/.test(k || '')) die('forge kind <name>   (lowercase letters and digits, e.g. "dunamancy")');
+    if (sculptKinds().has(k)) die(`sculpt kind "${k}" already exists`);
+    const K = k[0].toUpperCase() + k.slice(1), js = path.join(root, 'docs/js');
+    const matterFile = path.join(js, `matter-${k}.js`), fxFile = path.join(js, `fx-${k}.js`);
+    for (const f of [matterFile, fxFile]) if (fs.existsSync(f)) die(`${path.relative(root, f)} already exists`);
+    fs.writeFileSync(matterFile, `// =====================================================================================================
+// ${K.toUpperCase()}: the \`${k}\` sculpt kind, a die made of … (describe it). Shared helpers live in matter.js (volume, skin, cloud,
+// levelFrame, halo, bloom, shapeUniforms…) and sculpt.js (shaderMaterial, NOISE, clock…).
+// matter.js imports this module and we may import matter.js back (a cycle): only touch those imports inside functions,
+// never at the top level (they are not initialised yet when this module is evaluated).
+// =====================================================================================================
+import * as THREE from '../vendor/three.module.js';
+
+/** poly = { planes, verts, edges, inr, R } of this die (planes.length === 20 on the d20); o = the theme's sculpt options. */
+export function ${k}(poly, o, geometry) {
+  const g = new THREE.Group();
+  g.mixer = { update(dt) {} }; // called every frame: animate here
+  return g;
+}
+`);
+    fs.writeFileSync(fxFile, `// =====================================================================================================
+// ${K.toUpperCase()}: crit / fumble set pieces. Methods here are mixed into SetPieces (fx3d.js): a theme's
+// \`effects.crit.preset: "foo"\` calls \`_foo(pos, c)\`, with \`this\` the SetPieces instance (this.task, this.at, this.shake,
+// this._dim, this.shockwave, this._floorDisc, this.particles, this.sprite, this.remove, this._dieFrame…).
+// Shared helpers come from fx3d.js as \`fxKit\`. fx3d.js imports this file and we import it back (a cycle): only touch
+// fxKit inside the methods, never at the top level.
+// =====================================================================================================
+// eslint-disable-next-line no-unused-vars
+import { fxKit } from './fx3d.js';
+
+export const fx${K} = {};
+`);
+    // register: matter.js (MATTER), fx3d.js (SetPieces mixin), export-dsn.js (files shipped in the Foundry module)
+    const edit = (file, fn) => { const f = path.join(js, file), s = fs.readFileSync(f, 'utf8'), t = fn(s); if (t === s) die(`could not register ${k} in ${file}: add it by hand`); fs.writeFileSync(f, t); };
+    const afterLast = (s, re, line) => { const m = [...s.matchAll(re)].pop(); return m ? s.slice(0, m.index + m[0].length) + '\n' + line + s.slice(m.index + m[0].length) : s; };
+    edit('matter.js', (s) => afterLast(s, /^import \{ \w+ \} from '\.\/matter-[\w-]+\.js';$/gm, `import { ${k} } from './matter-${k}.js';`).replace(/(export const MATTER = \{[^}]*?)\s*\}/, `$1, ${k} }`));
+    edit('fx3d.js', (s) => afterLast(s, /^import \{ fx\w+ \} from '\.\/fx-[\w-]+\.js';$/gm, `import { fx${K} } from './fx-${k}.js';`).replace(/(Object\.assign\(SetPieces\.prototype[^)]*)\)/, `$1, fx${K})`));
+    edit('export-dsn.js', (s) => afterLast(s, /^ {2}'scripts\/js\/fx-[\w-]+\.js': '\.\/fx-[\w-]+\.js',$/gm, `  'scripts/js/matter-${k}.js': './matter-${k}.js',\n  'scripts/js/fx-${k}.js': './fx-${k}.js',`));
+    console.log(`created docs/js/matter-${k}.js and docs/js/fx-${k}.js, registered in matter.js, fx3d.js and export-dsn.js
+use it in a theme: "sculpt": [{ "kind": "${k}" }]   (then register the theme in docs/themes/index.json)`);
+  },
+
   async list() {
     for (const t of index) console.log(`${t.id.padEnd(30)} ${t.name.padEnd(28)} ${t.file}`);
   },
@@ -316,6 +379,12 @@ async function checkOne(t) {
     return !problems.length;
 }
 
+/** The sculpt kinds the renderer knows, read from sculpt.js's BUILDERS and matter.js's MATTER (no list to keep in sync). */
+function sculptKinds() {
+  const names = (file, re) => (fs.readFileSync(path.join(root, 'docs/js', file), 'utf8').match(re)?.[1] || '').split(',').map((s) => s.trim()).filter((s) => /^\w+$/.test(s));
+  return new Set([...names('sculpt.js', /const BUILDERS = \{([^}]*)\}/), ...names('matter.js', /export const MATTER = \{([^}]*)\}/)]);
+}
+
 /** Static checks: required fields, files that exist, numeral contrast. */
 function validate(t) {
   const p = [], j = t.json, dir = path.dirname(t.file);
@@ -331,8 +400,8 @@ function validate(t) {
     const seeThrough = (j.surface?.transmission ?? 0) > 0 || (j.opacity ?? 1) < 0.8;
     if (ratio < 1.6 && !j.emissive && !j.engrave && !seeThrough && (!j.outline || j.outline === 'none')) p.push(`numerals hard to read: contrast ${ratio.toFixed(1)}:1 (add an outline, a glow or "engrave", or change a colour)`);
   }
-  const kinds = { rope: 1, wire: 1, core: 1, firework: 1, flames: 1, lightning: 1, vortex: 1, rays: 1, waves: 1, body: 1, corona: 1, thunder: 1, eye: 1, storm: 1, radiance: 1, plasma: 1, sonic: 1, quake: 1, crackle: 1, acid: 1, frost: 1, necrotic: 1, fire: 1, arc: 1, stormcloud: 1, force: 1, psyche: 1, panels: 1, gale: 1, codex: 1, oath: 1, nightveil: 1, dunamancy: 1, grimoire: 1 };
-  for (const s of j.sculpt || []) if (!kinds[s.kind]) p.push(`unknown sculpt kind "${s.kind}"`);
+  const kinds = sculptKinds();
+  for (const s of j.sculpt || []) if (!kinds.has(s.kind)) p.push(`unknown sculpt kind "${s.kind}"`);
   return p;
 }
 
