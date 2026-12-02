@@ -1,17 +1,55 @@
 {
   "id": "fenwick-dunamancy",
   "name": "Fenwick — Dunamancy",
-  "description": "(placeholder, being built)",
-  "foreground": "#F1E3B8",
-  "background": "#2A1E48",
+  "description": "The Count of Time's gift: violet glass with a living brass watch movement ticking inside, gold minute tracks on every edge, faces that glitch out of time. A nat 20 stops time, rewinds the roll and bursts into branching gold timelines; a nat 1 ages the die to dust and red sand.",
+  "category": "Fenwick",
+  "foreground": "#F2D28A",
+  "background": "#C9AEEF",
   "outline": "none",
-  "material": "glass",
-  "sculpt": [
-    {
-      "kind": "dunamancy"
-    }
-  ],
-  "effects": {},
   "edge": "none",
-  "underline69": true
+  "material": "glass",
+  "surface": {
+    "transmission": 1,
+    "roughness": 0.06,
+    "thickness": 1.4,
+    "ior": 1.45,
+    "attenuationColor": "#b78ae8",
+    "attenuationDistance": 2.6,
+    "clearcoat": 1,
+    "clearcoatRoughness": 0.04
+  },
+  "engrave": { "depth": 6, "bevel": 0.5 },
+  "font": {
+    "family": "Cinzel",
+    "weight": 700,
+    "url": "https://fonts.googleapis.com/css2?family=Cinzel:wght@700&display=swap"
+  },
+  "fontScale": { "d20": 0.95, "d6": 1.0 },
+  "underline69": true,
+  "sculpt": [
+    { "kind": "dunamancy" }
+  ],
+  "labels": {
+    "d20": {
+      "20": { "src": "assets/dunamancy-nat20.svg" },
+      "1": { "src": "assets/dunamancy-nat1.svg" }
+    }
+  },
+  "effects": {
+    "crit": {
+      "preset": "timeStop",
+      "dice": ["d20"],
+      "value": "max",
+      "colors": ["#fff3cf", "#f2cf72", "#b565f2"],
+      "blue": "#7fa2ff"
+    },
+    "fumble": {
+      "preset": "timeAge",
+      "dice": ["d20"],
+      "value": "min",
+      "colors": ["#bdb2a2", "#c4472c"]
+    }
+  },
+  "stageBackground": "#120c1c",
+  "opacity": 1
 }
