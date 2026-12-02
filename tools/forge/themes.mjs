@@ -52,7 +52,7 @@ export async function link({ pos, log }) {
 export async function newTheme({ pos, opt, log }) {
   const id = pos[0];
   if (!id || !/^[a-z0-9-]+$/.test(id)) usage(id ? `bad theme id "${id}"` : 'missing <id>', 'ids are lowercase letters, digits and dashes, e.g. fenwick-ember');
-  const from = theme(opt.from || 'fenwick-midnight-fireworks');
+  const from = theme(opt.from || 'yashid-illumination');
   const dir = path.resolve(opt.dir || path.join(docs, 'themes', id.split('-')[0]));
   const file = path.join(dir, `${id}.json`);
   if (fs.existsSync(file)) usage(`${file} exists`, 'pick another id, or edit that file');

@@ -1,11 +1,5 @@
 [
   {
-    "id": "fenwick-midnight-fireworks",
-    "name": "Fenwick",
-    "file": "fenwick/midnight-fireworks.json",
-    "group": "Fenwick"
-  },
-  {
     "id": "fenwick-firebrand",
     "name": "Fenwick — Firebrand",
     "file": "fenwick/firebrand.json",
@@ -141,12 +135,6 @@
     "id": "fenwick-dunamancy",
     "name": "Fenwick — Dunamancy",
     "file": "fenwick/dunamancy.json",
-    "group": "Fenwick"
-  },
-  {
-    "id": "fenwick-grimoire",
-    "name": "Fenwick — Pyromancer's Grimoire",
-    "file": "fenwick/grimoire.json",
     "group": "Fenwick"
   }
 ]

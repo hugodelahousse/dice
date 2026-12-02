@@ -50,6 +50,8 @@ Dice So Nice! colorset + dice presets when exported.
   },
 
   "emissive": { "color": "#ffd27a", "intensity": 0.6 }, // optional: numerals/images glow
+  "gild": { "roughness": 0.22 },         // optional: numerals and images are real polished metal in the foreground
+                                         //   colour (reflections, not paint); the body keeps its own material
 
   "effects": {                           // optional particle effects (see below)
     "crit":   { "preset": "firework", "dice": ["d20"], "value": "max", "colors": ["#ffcf5c", "#cdb8ff"] },
@@ -85,7 +87,7 @@ Dice So Nice! colorset + dice presets when exported.
                              //   light ("cells", "period" s between impacts, "core" size)
     // more "made of" kinds, each in its own module (docs/js/matter-<kind>.js; options are read at the top of the builder):
     // "psyche" (psychic), "panels" (radiant: alabaster panels around a core of light), and the character sets "gale"
-    // (Elandar), "codex" (Yashid), "oath" (Marxim), "nightveil" (Legoless), "dunamancy" and "grimoire" (Fenwick).
+    // (Elandar), "codex" (Yashid), "oath" (Marxim), "nightveil" (Legoless), "dunamancy" (Fenwick).
     // New kinds: `bun forge kind <name>` scaffolds and registers one.
   ],                                     // pair glowing insides with a see-through body: "surface": { "transmission": 1, … }
   "stageBackground": "#1d1a24"           // optional: preview backdrop only (not exported)

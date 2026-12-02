@@ -23,8 +23,6 @@ const RUNTIME_FILES = {
   'scripts/js/fx-legoless.js': './fx-legoless.js',
   'scripts/js/matter-dunamancy.js': './matter-dunamancy.js',
   'scripts/js/fx-dunamancy.js': './fx-dunamancy.js',
-  'scripts/js/matter-grimoire.js': './matter-grimoire.js',
-  'scripts/js/fx-grimoire.js': './fx-grimoire.js',
   'scripts/vendor/three.module.js': '../vendor/export-three/three.module.js',
   'scripts/vendor/three.core.js': '../vendor/export-three/three.core.js',
   'scripts/vendor/GLTFLoader.js': '../vendor/export-three/GLTFLoader.js',
