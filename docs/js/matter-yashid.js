@@ -78,7 +78,7 @@ const CODEX_SKIN = `uniform float uIn[20]; uniform float uHalf; uniform float uC
 
     // 1) light through the vellum: the thin margins glow, breathing; the armillary inside throws its shadow on it
     float breath = 0.85 + 0.15 * sin(t * 1.1);
-    float L = uGlow * breath * (0.1 + 0.5 * exp(-e * 11.0)) * (1.0 - 0.7 * calm) + uFlare * (0.55 + 0.35 * exp(-e * 8.0)) * (1.0 - 0.45 * calm);
+    float L = uGlow * breath * (0.1 + 0.5 * exp(-e * 11.0)) * (1.0 - 0.97 * calm) + uFlare * (0.55 + 0.35 * exp(-e * 8.0)) * (1.0 - 0.45 * calm);
     float sh = 0.0;
     for (int i = 0; i < 3; i++) {
       vec3 N = uRingN[i]; float dn = dot(N, dl);
