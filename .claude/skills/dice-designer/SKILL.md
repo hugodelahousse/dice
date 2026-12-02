@@ -17,7 +17,7 @@ node tools/forge.mjs new <id> --from <theme>               # start from an exist
 node tools/forge.mjs render <theme> [--dice d20,d12,d6] [--show 20] [--closeup 0.7]   # one image
 node tools/forge.mjs sheet <theme> <theme> …               # variants side by side, labelled: show these to the user
 node tools/forge.mjs film <theme> --effect crit|fumble|idle [--times 300,800,1500,2500]  # animation as a contact sheet
-node tools/forge.mjs check <theme>                         # schema + contrast, export, load back in Dice So Nice, play effects
+node tools/forge.mjs check <theme> [<theme> …]             # schema + contrast, export, load back in Dice So Nice, play effects
 node tools/forge.mjs perf <theme> … [--profile]            # GPU frame time, idle + crit, vs the 60 fps budget (exits 1 if over)
 node tools/forge.mjs link <theme>                          # online previewer URL with the whole theme inside (for the user)
 node tools/forge.mjs export <theme>                        # the Foundry module zip
@@ -25,6 +25,8 @@ node tools/forge.mjs export <theme>                        # the Foundry module 
 `<theme>` is an id from `docs/themes/index.json` or a path to a theme file. Images go to `./forge-out/` at 2x
 (`--scale 1` for quick looks). `--effect idle` films the dice's own animation (sculpted fireworks…).
 **Look at every image yourself** (Read the PNG) before showing it.
+Each forge call launches a browser (~3 s), so batch: one `check a b c`, one `perf a b c`, one `sheet a b c`, rather
+than a loop of single calls. `npm test` (every theme round-trip, in parallel on the GPU) takes about 30 s.
 The renderer is Dice Forge's own, matched to Dice So Nice (camera, lighting, bloom, log depth) for speed. For new
 sculpted pieces, also render them once in Dice So Nice's real engine: `tools/dsn-harness/sculpt-run.mjs` (setup in its README).
 
