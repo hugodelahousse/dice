@@ -18,7 +18,8 @@ http.createServer((req, res) => {
   if (!f.startsWith(u.startsWith('/@abs/') ? root : docs)) { res.writeHead(403); return res.end(); }
   if (fs.existsSync(f) && fs.statSync(f).isDirectory()) f = path.join(f, 'index.html');
   if (!fs.existsSync(f)) { res.writeHead(404); return res.end(); }
-  res.writeHead(200, { 'content-type': MIME[path.extname(f).toLowerCase()] || 'application/octet-stream', 'cache-control': 'no-store' });
+  // CORS on: a live Foundry page can load a freshly built module from here (see the dice-designer skill)
+  res.writeHead(200, { 'content-type': MIME[path.extname(f).toLowerCase()] || 'application/octet-stream', 'cache-control': 'no-store', 'access-control-allow-origin': '*' });
   fs.createReadStream(f).pipe(res);
 }).listen(+(process.env.PORT || 8811), process.env.HOST || '127.0.0.1', function () {
   const { address, port } = this.address();

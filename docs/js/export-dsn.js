@@ -1,5 +1,6 @@
 // Export a theme as a Foundry VTT module for Dice So Nice!
 import { getDieGeometry } from './geometry.js';
+import { S as PREVIEW_S } from './scene.js';
 import { renderLabelImage, renderTextureImage, shapeOf, labelText, DIE_TYPES, bodyOpacity } from './faces.js';
 import { MATERIAL_PRESETS } from './materials.js';
 
@@ -348,9 +349,33 @@ function surfaceCallback(set) {
     // see-through body: also draw the inside faces (2 = DoubleSide; three.js draws back then front), so the far side
     // and its numerals show through like in Dice Forge. Without them the die only looks faded, not transparent.
     if (set.opacity < 1) { material.transparent = true; material.opacity = set.opacity; material.side = 2; }
+    // glass depth: three.js reads thickness in the die's object units and attenuationDistance in world units. Themes
+    // are tuned in Dice Forge, where a die is ~1.25 units across, scaled down by PREVIEW_S; Dice So Nice bakes its dice
+    // at ~0.04 units with no scale. Taken as is, the glass is ~30x too deep there: refraction samples far outside the
+    // die (the inside vanishes from every face not facing the camera) and the tint floods the body. Convert them per
+    // die from its real size, the first time it is drawn.
+    if (material.transmission > 0 && ('thickness' in set.surface || 'attenuationDistance' in set.surface)) {
+      const base = PREVIEW_R[diceType] || 1.25, th = set.surface.thickness, ad = set.surface.attenuationDistance;
+      let done = false;
+      const prev = material.onBeforeRender;
+      material.onBeforeRender = function (renderer, scene, camera, geometry, object, group) {
+        prev?.call(this, renderer, scene, camera, geometry, object, group);
+        if (done || !geometry || !object) return;
+        if (!geometry.boundingSphere) geometry.computeBoundingSphere();
+        const r = geometry.boundingSphere?.radius;
+        if (!(r > 0)) return;
+        const e = object.matrixWorld.elements, ws = Math.hypot(e[0], e[1], e[2]);   // the die's world scale
+        if (typeof th === 'number') this.thickness = th * r / base;                  // same depth, in die radii
+        if (typeof ad === 'number') this.attenuationDistance = ad * (r * ws) / (base * PREVIEW_S);
+        done = true;
+      };
+    }
     material.needsUpdate = true;
   };
 }
+// Dice Forge's die sizes (geometry.js) and its world scale (scene.js S), for the conversion above
+const PREVIEW_R = ${JSON.stringify(Object.fromEntries(DIE_TYPES.map((t) => [t, getDieGeometry(shapeOf(t)).radius])))};
+const PREVIEW_S = ${PREVIEW_S};
 
 Hooks.once('diceSoNiceReady', async (dice3d) => {
   const SHAPES = { d4: 'd4', d6: 'd6', d8: 'd8', d10: 'd10', d12: 'd12', d20: 'd20', d100: 'd10' };
@@ -377,7 +402,8 @@ Hooks.once('diceSoNiceReady', async (dice3d) => {
     const system = new DiceSystem(set.id, set.name, 'default', 'Dice Forge');
     system.registerProcessMaterialCallback(surfaceCallback(set));
     // the roles it claims (e.g. the "fire" damage type): dice of that role use this set unless the GM picks another
-    for (const role of set.roles || []) system.setRoleDefaults?.(role, { colorset: set.colorset.name });
+    // (the scope is per die slot, { global: {...}, d20: {...} }: Dice So Nice writes the system into each slot)
+    for (const role of set.roles || []) system.setRoleDefaults?.(role, { global: { colorset: set.colorset.name } });
     dice3d.addSystem(system, 'default');
     if (set.texture) await dice3d.addTexture(set.texture.id, { name: set.texture.name, composite: set.texture.composite, source: set.texture.source });
     await dice3d.addColorset(set.colorset, 'default');

@@ -217,6 +217,7 @@ export function nightveil(poly, o, geometry) {
   // 4) a soft violet glow round it
   const haloAmt = o.halo ?? 0.22;
   const hm = halo(poly, o.glow || '#8a5cd6', { reach: 0.4, inner: 0.0, intensity: haloAmt });
+  const haloU = hm.material.uniforms;   // (kept: Dice So Nice's glow pass swaps meshes' materials while it renders)
   g.add(hm);
 
   // 5) the moon: a small crescent orbiting the die, a glow on it, stardust in its wake
@@ -267,7 +268,7 @@ export function nightveil(poly, o, geometry) {
     const t = clock(), dt = last == null ? 0 : Math.min(0.05, t - last); last = t;
     const f = flareEnv(t) * flareK, out = outEnv(t);
     life.uFlare.value = f; life.uOut.value = out;
-    hm.material.uniforms.uI.value = haloAmt * (1 - 0.7 * out) + 0.55 * f;
+    haloU.uI.value = haloAmt * (1 - 0.7 * out) + 0.55 * f;
     g.getWorldQuaternion(wq);
     let n = 0;
     // corners: now and then one catches the light, a four-point glint

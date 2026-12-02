@@ -37,9 +37,9 @@ function passGate(mesh, glow, die) {
   mesh.userData.fg = true;
   const prev = mesh.onBeforeRender, c = new THREE.Vector3();
   let dice = null;
+  const U = mesh.material.uniforms;   // (kept: Dice So Nice's glow pass swaps meshes' materials while it renders)
   mesh.onBeforeRender = (...a) => {
     prev?.(...a);
-    const U = mesh.material.uniforms;
     U.uPass.value = inBloom() ? glow : 1;
     if (!U.uDiceC) return;
     dice ??= tableDice(mesh, die);
