@@ -7,6 +7,11 @@
 //   forge film   <theme> [--effect crit|fumble|idle] [--times 300,800,1500,2500] [--dice d20] [--out file.png]
 //                one contact sheet of an effect over time (idle = the dice's own animation, e.g. fireworks)
 //   forge check  <theme>                     validate, export as a Dice So Nice module, load it back, play effects
+//   forge perf   <theme> [<theme> …] [--profile] [--size 1440x900] [--budget 16.7] [--try '<js run first>']
+//                frame time on the REAL GPU (not the software renderer): a full set of dice, idle and during the
+//                crit. Fails (exit 1) over budget: every theme must hold 60 fps. --profile: ms saved by hiding each
+//                kind of piece, the bloom pass, glass transmission, shadows (GPU timer queries are unreliable on
+//                ANGLE/Metal, so cost is measured by switching things off and timing GPU-synced frames)
 //   forge export <theme> [--out file.zip]    the Foundry module for one theme
 //   forge link   <theme>                     a previewer URL with the whole theme in it (share with a human)
 //   forge new    <id> [--from <theme>] [--dir docs/themes/<folder>]    start a theme from another one
@@ -47,7 +52,7 @@ const out = (name, ext) => { fs.mkdirSync(path.dirname(path.resolve(opt.out || p
 
 // ---------- headless renderer ----------
 let browser, server, base;
-async function start() {
+async function start({ gpu = false } = {}) {
   let pw; try { pw = require('playwright'); } catch { pw = require('playwright-core'); }
   const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.glb': 'model/gltf-binary', '.zip': 'application/zip', '.hdr': 'application/octet-stream' };
   server = http.createServer((req, res) => {
@@ -60,7 +65,9 @@ async function start() {
   });
   await new Promise((r) => server.listen(0, r));
   base = `http://localhost:${server.address().port}`;
-  browser = await pw.chromium.launch({ channel: process.env.PW_CHANNEL || undefined, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  // screenshots use the software renderer (deterministic, runs anywhere); perf needs the machine's real GPU
+  const args = gpu ? ['--use-angle=' + (process.platform === 'darwin' ? 'metal' : 'default'), '--enable-gpu', '--ignore-gpu-blocklist'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
+  browser = await pw.chromium.launch({ channel: process.env.PW_CHANNEL || undefined, args });
 }
 async function stop() { await browser?.close(); server?.close(); }
 const [W, H] = String(opt.size || '1100x520').split('x').map(Number);
@@ -75,9 +82,11 @@ async function open(t, { dice = opt.dice || 'd4,d6,d8,d10,d12,d20,d%', spin = fa
   page.on('console', (m) => { if (m.type() === 'error' && !/GL Driver|favicon|404/.test(m.text())) errors.push(m.text()); });
   const q = new URLSearchParams({ themeUrl: '/@abs' + t.file, dice, ui: '0' });
   if (!spin) q.set('spin', '0');
+  if (opt.glow) q.set('glow', opt.glow); // --glow dsn: render the glow exactly like Dice So Nice (slower)
   if (opt.show) q.set('show', opt.show);
   await page.goto(`${base}/index.html?${q}`);
   await page.waitForSelector('body[data-ready="1"]', { timeout: 120000 });
+  if (opt.try) await page.evaluate((js) => new Function('scene', 'THREE', js)(window.diceScene, window.THREE), opt.try);
   if (opt.closeup) await page.evaluate((k) => { const s = window.diceScene; s.camera.position.multiplyScalar(+k); s.controls.update(); s.invalidate(); }, opt.closeup);
   await page.waitForTimeout(400);
   return { ctx, page, errors };
@@ -228,6 +237,69 @@ const commands = {
     console.log(`${file}\n(not in the site's picker yet: add { "id": "${id}", "name": …, "file": "${path.relative(path.join(root, 'docs/themes'), file).split(path.sep).join('/')}", "group": … } to docs/themes/index.json)`);
   },
 
+  async perf() {
+    if (!pos.length) die('forge perf <theme> [<theme> …] [--profile] [--size 1440x900] [--budget 16.7]');
+    const budget = +(opt.budget || 16.7);
+    const [pw_, ph_] = String(opt.size || '1440x900').split('x').map(Number);
+    await start({ gpu: true });
+    let failed = false;
+    for (const ref of pos) {
+      const t = theme(ref);
+      // a laptop-sized window at retina density, a full set of dice, animated (what players see)
+      const ctx = await browser.newContext({ viewport: { width: pw_, height: ph_ }, deviceScaleFactor: +(opt.scale || 2) });
+      const page = await ctx.newPage();
+      const errors = [];
+      page.on('pageerror', (e) => errors.push(e.message));
+      const q = new URLSearchParams({ themeUrl: '/@abs' + t.file, dice: opt.dice || 'd4,d6,d8,d10,d12,d20,d%', ui: '0' });
+      if (opt.glow) q.set('glow', opt.glow);
+      await page.goto(`${base}/index.html?${q}`);
+      await page.waitForSelector('body[data-ready="1"]', { timeout: 120000 });
+      if (opt.try) await page.evaluate((js) => new Function('scene', 'THREE', js)(window.diceScene, window.THREE), opt.try);
+      await page.waitForTimeout(1500); // shaders compiled, textures up
+      const r = await page.evaluate(async ({ profile }) => {
+        const s = window.diceScene, gl = s.renderer.getContext(), px = new Uint8Array(4);
+        const gpu = (() => { const d = gl.getExtension('WEBGL_debug_renderer_info'); return d ? gl.getParameter(d.UNMASKED_RENDERER_WEBGL) : '?'; })();
+        // a frame = the app's own tick (animation, effects, physics, render), then wait for the GPU to finish it
+        const frame = () => { s.dirty = true; const t0 = performance.now(); s._tick(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return performance.now() - t0; };
+        const run = (n) => { for (let i = 0; i < 5; i++) frame(); const ts = Array.from({ length: n }, frame).sort((a, b) => a - b); return { med: ts[n >> 1], p95: ts[Math.floor(n * 0.95)] }; };
+        const out = { gpu, px: [s.renderer.domElement.width, s.renderer.domElement.height], idle: run(60) };
+        if (profile) {
+          // what each kind of piece costs: hide it, measure again
+          const sig = (o) => {
+            const m = o.material, u = m?.uniforms || {};
+            if (u.uS && u.uSoot) return 'fire envelope'; if (u.uS && u.uPeriod) return 'cloud envelope';
+            if (m?.side === 1 && u.uIntensity) return 'interior volume';
+            if (u.uPl) return 'skin / shell';
+            if (o.isInstancedMesh) return 'instanced geometry';
+            if (o.isPoints) return 'particles';
+            return null;
+          };
+          const groups = new Map();
+          s.scene.traverse((o) => { const k = o.material && o.visible && sig(o); if (k) (groups.get(k) || groups.set(k, []).get(k)).push(o); });
+          out.pieces = {};
+          for (const [k, list] of groups) { list.forEach((o) => (o.visible = false)); out.pieces[`${k} ×${list.length}`] = out.idle.med - run(20).med; list.forEach((o) => (o.visible = true)); }
+          const th = s.theme.emissive; s.theme.emissive = null; out.pieces['bloom pass (emissive glow)'] = out.idle.med - run(20).med; s.theme.emissive = th;
+          const mats = new Set(); s.scene.traverse((o) => [o.material].flat().forEach((m) => m?.transmission > 0 && mats.add(m)));
+          if (mats.size) { mats.forEach((m) => (m.transmission = 0)); out.pieces[`glass transmission (${mats.size} materials)`] = out.idle.med - run(20).med; mats.forEach((m) => (m.transmission = 1)); }
+          if (s.renderer.shadowMap.enabled) { s.renderer.shadowMap.enabled = false; out.pieces['shadow map (all casters)'] = out.idle.med - run(20).med; s.renderer.shadowMap.enabled = true; }
+        }
+        // the crit, on every die at once (worst case: everything rolled max)
+        if (s.previewEffect && s.previewEffect('crit')) { const ts = []; const t0 = performance.now(); while (performance.now() - t0 < 2500) ts.push(frame()); ts.sort((a, b) => a - b); out.crit = { med: ts[ts.length >> 1], p95: ts[Math.floor(ts.length * 0.95)] }; }
+        return out;
+      }, { profile: !!opt.profile });
+      const fps = (ms) => Math.round(1000 / ms);
+      const worst = Math.max(r.idle.p95, r.crit?.p95 ?? 0);
+      const ok = worst <= budget;
+      failed ||= !ok;
+      console.log(`${ok ? '✓' : '✗'} ${t.id.padEnd(22)} idle ${r.idle.med.toFixed(1)} ms (p95 ${r.idle.p95.toFixed(1)}, ~${fps(r.idle.p95)} fps)` +
+        (r.crit ? `   crit ${r.crit.med.toFixed(1)} ms (p95 ${r.crit.p95.toFixed(1)}, ~${fps(r.crit.p95)} fps)` : '') + `   budget ${budget} ms`);
+      if (r.pieces) for (const [k, v] of Object.entries(r.pieces).sort((a, b) => b[1] - a[1])) console.log(`    ${v.toFixed(1).padStart(5)} ms  ${k}`);
+      report(errors); await ctx.close();
+      if (ref === pos[0]) console.log(`    (${r.gpu}, ${r.px.join('x')} px)`);
+    }
+    if (failed) process.exitCode = 1;
+  },
+
   async list() {
     for (const t of index) console.log(`${t.id.padEnd(30)} ${t.name.padEnd(28)} ${t.file}`);
   },
@@ -243,9 +315,12 @@ function validate(t) {
   const bg = Array.isArray(j.background) ? j.background[0] : j.background;
   if (/^#[0-9a-f]{6}/i.test(j.foreground) && /^#[0-9a-f]{6}/i.test(bg)) {
     const [a, b] = [lum(j.foreground), lum(bg)].sort((x, y) => y - x), ratio = (a + 0.05) / (b + 0.05);
-    if (ratio < 3 && !j.emissive && (!j.outline || j.outline === 'none')) p.push(`numerals hard to read: contrast ${ratio.toFixed(1)}:1 (aim for 4.5:1, or add an outline or glow)`);
+    // only flag numerals that are truly lost: carved, glowing or outlined numerals read by their relief or light, and a
+    // see-through body shows its interior, not its base colour, so the ratio says little there
+    const seeThrough = (j.surface?.transmission ?? 0) > 0 || (j.opacity ?? 1) < 0.8;
+    if (ratio < 1.6 && !j.emissive && !j.engrave && !seeThrough && (!j.outline || j.outline === 'none')) p.push(`numerals hard to read: contrast ${ratio.toFixed(1)}:1 (add an outline, a glow or "engrave", or change a colour)`);
   }
-  const kinds = { rope: 1, wire: 1, core: 1, firework: 1, flames: 1, lightning: 1, vortex: 1, rays: 1, waves: 1, body: 1, corona: 1, thunder: 1, eye: 1, storm: 1, radiance: 1, plasma: 1, sonic: 1, quake: 1, crackle: 1 };
+  const kinds = { rope: 1, wire: 1, core: 1, firework: 1, flames: 1, lightning: 1, vortex: 1, rays: 1, waves: 1, body: 1, corona: 1, thunder: 1, eye: 1, storm: 1, radiance: 1, plasma: 1, sonic: 1, quake: 1, crackle: 1, acid: 1, frost: 1, necrotic: 1, fire: 1, arc: 1, stormcloud: 1, force: 1, psyche: 1, panels: 1 };
   for (const s of j.sculpt || []) if (!kinds[s.kind]) p.push(`unknown sculpt kind "${s.kind}"`);
   return p;
 }

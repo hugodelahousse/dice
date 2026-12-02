@@ -30,36 +30,6 @@
     "group": "Puck offs"
   },
   {
-    "id": "element-fire",
-    "name": "Fire",
-    "file": "elements/fire.json",
-    "group": "Elements"
-  },
-  {
-    "id": "element-lightning",
-    "name": "Lightning",
-    "file": "elements/lightning.json",
-    "group": "Elements"
-  },
-  {
-    "id": "element-thunder",
-    "name": "Thunder",
-    "file": "elements/thunder.json",
-    "group": "Elements"
-  },
-  {
-    "id": "element-eldritch",
-    "name": "Eldritch",
-    "file": "elements/eldritch.json",
-    "group": "Elements"
-  },
-  {
-    "id": "element-holy",
-    "name": "Holy",
-    "file": "elements/holy.json",
-    "group": "Elements"
-  },
-  {
     "id": "legoless-night-veil",
     "name": "Legoless",
     "file": "party/legoless.json",
@@ -88,5 +58,59 @@
     "name": "DM — Gryphon's Gold",
     "file": "party/baptiste.json",
     "group": "Puck offs"
+  },
+  {
+    "id": "damage-acid",
+    "name": "Acid",
+    "file": "damage/acid.json",
+    "group": "Elemental damage"
+  },
+  {
+    "id": "damage-frost",
+    "name": "Frost",
+    "file": "damage/frost.json",
+    "group": "Elemental damage"
+  },
+  {
+    "id": "damage-necrotic",
+    "name": "Necrotic",
+    "file": "damage/necrotic.json",
+    "group": "Elemental damage"
+  },
+  {
+    "id": "damage-fire",
+    "name": "Fire",
+    "file": "damage/fire.json",
+    "group": "Elemental damage"
+  },
+  {
+    "id": "damage-lightning",
+    "name": "Lightning",
+    "file": "damage/lightning.json",
+    "group": "Elemental damage"
+  },
+  {
+    "id": "damage-thunder",
+    "name": "Thunder",
+    "file": "damage/thunder.json",
+    "group": "Elemental damage"
+  },
+  {
+    "id": "damage-force",
+    "name": "Force",
+    "file": "damage/force.json",
+    "group": "Elemental damage"
+  },
+  {
+    "id": "damage-radiant",
+    "name": "Radiant",
+    "file": "damage/radiant.json",
+    "group": "Elemental damage"
+  },
+  {
+    "id": "damage-psychic",
+    "name": "Psychic",
+    "file": "damage/psychic.json",
+    "group": "Elemental damage"
   }
 ]

@@ -1,0 +1,50 @@
+{
+  "id": "damage-fire",
+  "name": "Fire",
+  "description": "A die of living flame held in shape: fire churns through it, tongues of flame lick off its skin, embers spit into the air.",
+  "category": "Elemental damage",
+  "role": "fire",
+  "foreground": "#1a0703",
+  "background": "#ffb070",
+  "outline": "#ffd08a",
+  "outlineWidth": 0.02,
+  "material": "frosted",
+  "surface": {
+    "roughness": 0.7
+  },
+  "font": {
+    "family": "Cinzel Decorative",
+    "weight": 700,
+    "url": "https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700&display=swap"
+  },
+  "sculpt": [
+    {
+      "kind": "fire"
+    }
+  ],
+  "effects": {
+    "crit": {
+      "preset": "inferno",
+      "dice": [
+        "d4",
+        "d6",
+        "d8",
+        "d10",
+        "d12",
+        "d20"
+      ],
+      "value": "max",
+      "quiet": true,
+      "intensity": 0.7,
+      "colors": [
+        "#fff3c4",
+        "#ffb02e",
+        "#ff4a0e"
+      ]
+    }
+  },
+  "stageBackground": "#1a100b",
+  "edge": "none",
+  "underline69": true,
+  "opacity": 0.06
+}

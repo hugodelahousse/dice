@@ -27,6 +27,7 @@ export function normalizeTheme(t) {
   const theme = { ...DEFAULT_THEME, ...t };
   theme.font = { ...DEFAULT_THEME.font, ...(t.font || {}) };
   theme.fontScale = { ...(t.fontScale || {}) };
+  theme.labelOffset = { ...(t.labelOffset || {}) };
   theme.labels = t.labels || {};
   theme.texts = t.texts || {};
   return theme;
@@ -293,13 +294,16 @@ function numeralEffect(ctx, style, text, y, px) {
 }
 
 /** All labels for a face (d4 has three). */
-function faceLabels(dieGeo, type, faceIndex, assets) {
+function faceLabels(dieGeo, type, faceIndex, assets, theme) {
   const f = dieGeo.faces[faceIndex];
   if (f.cornerLabels) return f.cornerLabels.map((c) => ({ value: c.value, x: c.x, y: c.y, rot: c.rot }));
   // images sit at the face centre (= centre of its inscribed circle); numerals keep their optical offset
   const img = assets && labelImageFor(assets, type, f.value);
   const centre = img && img.img && !img.behind && shapeOf(type) !== 'd10';
-  return [{ value: f.value, x: f.labelCenter.x, y: centre ? 0.5 : f.labelCenter.y, rot: 0 }];
+  // a theme can move the numeral along the face's up axis (e.g. to sit in the middle of a framed panel)
+  const off = theme?.labelOffset?.[type] ?? theme?.labelOffset?.[shapeOf(type)];
+  const y = centre ? 0.5 : off != null ? 0.5 - off * 0.5 : f.labelCenter.y;
+  return [{ value: f.value, x: f.labelCenter.x, y, rot: 0 }];
 }
 
 /**
@@ -320,7 +324,7 @@ export function renderFace(theme, assets, dieGeo, type, faceIndex, size = 512) {
     ctx.restore();
   }
   const px = fontPx(theme, type, size);
-  const labels = faceLabels(dieGeo, type, faceIndex, assets);
+  const labels = faceLabels(dieGeo, type, faceIndex, assets, theme);
   const ipx = SHAPES[shapeOf(type)].imageFit * size;
   for (const l of labels) drawLabel(ctx, theme, assets, type, l.value, l.x * size, l.y * size, l.rot, px, 'color', ipx);
   let emissive = null;
@@ -399,7 +403,7 @@ export function renderAtlas(theme, assets, dieGeo, type, cell = 256) {
       ctx.drawImage(assets.texture, 0, 0, cell, cell);
       ctx.restore();
     }
-    const labels = faceLabels(dieGeo, type, i, assets);
+    const labels = faceLabels(dieGeo, type, i, assets, theme);
     for (const l of labels) drawLabel(ctx, theme, assets, type, l.value, l.x * cell, l.y * cell, l.rot, px, 'color', ipx);
     ctx.restore();
     if (ectx) {
@@ -430,7 +434,7 @@ export function renderLabelImage(theme, assets, dieGeo, type, faceIndex, size = 
   if (mode === 'bump') { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, size, size); }
   const px = fontPx(theme, type, size);
   const ipx = SHAPES[shapeOf(type)].imageFit * size;
-  for (const l of faceLabels(dieGeo, type, faceIndex, assets)) drawLabel(ctx, theme, assets, type, l.value, l.x * size, l.y * size, l.rot, px, mode, ipx);
+  for (const l of faceLabels(dieGeo, type, faceIndex, assets, theme)) drawLabel(ctx, theme, assets, type, l.value, l.x * size, l.y * size, l.rot, px, mode, ipx);
   return c;
 }
 

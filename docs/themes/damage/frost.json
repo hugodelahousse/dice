@@ -1,0 +1,62 @@
+{
+  "id": "damage-frost",
+  "name": "Frost",
+  "description": "A die carved from glacial ice: fractures and trapped air inside, a thick crust of freezer-burn frost furring its faces, heaviest at the edges, cold mist pouring off it.",
+  "category": "Elemental damage",
+  "role": [
+    "cold",
+    "ice"
+  ],
+  "foreground": "#f2fbff",
+  "background": "#e8f7ff",
+  "outline": "none",
+  "edge": "none",
+  "material": "glass",
+  "surface": {
+    "transmission": 1,
+    "roughness": 0.04,
+    "thickness": 2,
+    "ior": 1.31,
+    "attenuationColor": "#3b8fd0",
+    "attenuationDistance": 2.5,
+    "clearcoat": 1,
+    "clearcoatRoughness": 0.03
+  },
+  "engrave": {
+    "depth": 3
+  },
+  "font": {
+    "family": "Bodoni Moda",
+    "weight": 600,
+    "url": "https://fonts.googleapis.com/css2?family=Bodoni+Moda:wght@600&display=swap"
+  },
+  "underline69": true,
+  "sculpt": [
+    {
+      "kind": "frost",
+      "reach": 0.2
+    }
+  ],
+  "effects": {
+    "crit": {
+      "preset": "frostNova",
+      "dice": [
+        "d4",
+        "d6",
+        "d8",
+        "d10",
+        "d12",
+        "d20"
+      ],
+      "value": "max",
+      "quiet": true,
+      "intensity": 0.45,
+      "colors": [
+        "#ffffff",
+        "#bfe9ff",
+        "#3d8fcc"
+      ]
+    }
+  },
+  "stageBackground": "#0f1720"
+}

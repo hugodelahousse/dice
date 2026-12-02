@@ -1,0 +1,65 @@
+{
+  "id": "damage-necrotic",
+  "name": "Necrotic",
+  "description": "A die of dead bone: rot creeps in from its edges as black veins pulsing with a sickly light, it crumbles to ash at the corners, and the last of its life seeps out as pale wisps.",
+  "category": "Elemental damage",
+  "role": "necrotic",
+  "foreground": "#16120d",
+  "background": "#efe5c9",
+  "outline": "none",
+  "edge": "none",
+  "material": "plastic",
+  "surface": {
+    "roughness": 0.5,
+    "clearcoat": 0.1,
+    "clearcoatRoughness": 0.5
+  },
+  "engrave": {
+    "depth": 3
+  },
+  "font": {
+    "family": "Cormorant Garamond",
+    "weight": 700,
+    "url": "https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@700&display=swap"
+  },
+  "underline69": true,
+  "texture": {
+    "src": "assets/tex-necrotic.webp",
+    "composite": "multiply",
+    "opacity": 0.38
+  },
+  "sculpt": [
+    {
+      "kind": "necrotic",
+      "glow": "#4dff6a",
+      "glowHot": "#d4ffb8",
+      "reach": 0.11
+    }
+  ],
+  "effects": {
+    "crit": {
+      "preset": "wither",
+      "dice": [
+        "d4",
+        "d6",
+        "d8",
+        "d10",
+        "d12",
+        "d20"
+      ],
+      "value": "max",
+      "quiet": true,
+      "intensity": 0.45,
+      "colors": [
+        "#4dff6a",
+        "#d4ffb8",
+        "#0b0906"
+      ]
+    }
+  },
+  "stageBackground": "#15130f",
+  "fontScale": {
+    "d20": 1.1,
+    "d6": 1.1
+  }
+}

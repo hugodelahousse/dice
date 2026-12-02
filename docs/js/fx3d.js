@@ -3,6 +3,8 @@
 import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { lightBlend } from './particles.js';
+import { mergeGeometries } from '../vendor/utils/BufferGeometryUtils.js';
+import { polyhedron } from './sculpt.js';
 
 // ---------- emblem-style art (single colour, recoloured per theme) ----------
 const ART = {
@@ -490,6 +492,14 @@ const FX_NOISE = `float fh(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 7
     return mix(mix(mix(fh(i), fh(i+vec3(1,0,0)), f.x), mix(fh(i+vec3(0,1,0)), fh(i+vec3(1,1,0)), f.x), f.y),
                mix(mix(fh(i+vec3(0,0,1)), fh(i+vec3(1,0,1)), f.x), mix(fh(i+vec3(0,1,1)), fh(i+vec3(1,1,1)), f.x), f.y), f.z); }
   float fbm(vec3 p){ return 0.55 * fn(p) + 0.3 * fn(p * 2.1 + 3.7) + 0.15 * fn(p * 4.3 + 9.1); }`;
+/** ShaderMaterial that depth-tests correctly against the dice (both Dice Forge and Dice So Nice use a log depth buffer). */
+function logDepthShader(params) {
+  const v = params.vertexShader, f = params.fragmentShader, end = v.lastIndexOf('}');
+  params.vertexShader = '#include <common>\n#include <logdepthbuf_pars_vertex>\n' + v.slice(0, end) + '\n#include <logdepthbuf_vertex>\n}' + v.slice(end + 1);
+  params.fragmentShader = '#include <logdepthbuf_pars_fragment>\n' + f.replace(/void main\(\)\s*\{/, 'void main(){\n#include <logdepthbuf_fragment>\n');
+  return new THREE.ShaderMaterial(params);
+}
+
 /** A jagged path from a to b (midpoint displacement, perpendicular to the path), for bolts, beams and cracks. */
 function jagged(a, b, depth = 5, rough = 0.28, flat = false) {
   let pts = [a.clone(), b.clone()];
@@ -1701,6 +1711,711 @@ export class SetPieces {
         coin.material.opacity = 1 - ease.in(clamp01((p - 0.75) / 0.25));
       }, () => this.remove(coin));
     }
+  }
+  // ===================== damage types (dice made of their element) =====================
+
+  /** A flat disc on the table (y up) drawn by `frag` (uniforms uTime, uAge, uSeed, plus extra); returns the mesh. */
+  _floorDisc(pos, radius, frag, extra = {}, { additive = false, order = 3, y = 0.02 } = {}) {
+    const mat = logDepthShader({
+      uniforms: { uTime: { value: 0 }, uAge: { value: 0 }, uSeed: { value: Math.random() * 50 }, ...extra },
+      vertexShader: 'varying vec2 vU; void main(){ vU = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+      fragmentShader: `uniform float uTime; uniform float uAge; uniform float uSeed; varying vec2 vU; ${FX_NOISE}
+        float ridge(vec3 p){ return 1.0 - abs(fn(p) * 2.0 - 1.0); }
+        float h1(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        ${frag}`,
+      transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    });
+    if (additive) lightBlend(mat);
+    const m = new THREE.Mesh(new THREE.CircleGeometry(1, 72), mat);
+    m.rotation.x = -Math.PI / 2; m.position.set(pos.x, y, pos.z); m.scale.setScalar(radius); m.renderOrder = order;
+    m.userData.fg = true; // on the table, under the die: keep the depth test (the runtime otherwise draws glows over the dice)
+    this.scene.add(m);
+    return m;
+  }
+
+  /** Glossy liquid material (fresnel + fake studio highlights), for globs and crowns of acid. */
+  _liquidMaterial(body, hi) {
+    return logDepthShader({
+      uniforms: { uBody: { value: new THREE.Color(body) }, uHi: { value: new THREE.Color(hi) }, uAlpha: { value: 1 } },
+      vertexShader: `varying vec3 vN; varying vec3 vV; void main(){
+        #ifdef USE_INSTANCING
+          mat4 mm = modelMatrix * instanceMatrix;
+        #else
+          mat4 mm = modelMatrix;
+        #endif
+        vec4 w = mm * vec4(position,1.0); vN = normalize(mat3(mm) * normal); vV = normalize(cameraPosition - w.xyz); gl_Position = projectionMatrix * viewMatrix * w; }`,
+      fragmentShader: `uniform vec3 uBody; uniform vec3 uHi; uniform float uAlpha; varying vec3 vN; varying vec3 vV;
+        void main(){ vec3 N = normalize(vN), V = normalize(vV); if (dot(N, V) < 0.0) N = -N;
+          float f = pow(1.0 - max(0.0, dot(N, V)), 2.0); vec3 R = reflect(-V, N);
+          float s = pow(max(0.0, dot(R, normalize(vec3(0.3, 0.9, 0.3)))), 60.0) * 2.0 + pow(max(0.0, dot(R, normalize(vec3(-0.6, 0.6, -0.3)))), 20.0) * 0.4;
+          vec3 c = uBody * (0.7 + 0.5 * f) + uHi * f * 0.8 + vec3(1.0, 1.0, 0.9) * s;
+          gl_FragColor = vec4(c, uAlpha * clamp(0.55 + f * 0.6 + s, 0.0, 1.0)); }`,
+      transparent: true, depthWrite: false,
+    });
+  }
+
+  // Acid: the die boils, swells and bursts. A crown of acid rears up, globs arc out and splatter across the table,
+  // every splash hissing and fuming, and a corrosive pool eats into the wood around the die.
+  _acidBurst(pos, c) {
+    const k = c.intensity ?? 1, quiet = !!c.quiet;
+    const [hi, mid, deep] = (c.colors?.length >= 3 ? c.colors : ['#f6ffb0', '#9bff1f', '#1f7a06']);
+    if (!quiet) this._dim(0.35, 2.6, 0.7);
+    // 1) it boils: a froth of bubbles streaming up off the die, hissing
+    const swell = quiet ? 0.15 : 0.3;
+    this.task(0, swell, () => {
+      for (let i = 0; i < 3; i++) { const a = rand(0, Math.PI * 2), r = rand(0.3, 1.1); this.particles.glow.spawn({ x: pos.x + Math.cos(a) * r, y: pos.y + rand(-0.2, 0.6), z: pos.z + Math.sin(a) * r, vx: Math.cos(a) * 0.4, vy: rand(1, 2.5), vz: Math.sin(a) * 0.4, color: new THREE.Color(Math.random() < 0.5 ? hi : mid), size: rand(0.05, 0.12), life: rand(0.25, 0.45), gravity: 0, drag: 0.5 }); }
+    });
+    // 2) the burst
+    this.at(swell, () => {
+      this.shake((quiet ? 0.25 : 0.6) * k, 0.45);
+      this.flash(pos, mid, 70 * k, 0.45);
+      // a crown of acid rearing up around the die, then collapsing
+      const crownMat = logDepthShader({
+        uniforms: { uAge: { value: 0 }, uBody: { value: new THREE.Color(mid) }, uHi: { value: new THREE.Color(hi) }, uSeed: { value: Math.random() * 10 } },
+        vertexShader: 'varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position,1.0); vN = normalize(mat3(modelMatrix) * normal); vV = normalize(cameraPosition - w.xyz); gl_Position = projectionMatrix * viewMatrix * w; }',
+        fragmentShader: `uniform float uAge; uniform vec3 uBody; uniform vec3 uHi; uniform float uSeed; varying vec2 vUv; varying vec3 vN; varying vec3 vV; ${FX_NOISE}
+          void main(){
+            float a = vUv.x * 6.2832;
+            float spikes = 0.55 + 0.45 * pow(abs(sin(a * 6.0 + uSeed)), 3.0) * (0.6 + 0.4 * fn(vec3(vUv.x * 30.0, uSeed, 0.0)));
+            float top = spikes * (1.0 - 0.6 * uAge);
+            if (vUv.y > top) discard;
+            float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.0);
+            float lip = smoothstep(top - 0.12, top, vUv.y);
+            vec3 c = uBody * (0.6 + 0.6 * f) + uHi * (lip * 0.9 + f * 0.5);
+            gl_FragColor = vec4(c, (0.3 + 0.5 * f + lip * 0.5) * (1.0 - smoothstep(0.6, 1.0, uAge)));
+          }`,
+        transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      });
+      const crown = new THREE.Mesh(new THREE.CylinderGeometry(1, 0.75, 1, 64, 1, true).translate(0, 0.5, 0), crownMat);
+      crown.position.set(pos.x, 0.02, pos.z); crown.renderOrder = 17; crown.userData.fg = true; this.scene.add(crown);
+      this.task(0, quiet ? 0.7 : 1.0, (p) => {
+        const up = p < 0.35 ? ease.out(p / 0.35) : 1 - 0.7 * ease.in((p - 0.35) / 0.65);
+        crown.scale.set((1.1 + 0.9 * ease.out(p)) * k, 2.4 * up * k, (1.1 + 0.9 * ease.out(p)) * k);
+        crownMat.uniforms.uAge.value = p;
+      }, () => this.remove(crown));
+      // the corrosive pool spreading round the die, eating a dark ring into the table
+      const pool = this._floorDisc(pos, 1.9 * k, `uniform vec3 uC; uniform vec3 uHi; uniform vec3 uDeep;
+        void main(){
+          float r = length(vU); float ang = atan(vU.y, vU.x);
+          float grow = min(1.0, uAge * 3.5);
+          float edge = grow * (0.62 + 0.3 * fbm(vec3(cos(ang) * 2.0, sin(ang) * 2.0, uSeed)));
+          float burn = 1.0 - smoothstep(edge, edge + 0.22, r);                       // charred ring the acid has eaten
+          float wet = (1.0 - smoothstep(edge - 0.03, edge, r)) * (1.0 - smoothstep(0.55, 1.0, uAge));
+          vec2 bp = vU * 11.0; vec2 bi = floor(bp); float rr = h1(bi + uSeed);
+          vec2 bf = fract(bp) - 0.5 - (vec2(h1(bi + 1.7), h1(bi + 8.3)) - 0.5) * 0.5;
+          float u = fract(uTime * (0.8 + rr) + h1(bi + 3.0));
+          float ring = smoothstep(0.04, 0.0, abs(length(bf) - 0.04 - 0.18 * u)) * step(0.8, rr) * (1.0 - u);
+          float lip = smoothstep(edge - 0.08, edge - 0.02, r) * wet;
+          float swirl = fbm(vec3(vU * 3.0, uTime * 0.5));
+          float gloss = pow(max(0.0, fn(vec3(vU * 2.5 + 7.0, uTime * 0.2))), 10.0);
+          vec3 c = mix(uDeep, uC * 0.55, smoothstep(0.3, 0.8, swirl)) + uHi * (ring * 0.6 + lip * 0.7 + gloss * 0.8);
+          float charA = burn * 0.75 * (1.0 - smoothstep(0.7, 1.0, uAge));
+          vec3 col = mix(vec3(0.03, 0.04, 0.01), c, wet);
+          gl_FragColor = vec4(col, max(charA * 0.6, wet * 0.55));
+        }`, { uC: { value: new THREE.Color(mid) }, uHi: { value: new THREE.Color(hi) }, uDeep: { value: new THREE.Color(deep) } });
+      this.task(0, quiet ? 1.8 : 3.2, (p, dt) => { pool.material.uniforms.uAge.value = p; pool.material.uniforms.uTime.value += dt; }, () => this.remove(pool));
+      // globs flung out, splattering where they land
+      const n = Math.round((quiet ? 9 : 24) * k);
+      const globMat = this._liquidMaterial(mid, hi);
+      const globs = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 2), globMat, n);
+      globs.renderOrder = 18; globs.frustumCulled = false; this.scene.add(globs);
+      const G = Array.from({ length: n }, () => {
+        const a = rand(0, Math.PI * 2), sp = rand(2.5, 6.5) * k;
+        return { p: pos.clone().add(new THREE.Vector3(Math.cos(a) * 0.6, rand(0.2, 0.8), Math.sin(a) * 0.6)), v: new THREE.Vector3(Math.cos(a) * sp, rand(3, 8) * k, Math.sin(a) * sp), r: rand(0.07, 0.2) * k, landed: false };
+      });
+      const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), dir = new THREE.Vector3();
+      const splat = (g) => {
+        const d = this._floorDisc(g.p, g.r * rand(3, 5), `uniform vec3 uC; uniform vec3 uHi;
+          void main(){ float r = length(vU); float ang = atan(vU.y, vU.x);
+            float edge = min(1.0, uAge * 6.0) * (0.55 + 0.45 * fbm(vec3(cos(ang) * 3.0, sin(ang) * 3.0, uSeed)));
+            float in1 = 1.0 - smoothstep(edge - 0.06, edge, r);
+            float burn = (1.0 - smoothstep(edge, edge + 0.25, r)) * 0.6;
+            float fade = 1.0 - smoothstep(0.5, 1.0, uAge);
+            vec3 c = uC * (0.25 + 0.35 * fbm(vec3(vU * 5.0, uTime))) + uHi * 0.7 * smoothstep(edge - 0.16, edge - 0.04, r) * in1;
+            gl_FragColor = vec4(mix(vec3(0.02, 0.03, 0.0), c, in1 * fade), max(in1 * fade * 0.6, burn * 0.6 * (1.0 - smoothstep(0.75, 1.0, uAge)))); }`,
+        { uC: { value: new THREE.Color(mid) }, uHi: { value: new THREE.Color(hi) } }, { order: 4, y: 0.025 });
+        this.task(0, rand(1.8, 2.6), (p, dt) => {
+          d.material.uniforms.uAge.value = p; d.material.uniforms.uTime.value += dt;
+          if (Math.random() < 0.12 * (1 - p)) this.particles.smoke.spawn({ x: g.p.x + rand(-0.1, 0.1), y: 0.1, z: g.p.z + rand(-0.1, 0.1), vx: rand(-0.1, 0.1), vy: rand(0.6, 1.2), vz: rand(-0.1, 0.1), color: new THREE.Color('#6f8a4a'), size: rand(0.4, 0.8), life: rand(0.8, 1.4), gravity: -0.2, drag: 0.8, grow: 1.2 });
+        }, () => this.remove(d));
+        for (let i = 0; i < 6; i++) this.particles.glow.spawn({ x: g.p.x, y: 0.08, z: g.p.z, vx: rand(-1.5, 1.5), vy: rand(1, 2.5), vz: rand(-1.5, 1.5), color: new THREE.Color(hi), size: rand(0.05, 0.1), life: rand(0.25, 0.45), gravity: 14, drag: 0.5 });
+      };
+      this.task(0, 1.6, (p, dt) => {
+        G.forEach((g, i) => {
+          if (!g.landed) {
+            g.v.y -= 18 * dt; g.p.addScaledVector(g.v, dt);
+            if (g.p.y <= g.r * 0.5) { g.landed = true; g.p.y = 0.02; splat(g); }
+          }
+          const s = g.landed ? 0 : 1;
+          const stretch = 1 + Math.min(1.5, g.v.length() * 0.08);
+          Q.setFromUnitVectors(Y, dir.copy(g.v).normalize());
+          globs.setMatrixAt(i, M.compose(g.p, Q, S.set(g.r * s / Math.sqrt(stretch), g.r * s * stretch, g.r * s / Math.sqrt(stretch))));
+        });
+        globs.instanceMatrix.needsUpdate = true;
+      }, () => this._disposeGroup(globs));
+      // a sheet of droplets and acid fumes boiling off
+      this.particles.play('burst', pos, { colors: [hi, mid], count: Math.round(60 * k), speed: 6 * k, life: 0.5, size: 0.12 }, { strength: 1.1 * k });
+      for (let e = 0; e < (quiet ? 1 : 4); e++) this.at(0.2 + e * 0.2, () => {
+        for (let i = 0; i < 3; i++) { const a = rand(0, Math.PI * 2), r = rand(1.3, 2.4) * k; this.particles.smoke.spawn({ x: pos.x + Math.cos(a) * r, y: rand(0.1, 0.4), z: pos.z + Math.sin(a) * r, vx: rand(-0.2, 0.2), vy: rand(0.7, 1.4), vz: rand(-0.2, 0.2), color: new THREE.Color('#7d9a55'), size: rand(0.7, 1.2), life: rand(1, 1.6), gravity: -0.3, drag: 0.6, grow: 1.3 }); }
+      });
+    });
+  }
+
+  // Frost: the air freezes. A wave of hoarfrost races out across the table, a ring of ice spikes bursts up around the
+  // die in its wake, diamond dust hangs in the air; then the spikes shatter into tinkling shards.
+  _frostNova(pos, c) {
+    const k = c.intensity ?? 1, quiet = !!c.quiet;
+    const [white, pale, deep] = (c.colors?.length >= 3 ? c.colors : ['#ffffff', '#bfe9ff', '#3d8fcc']);
+    if (!quiet) this._dim(0.4, 3.0, 0.75);
+    this.flash(pos, pale, 60 * k, 0.5);
+    this.shake((quiet ? 0.15 : 0.35) * k, 0.35);
+    this.shockwave(pos, white, { from: 0.8, to: 5 * k, dur: 0.6, width: 0.02 });
+    const R = 3.3 * k, life = quiet ? 1.6 : 3.0;
+    // hoarfrost spreading over the table: feathery, branching, crisp at its front
+    const frost = this._floorDisc(pos, R, `uniform vec3 uW; uniform vec3 uP; uniform float uLife;
+      void main(){
+        float r = length(vU); float ang = atan(vU.y, vU.x);
+        float front = min(1.0, uAge * uLife / 0.5) * (0.82 + 0.18 * fbm(vec3(cos(ang) * 3.0, sin(ang) * 3.0, uSeed)));
+        if (r > front) discard;
+        // crystalline frost: hatching along three directions 60 degrees apart (ice is hexagonal), in patches
+        float hatch = 0.0;
+        for (int i = 0; i < 3; i++) {
+          float an = float(i) * 1.0472 + uSeed;
+          vec2 d = vec2(cos(an), sin(an));
+          float w = fbm(vec3(vU * 3.0, float(i) + uSeed)) * 0.6;
+          float line = abs(fract(dot(vU, d) * 34.0 + w * 6.0) - 0.5);
+          float pz = smoothstep(0.58, 0.78, fbm(vec3(vU * 4.0 + float(i) * 3.1, uSeed)));
+          hatch = max(hatch, smoothstep(0.07, 0.0, line) * pz);
+        }
+        // feathers: long needles radiating from the die, with barbs
+        float needle = pow(max(0.0, ridge(vec3(ang * 9.0 / 6.2832 * 6.0, r * 0.6, uSeed))), 24.0) * smoothstep(0.1, 0.3, r) * (1.0 - smoothstep(0.5, 0.9, r));
+        float barbs = pow(max(0.0, ridge(vec3(ang * 40.0 / 6.2832 * 6.0 + r * 9.0, r * 3.0, uSeed + 2.0))), 8.0) * needle * 2.0;
+        float fern = clamp(hatch * 0.6 + needle * 0.8 + barbs, 0.0, 1.0);
+        float edgeGlow = smoothstep(front - 0.08, front, r);
+        float melt = 1.0 - smoothstep(0.65, 1.0, uAge);
+        float a = clamp((fern * 0.8 + 0.04) * (1.0 - r * 0.7) + edgeGlow * 0.45, 0.0, 1.0) * melt;
+        gl_FragColor = vec4(mix(uP, uW, fern + edgeGlow), a * 0.5);
+      }`, { uW: { value: new THREE.Color(white) }, uP: { value: new THREE.Color(pale) }, uLife: { value: life } });
+    this.task(0, life, (p) => { frost.material.uniforms.uAge.value = p; }, () => this.remove(frost));
+    // ice spikes erupting in the frost's wake, leaning out from the die
+    const prism = new THREE.CylinderGeometry(0.14, 0.2, 0.7, 6, 1).translate(0, 0.35, 0).toNonIndexed();
+    const tip = new THREE.ConeGeometry(0.14, 0.45, 6, 1).translate(0, 0.92, 0).toNonIndexed();
+    [prism, tip].forEach((g) => g.deleteAttribute('uv'));
+    const geo = mergeGeometries([prism, tip]); geo.computeVertexNormals();
+    // ice: faceted, translucent blue body, bright white along its facets' rims, a cold glint
+    const mat = logDepthShader({
+      uniforms: { uW: { value: new THREE.Color(white) }, uP: { value: new THREE.Color(pale) }, uD: { value: new THREE.Color(deep) } },
+      vertexShader: `varying vec3 vW; varying vec3 vL; void main(){ mat4 mm = modelMatrix * instanceMatrix; vec4 w = mm * vec4(position, 1.0); vW = w.xyz; vL = position; gl_Position = projectionMatrix * viewMatrix * w; }`,
+      fragmentShader: `uniform vec3 uW; uniform vec3 uP; uniform vec3 uD; varying vec3 vW; varying vec3 vL;
+        void main(){ vec3 N = normalize(cross(dFdx(vW), dFdy(vW))); vec3 V = normalize(cameraPosition - vW); if (dot(N, V) < 0.0) N = -N;
+          float f = pow(1.0 - max(0.0, dot(N, V)), 1.5);
+          float key = max(0.0, dot(N, normalize(vec3(0.4, 0.9, 0.3))));
+          float spec = pow(max(0.0, dot(reflect(-V, N), normalize(vec3(0.3, 0.9, 0.35)))), 40.0);
+          float tipGlow = smoothstep(0.5, 1.15, vL.y);
+          vec3 c = mix(uD, uP, 0.35 + 0.5 * key) + uW * (f * 0.9 + spec * 1.6 + tipGlow * 0.35);
+          gl_FragColor = vec4(c, clamp(0.55 + f * 0.5 + spec, 0.0, 0.95)); }`,
+      transparent: true, depthWrite: true,
+    });
+    const n = Math.round((quiet ? 14 : 30) * k);
+    const spikes = new THREE.InstancedMesh(geo, mat, n);
+    spikes.frustumCulled = false; spikes.renderOrder = 8; spikes.userData.fg = true; this.scene.add(spikes);
+    const S = Array.from({ length: n }, (_, i) => {
+      const a = (i / n) * Math.PI * 2 + rand(-0.15, 0.15), r = rand(1.5, 3.2) * k;
+      const lean = new THREE.Vector3(Math.cos(a), rand(2.2, 3.6), Math.sin(a)).normalize();
+      return { p: new THREE.Vector3(pos.x + Math.cos(a) * r, 0, pos.z + Math.sin(a) * r), q: new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), lean),
+        len: rand(0.6, 1.3) * k * (1.3 - (r / (3.2 * k)) * 0.5), w: rand(0.8, 1.3), at: (r / R) * 0.5 * life / 3, broke: false };
+    });
+    const M = new THREE.Matrix4(), V = new THREE.Vector3(), Z = new THREE.Vector3();
+    const shatterAt = life * 0.62;
+    this.task(0, life, (p) => {
+      const t = p * life;
+      S.forEach((s, i) => {
+        let g = ease.out(clamp01((t - s.at) / 0.18));
+        if (t > shatterAt + s.at * 0.3) {
+          if (!s.broke) {
+            s.broke = true;
+            const tipP = s.p.clone().add(new THREE.Vector3(0, s.len * 0.6, 0));
+            for (let j = 0; j < 7; j++) this.particles.glow.spawn({ x: tipP.x + rand(-0.15, 0.15), y: rand(0.1, s.len), z: tipP.z + rand(-0.15, 0.15), vx: rand(-1.5, 1.5), vy: rand(0.5, 2.5), vz: rand(-1.5, 1.5), color: new THREE.Color(Math.random() < 0.5 ? white : pale), size: rand(0.05, 0.11), life: rand(0.4, 0.8), gravity: 12, drag: 0.4, twinkle: 0.6 });
+          }
+          g = 0;
+        }
+        spikes.setMatrixAt(i, M.compose(s.p, s.q, V.set(s.w * s.len * 0.8 * g, s.len * g, s.w * s.len * 0.8 * g)));
+      });
+      spikes.instanceMatrix.needsUpdate = true;
+    }, () => this._disposeGroup(spikes));
+    this.at(shatterAt, () => { this.shake(0.2 * k, 0.25); });
+    // diamond dust: glittering motes hanging in the cold air, drifting down
+    for (let e = 0; e < (quiet ? 3 : 8); e++) this.at(e * 0.18, () => {
+      for (let i = 0; i < 14 * k; i++) {
+        const a = rand(0, Math.PI * 2), r = rand(0.3, 3.5) * k;
+        this.particles.glow.spawn({ x: pos.x + Math.cos(a) * r, y: rand(0.3, 2.6), z: pos.z + Math.sin(a) * r, vx: rand(-0.15, 0.15), vy: rand(-0.4, -0.1), vz: rand(-0.15, 0.15), color: new THREE.Color(Math.random() < 0.6 ? white : pale), size: rand(0.04, 0.09), life: rand(1, 2), gravity: 0.2, drag: 0.8, twinkle: 1 });
+      }
+    });
+    // cold breath rolling out low over the table
+    for (let i = 0; i < (quiet ? 3 : 10); i++) {
+      const a = rand(0, Math.PI * 2);
+      this.particles.smoke.spawn({ x: pos.x + Math.cos(a) * 0.8, y: 0.25, z: pos.z + Math.sin(a) * 0.8, vx: Math.cos(a) * rand(1.5, 3) * k, vy: 0.05, vz: Math.sin(a) * rand(1.5, 3) * k, color: new THREE.Color('#9fb3c4'), size: rand(0.9, 1.5), life: rand(1, 1.6), gravity: 0, drag: 1.4, grow: 1.4 });
+    }
+  }
+
+  // Necrotic: the die drinks the life around it. Darkness falls, rot races across the table in glowing green veins that
+  // beat like a heart, wisps of life are torn from the air and spiral into the die, and each heartbeat booms outward.
+  _wither(pos, c) {
+    const k = c.intensity ?? 1, quiet = !!c.quiet;
+    const [glow, hot, rot] = (c.colors?.length >= 3 ? c.colors : ['#4dff6a', '#d4ffb8', '#0b0906']);
+    const life = quiet ? 1.8 : 3.2, beat = 0.85;
+    if (!quiet) this._dim(0.6, life, 0.8);
+    this.shake((quiet ? 0.12 : 0.3) * k, 0.4);
+    const R = 5 * k;
+    const blight = this._floorDisc(pos, R, `uniform vec3 uG; uniform vec3 uH; uniform vec3 uRot; uniform float uLife; uniform float uBeat;
+      float heart(float ph){ ph = fract(ph); return exp(-ph * 14.0) + 0.7 * exp(-max(0.0, ph - 0.18) * 12.0) * step(0.18, ph); }
+      void main(){
+        float r = length(vU); float ang = atan(vU.y, vU.x);
+        float t = uAge * uLife;
+        float front = min(1.0, t / 0.9) * (0.75 + 0.25 * fbm(vec3(cos(ang) * 2.5, sin(ang) * 2.5, uSeed)));
+        float inside = 1.0 - smoothstep(front - 0.08, front, r);
+        vec3 p = vec3(vU * 3.2, uSeed);
+        vec3 w = p + vec3(fbm(p * 1.3), fbm(p * 1.3 + 4.0), 0.0) * 1.5;
+        float core = max(pow(max(0.0, ridge(w)), 30.0), pow(max(0.0, ridge(w * 2.2 + 3.0)), 40.0) * 0.7);
+        float halo = pow(max(0.0, ridge(w)), 6.0);
+        float b = heart(t / uBeat - r * 1.2);
+        float fade = 1.0 - smoothstep(0.7, 1.0, uAge);
+        float stain = inside * (0.55 + 0.35 * fbm(p * 2.0)) * (1.0 - r * 0.6);
+        vec3 c = mix(uRot, uG * 0.5, halo * 0.3);
+        c = mix(c, mix(uG * 0.7, uH * 2.4, b), core * inside);
+        float a = max(stain, core * inside) * fade;
+        gl_FragColor = vec4(c, a);
+      }`, { uG: { value: new THREE.Color(glow) }, uH: { value: new THREE.Color(hot) }, uRot: { value: new THREE.Color(rot) }, uLife: { value: life }, uBeat: { value: beat } });
+    this.task(0, life, (p) => { blight.material.uniforms.uAge.value = p; }, () => this.remove(blight));
+    // heartbeats: a dark boom and a green ring rolling out on every beat
+    for (let b = 0; b * beat < life * 0.75; b++) {
+      this.at(b * beat, () => { this.shockwave(pos, glow, { from: 0.8, to: 5.5 * k, dur: 0.8, width: 0.015 }); this.flash(pos, glow, 25 * k, 0.3); });
+      this.at(b * beat + 0.18, () => this.shockwave(pos, glow, { from: 0.8, to: 4 * k, dur: 0.7, width: 0.01 }));
+    }
+    // life torn out of the air, spiralling into the die
+    const pull = (from) => {
+      const to = pos.clone().add(new THREE.Vector3(0, 0.3, 0));
+      const d = to.clone().sub(from), dist = d.length(), T = rand(0.5, 0.9);
+      const tang = new THREE.Vector3(-d.z, 0, d.x).normalize().multiplyScalar(dist * 0.6 / T);
+      this.particles.glow.spawn({ x: from.x, y: from.y, z: from.z, vx: d.x / T + tang.x, vy: d.y / T, vz: d.z / T + tang.z, color: new THREE.Color(Math.random() < 0.6 ? hot : glow), size: rand(0.08, 0.16), life: T, gravity: 0, drag: 0, twinkle: 0.4,
+        spin: 1.2, cx: pos.x, cz: pos.z });
+    };
+    this.task(0.2, life * 0.7, () => {
+      for (let i = 0; i < (quiet ? 2 : 5) * k; i++) { const a = rand(0, Math.PI * 2), r = rand(2.5, 5.5) * k; pull(new THREE.Vector3(pos.x + Math.cos(a) * r, rand(0.2, 2.2), pos.z + Math.sin(a) * r)); }
+    });
+    // ash and black smoke rising off the blighted table
+    for (let e = 0; e < (quiet ? 3 : 8); e++) this.at(0.3 + e * 0.3, () => {
+      for (let i = 0; i < 6; i++) {
+        const a = rand(0, Math.PI * 2), r = rand(0.8, 3.5) * k;
+        this.particles.smoke.spawn({ x: pos.x + Math.cos(a) * r, y: 0.15, z: pos.z + Math.sin(a) * r, vx: rand(-0.1, 0.1), vy: rand(0.4, 0.9), vz: rand(-0.1, 0.1), color: new THREE.Color('#1c1915'), size: rand(0.8, 1.4), life: rand(1.2, 2), gravity: -0.2, drag: 0.6, grow: 1.3 });
+      }
+    });
+    // the final drink: a burst of light swallowed by the die
+    this.at(life * 0.72, () => { this.flash(pos, hot, 80 * k, 0.5); this.particles.play('burst', pos, { colors: [hot, glow], count: Math.round(40 * k), speed: 3 * k, life: 0.5, size: 0.12 }, { strength: 1 }); });
+  }
+  // Fire: the die flares. A gout of flame roars up off it, a ring of fire races out across the table and burns down,
+  // leaving a scorched, ember-flecked circle.
+  _inferno(pos, c) {
+    const k = c.intensity ?? 1, quiet = !!c.quiet;
+    const [hot, mid, deep] = (c.colors?.length >= 3 ? c.colors : ['#fff3c4', '#ffb02e', '#ff4a0e']);
+    if (!quiet) this._dim(0.35, 2.4, 0.7);
+    this.shake((quiet ? 0.18 : 0.5) * k, 0.35);
+    this.flash(pos, mid, 70 * k, 0.4);
+    const life = quiet ? 1.6 : 2.6, R = 3.6 * k;
+    const ring = this._floorDisc(pos, R, `uniform vec3 uH; uniform vec3 uM; uniform vec3 uD; uniform float uLife;
+      void main(){
+        float r = length(vU); float ang = atan(vU.y, vU.x);
+        float t = uAge * uLife;
+        float front = min(1.0, t / 0.55) * (0.85 + 0.15 * fbm(vec3(cos(ang) * 3.0, sin(ang) * 3.0, uSeed)));
+        float burn = 1.0 - smoothstep(0.0, 0.5, uAge);                     // the flames die down
+        float flame = fbm(vec3(ang * 4.0, r * 6.0 - uTime * 4.0, uSeed));
+        float band = smoothstep(0.16, 0.0, abs(r - front + 0.05)) * (0.6 + 0.8 * flame);
+        float inner = (1.0 - smoothstep(front - 0.1, front, r));
+        vec2 ep = vU * 22.0; vec2 ei = floor(ep); vec2 ef = fract(ep) - 0.5 - (vec2(h1(ei + uSeed), h1(ei + 3.1)) - 0.5) * 0.6;
+        float embers = smoothstep(0.16, 0.0, length(ef)) * step(0.82, h1(ei + 7.7)) * inner * (0.5 + 0.5 * sin(uTime * 9.0 + h1(ei) * 30.0));
+        float char = inner * (0.55 + 0.3 * fbm(vec3(vU * 6.0, uSeed))) * (1.0 - smoothstep(0.7, 1.0, uAge));
+        vec3 fire = mix(uD, mix(uM, uH, flame), clamp(band, 0.0, 1.0));
+        vec3 c = mix(vec3(0.02, 0.01, 0.0), fire * 1.8, clamp(band * burn, 0.0, 1.0)) + uM * embers * 1.5 * (1.0 - uAge);
+        gl_FragColor = vec4(c, clamp(max(char, band * burn) + embers, 0.0, 1.0));
+      }`, { uH: { value: new THREE.Color(hot) }, uM: { value: new THREE.Color(mid) }, uD: { value: new THREE.Color(deep) }, uLife: { value: life } });
+    this.task(0, life, (p, dt) => { ring.material.uniforms.uAge.value = p; ring.material.uniforms.uTime.value += dt; }, () => this.remove(ring));
+    // the gout of flame: a column of fire roaring up off the die
+    const gout = quiet ? 0.45 : 0.8;
+    let owed = 0;
+    this.task(0, gout, (p, dt) => {
+      // a rate per second, not per frame (per frame, a faster machine drew more and so ran slower)
+      owed += (quiet ? 260 : 600) * k * (1 - p * 0.6) * (dt || 1 / 60);
+      const n = Math.floor(owed); owed -= n;
+      for (let i = 0; i < n; i++) {
+        const a = rand(0, Math.PI * 2), r = rand(0, 0.8) * k;
+        const col = new THREE.Color(Math.random() < 0.35 ? hot : Math.random() < 0.6 ? mid : deep);
+        this.particles.glow.spawn({ x: pos.x + Math.cos(a) * r, y: pos.y + rand(-0.2, 0.4), z: pos.z + Math.sin(a) * r, vx: Math.cos(a) * rand(0.3, 1.2), vy: rand(3, 7) * k, vz: Math.sin(a) * rand(0.3, 1.2), color: col, size: rand(0.18, 0.36) * k, life: rand(0.3, 0.55), gravity: -2, drag: 1.5, grow: -0.6 });
+      }
+    });
+    // flames along the racing ring
+    for (let e = 0; e < (quiet ? 4 : 8); e++) this.at(e * 0.08, () => {
+      const r = R * Math.min(1, (e * 0.08 + 0.05) / 0.55) * 0.9;
+      for (let i = 0; i < 10 * k; i++) {
+        const a = rand(0, Math.PI * 2);
+        this.particles.glow.spawn({ x: pos.x + Math.cos(a) * r, y: 0.15, z: pos.z + Math.sin(a) * r, vx: Math.cos(a) * 1.2, vy: rand(1, 2.5), vz: Math.sin(a) * 1.2, color: new THREE.Color(Math.random() < 0.5 ? mid : deep), size: rand(0.18, 0.32) * k, life: rand(0.3, 0.5), gravity: -1, drag: 1.2 });
+      }
+    });
+    // smoke and drifting embers after
+    for (let e = 0; e < (quiet ? 2 : 5); e++) this.at(0.3 + e * 0.2, () => {
+      for (let i = 0; i < 4; i++) { const a = rand(0, Math.PI * 2), r = rand(1.4, 2.6) * k; this.particles.smoke.spawn({ x: pos.x + Math.cos(a) * r, y: rand(0.2, 0.6), z: pos.z + Math.sin(a) * r, vx: Math.cos(a) * 0.3, vy: rand(0.8, 1.4), vz: Math.sin(a) * 0.3, color: new THREE.Color('#3a2a22'), size: rand(0.8, 1.4), life: rand(1, 1.6), gravity: -0.3, drag: 0.6, grow: 1.3 }); }
+      for (let i = 0; i < 8 * k; i++) this.particles.glow.spawn({ x: pos.x + rand(-2, 2), y: rand(0.2, 1.2), z: pos.z + rand(-2, 2), vx: rand(-0.3, 0.3), vy: rand(0.6, 1.6), vz: rand(-0.3, 0.3), color: new THREE.Color(mid), size: rand(0.05, 0.1), life: rand(0.8, 1.4), gravity: -0.4, drag: 0.6, twinkle: 0.8 });
+    });
+  }
+
+  // Lightning: a bolt cracks down onto the die out of nowhere, strikes again, and the charge it leaves arcs off the die
+  // into the table, scorching where each arc lands.
+  _stormStrike(pos, c) {
+    const k = c.intensity ?? 1, quiet = !!c.quiet;
+    const [core, glow, deep] = (c.colors?.length >= 3 ? c.colors : ['#f4f9ff', '#9cc8ff', '#2f58d0']);
+    if (!quiet) this._dim(0.45, 1.8, 0.7);
+    const coreMat = lightBlend(new THREE.MeshBasicMaterial({ color: new THREE.Color(core).multiplyScalar(2), transparent: true, depthWrite: false }));
+    const glowMat = lightBlend(new THREE.MeshBasicMaterial({ color: new THREE.Color(glow), transparent: true, opacity: 0.45, depthWrite: false }));
+    const up = screenUp(this.camera);
+    const bolt = (a, b, r, life, rough = 0.22) => {
+      const g = new THREE.Group(); g.renderOrder = 20;
+      const pts = jagged(a, b, 6, rough);
+      g.add(polyTube(pts, r * 0.35, coreMat), polyTube(pts, r, glowMat));
+      for (let f = 0; f < 2; f++) { // forks
+        const i = Math.floor(rand(0.2, 0.7) * pts.length), s = pts[i];
+        const end = s.clone().add(new THREE.Vector3(rand(-1, 1), rand(-1.2, -0.3), rand(-1, 1)).multiplyScalar(a.distanceTo(b) * 0.25));
+        const fp = jagged(s, end, 4, 0.3);
+        g.add(polyTube(fp, r * 0.2, coreMat), polyTube(fp, r * 0.5, glowMat));
+      }
+      this.scene.add(g);
+      this.task(0, life, (p) => { g.visible = p < 0.3 || (p > 0.45 && p < 0.65) || Math.random() < 0.3 * (1 - p); }, () => { this.scene.remove(g); g.traverse((o) => o.geometry?.dispose()); });
+    };
+    const top = pos.clone().add(new THREE.Vector3(0, 9, 0)).addScaledVector(up, 3);
+    const strikes = quiet ? 1 : 2;
+    for (let s = 0; s < strikes; s++) this.at(s * 0.22, () => {
+      bolt(top.clone().add(new THREE.Vector3(rand(-1, 1), 0, rand(-1, 1))), pos.clone().add(new THREE.Vector3(0, 0.6, 0)), 0.09 * k, 0.28);
+      this.flash(pos, glow, 90 * k, 0.3);
+      this.shake((quiet ? 0.2 : 0.5) * k, 0.25);
+      this.particles.play('burst', pos, { colors: [core, glow], count: Math.round(40 * k), speed: 7 * k, life: 0.35, size: 0.1 }, { strength: 1 });
+    });
+    // the charge arcing off into the table
+    const arcs = Math.round((quiet ? 3 : 6) * k);
+    for (let i = 0; i < arcs; i++) this.at(0.15 + i * 0.07, () => {
+      const a = rand(0, Math.PI * 2), r = rand(1.6, 3.2) * k;
+      const hit = new THREE.Vector3(pos.x + Math.cos(a) * r, 0.03, pos.z + Math.sin(a) * r);
+      bolt(pos.clone().add(new THREE.Vector3(Math.cos(a) * 0.6, 0.3, Math.sin(a) * 0.6)), hit, 0.04 * k, 0.22, 0.3);
+      for (let j = 0; j < 8; j++) this.particles.glow.spawn({ x: hit.x, y: 0.1, z: hit.z, vx: rand(-2, 2), vy: rand(1, 3), vz: rand(-2, 2), color: new THREE.Color(Math.random() < 0.5 ? core : glow), size: rand(0.04, 0.08), life: rand(0.2, 0.4), gravity: 12, drag: 0.5 });
+      const scorch = this._floorDisc(hit, 0.5 * k, `void main(){ float r = length(vU); float a = (1.0 - smoothstep(0.2, 1.0, r)) * (0.6 + 0.4 * fn(vec3(vU * 8.0, uSeed)));
+          float glowA = (1.0 - smoothstep(0.0, 0.4, r)) * (1.0 - smoothstep(0.0, 0.25, uAge));
+          gl_FragColor = vec4(mix(vec3(0.02), vec3(0.6, 0.8, 1.0) * 2.0, glowA), max(a * 0.7, glowA) * (1.0 - smoothstep(0.6, 1.0, uAge))); }`, {}, { order: 4 });
+      this.task(0, 1.4, (p) => { scorch.material.uniforms.uAge.value = p; }, () => this.remove(scorch));
+    });
+  }
+
+  // Thunder: BOOM… BOOM. Two claps of pressure slam out from the die: rings of force ripple the air over the table
+  // and the table itself shudders.
+  _thunderBoom(pos, c) {
+    const k = c.intensity ?? 1, quiet = !!c.quiet;
+    const [white, pale, dark] = (c.colors?.length >= 3 ? c.colors : ['#eef4ff', '#9db8ff', '#4a5878']);
+    const beats = quiet ? [0, 0.32] : [0, 0.42];
+    if (!quiet) this._dim(0.3, 1.6, 0.6);
+    beats.forEach((b, i) => this.at(b, () => {
+      const s = i ? 0.7 : 1;
+      this.shake((quiet ? 0.35 : 0.8) * k * s, 0.35);
+      this.flash(pos, pale, 45 * k * s, 0.25);
+      this.shockwave(pos, white, { from: 0.8, to: 6.5 * k * s, dur: 0.55, width: 0.04 });
+      // the pressure front: a ring that warps the air (bright crest, dark trough)
+      const wave = this._floorDisc(pos, 6.5 * k * s, `uniform vec3 uW; uniform vec3 uD;
+        void main(){ float r = length(vU); float f = pow(uAge, 0.6);
+          float crest = exp(-pow((r - f) * 18.0, 2.0)); float trough = exp(-pow((r - f + 0.07) * 14.0, 2.0));
+          float fade = 1.0 - uAge;
+          gl_FragColor = vec4(mix(uD * 0.3, uW, crest / max(crest + trough, 1e-3)), (crest * 0.5 + trough * 0.35) * fade); }`,
+      { uW: { value: new THREE.Color(white) }, uD: { value: new THREE.Color(dark) } }, { order: 5, y: 0.05 });
+      this.task(0, 0.7, (p) => { wave.material.uniforms.uAge.value = p; }, () => this.remove(wave));
+      for (let j = 0; j < 20 * k * s; j++) {
+        const a = rand(0, Math.PI * 2), sp = rand(4, 8) * k;
+        this.particles.glow.spawn({ x: pos.x, y: pos.y, z: pos.z, vx: Math.cos(a) * sp, vy: rand(0, 1), vz: Math.sin(a) * sp, color: new THREE.Color(pale), size: rand(0.04, 0.08), life: rand(0.25, 0.4), gravity: 0, drag: 1.5 });
+      }
+    }));
+  }
+
+  // Force: a hexagonal shield of force snaps into being around the die, flares as the blow lands, and bursts:
+  // its cells fly apart as shards of light while a ring of force rolls out across the table.
+  /**
+   * The die's own shape in effect space: its polyhedron, plus the rotation and scale that put it where the die is.
+   * Falls back to an icosahedron when the effect isn't tied to a die mesh.
+   */
+  _dieFrame(pos) {
+    const mesh = this.die?.isMesh ? this.die : this.die?.getObjectByProperty?.('isMesh', true);
+    const out = { quaternion: new THREE.Quaternion(), scale: 1, poly: null };
+    if (mesh?.geometry) {
+      mesh.updateWorldMatrix(true, false); this.scene.updateWorldMatrix(true, false);
+      const mq = new THREE.Quaternion(), ms = new THREE.Vector3(), sq = new THREE.Quaternion(), ss = new THREE.Vector3(), t = new THREE.Vector3();
+      mesh.matrixWorld.decompose(t, mq, ms); this.scene.matrixWorld.decompose(t, sq, ss);
+      out.quaternion.copy(sq.invert().multiply(mq));
+      out.scale = ms.x / ss.x;
+      try { out.poly = polyhedron(mesh.geometry); } catch {}
+    }
+    if (!out.poly?.verts?.length) { out.poly = polyhedron(new THREE.IcosahedronGeometry(1.25, 0)); out.scale = 1; }
+    return out;
+  }
+
+  /** Glowing rods along a polyhedron's edges (die-local), merged into one geometry. */
+  _edgeCage(poly, radius) {
+    const parts = [];
+    const Y = new THREE.Vector3(0, 1, 0);
+    for (const [i, j] of poly.edges) {
+      const A = poly.verts[i], B = poly.verts[j], L = A.distanceTo(B);
+      const g = new THREE.CylinderGeometry(radius, radius, L, 6, 1, true);
+      g.deleteAttribute('uv');
+      g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(Y, B.clone().sub(A).normalize()));
+      g.translate((A.x + B.x) / 2, (A.y + B.y) / 2, (A.z + B.z) / 2);
+      parts.push(g.toNonIndexed());
+    }
+    for (const v of poly.verts) { const s = new THREE.IcosahedronGeometry(radius * 2.2, 0); s.deleteAttribute('uv'); s.translate(v.x, v.y, v.z); parts.push(s.toNonIndexed()); }
+    return mergeGeometries(parts);
+  }
+
+  /**
+   * FORCE: the die's force gathers, then lets go. Cages of light in the die's own shape close in on it, then burst
+   * outward in nested shells, tumbling apart, and shatter into faceted shards of hard light that rain onto the table.
+   */
+  _forceBurst(pos, c) {
+    const k = c.intensity ?? 1, quiet = !!c.quiet;
+    const [white, lav, deep] = (c.colors?.length >= 3 ? c.colors : ['#ffffff', '#c9b6ff', '#6a4bd8']);
+    if (!quiet) this._dim(0.4, 1.8, 0.7);
+    const frame = this._dieFrame(pos), poly = frame.poly, R = poly.R * frame.scale;
+    const gather = quiet ? 0.28 : 0.4, life = quiet ? 1.1 : 1.6;
+
+    // --- the cages: nested shells of the die's shape (edges of light, faces a faint fresnel film)
+    const glowMat = (alpha) => {
+      const m = logDepthShader({
+        uniforms: { uC: { value: new THREE.Color(lav) }, uW: { value: new THREE.Color(white) }, uA: { value: 0 }, uHot: { value: 0 } },
+        vertexShader: 'varying vec3 vN; varying vec3 vV; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vN = normalize(mat3(modelMatrix) * normal); vV = normalize(cameraPosition - w.xyz); gl_Position = projectionMatrix * viewMatrix * w; }',
+        fragmentShader: `uniform vec3 uC; uniform vec3 uW; uniform float uA; uniform float uHot; varying vec3 vN; varying vec3 vV;
+          void main(){ float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), ${alpha ? '3.0' : '0.6'});
+            gl_FragColor = vec4(mix(uC, uW, uHot) * (${alpha ? '0.6 + 0.8 * f' : '1.0 + 0.6 * f'}), uA * ${alpha ? 'f' : '1.0'}); }`,
+        transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      });
+      return lightBlend(m);
+    };
+    const faceGeo = new THREE.BufferGeometry();
+    {
+      // convex faces of the polyhedron, fanned from each face's centre
+      const pos3 = [];
+      poly.planes.forEach((pl) => {
+        const vs = poly.verts.filter((v) => Math.abs(pl.n.dot(v) - pl.d) < 1e-3);
+        if (vs.length < 3) return;
+        const ctr = vs.reduce((a, v) => a.add(v), new THREE.Vector3()).divideScalar(vs.length);
+        const ax = vs[0].clone().sub(ctr).normalize(), ay = pl.n.clone().cross(ax);
+        vs.sort((p, q) => Math.atan2(p.clone().sub(ctr).dot(ay), p.clone().sub(ctr).dot(ax)) - Math.atan2(q.clone().sub(ctr).dot(ay), q.clone().sub(ctr).dot(ax)));
+        for (let i = 0; i < vs.length; i++) { const a = vs[i], b = vs[(i + 1) % vs.length]; pos3.push(ctr.x, ctr.y, ctr.z, a.x, a.y, a.z, b.x, b.y, b.z); }
+      });
+      faceGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos3, 3));
+      faceGeo.computeVertexNormals();
+    }
+    const cageGeo = this._edgeCage(poly, poly.R * 0.008);
+    const shells = [0, 1].map((i) => {
+      const g = new THREE.Group();
+      const edges = new THREE.Mesh(cageGeo, glowMat(false));
+      const film = new THREE.Mesh(faceGeo, glowMat(true));
+      edges.renderOrder = 19; film.renderOrder = 18;
+      g.add(film, edges);
+      g.position.copy(pos); g.quaternion.copy(frame.quaternion);
+      // each shell tumbles off on its own axis once released
+      g.userData.axis = new THREE.Vector3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize();
+      g.userData.spin = rand(0.5, 1.2) * (i % 2 ? -1 : 1);
+      this.scene.add(g);
+      return g;
+    });
+    const q0 = frame.quaternion.clone(), tq = new THREE.Quaternion();
+    this.task(0, life, (p) => {
+      const t = p * life;
+      shells.forEach((g, i) => {
+        const [edges, film] = [g.children[1], g.children[0]];
+        let s, a, hot;
+        if (t < gather) {
+          // closing in: from wide and faint to hugging the die, brightening
+          const u = ease.in(t / gather);
+          s = frame.scale * (1 + (0.5 + 0.35 * i) * (1 - u));
+          a = u * (0.35 + 0.35 * u); hot = u * u * 0.6;
+          g.quaternion.copy(q0).multiply(tq.setFromAxisAngle(g.userData.axis, (1 - u) * 0.8 * g.userData.spin));
+        } else {
+          // released: nested shells thrown out at different speeds, tumbling apart and thinning to nothing
+          const u = (t - gather) / (life - gather);
+          const out = ease.out(Math.min(1, u * (1.4 - 0.25 * i)));
+          s = frame.scale * (1.02 + (1.1 + 0.7 * i) * out * k);
+          a = 0.7 * Math.pow(1 - u, 2.2 + 0.6 * i); hot = Math.max(0, 0.6 - u * 3);
+          g.quaternion.copy(q0).multiply(tq.setFromAxisAngle(g.userData.axis, u * u * 1.2 * g.userData.spin));
+        }
+        g.scale.setScalar(s);
+        edges.material.uniforms.uA.value = a * (i === 0 ? 1 : 0.7);
+        edges.material.uniforms.uHot.value = hot;
+        film.material.uniforms.uA.value = a * 0.25 * (i === 0 ? 1 : 0.4);
+        film.material.uniforms.uHot.value = hot;
+      });
+    }, () => { shells.forEach((g) => { g.children.forEach((m) => m.material.dispose()); this.scene.remove(g); }); cageGeo.dispose(); faceGeo.dispose(); });
+
+    // --- the release
+    this.at(gather, () => {
+      this.shake((quiet ? 0.18 : 0.45) * k, 0.25);
+
+      // the outer shell shatters: faceted shards of hard light flung out, tumbling, falling to the table
+      const n = Math.round((quiet ? 26 : 54) * k);
+      const shardGeo = new THREE.TetrahedronGeometry(1, 0); shardGeo.scale(1, 0.22, 0.55);
+      const shardMat = logDepthShader({
+        uniforms: { uC: { value: new THREE.Color(lav) }, uW: { value: new THREE.Color(white) }, uD: { value: new THREE.Color(deep) }, uA: { value: 1 } },
+        vertexShader: `varying vec3 vW; void main(){
+          #ifdef USE_INSTANCING
+            vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0);
+          #else
+            vec4 w = modelMatrix * vec4(position, 1.0);
+          #endif
+          vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+        fragmentShader: `uniform vec3 uC; uniform vec3 uW; uniform vec3 uD; uniform float uA; varying vec3 vW;
+          void main(){
+            vec3 n = normalize(cross(dFdx(vW), dFdy(vW)));
+            vec3 v = normalize(cameraPosition - vW);
+            float facing = abs(dot(n, v));
+            float glint = pow(abs(dot(n, normalize(vec3(0.4, 1.0, 0.3)))), 24.0);   // each facet catches the light
+            vec3 col = mix(uC, uD, facing * 0.6) + uW * (glint * 1.5 + pow(1.0 - facing, 3.0) * 0.8);
+            gl_FragColor = vec4(col, uA * (0.45 + 0.55 * (1.0 - facing)));
+          }`,
+        transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      });
+      lightBlend(shardMat);
+      const shards = new THREE.InstancedMesh(shardGeo, shardMat, n);
+      shards.renderOrder = 19; shards.frustumCulled = false;
+      this.scene.add(shards);
+      const S = Array.from({ length: n }, () => {
+        // born on the die's skin, thrown outward and up
+        const d = new THREE.Vector3(rand(-1, 1), rand(-0.1, 1), rand(-1, 1)).normalize();
+        return {
+          p: pos.clone().addScaledVector(d, R * 1.05), v: d.multiplyScalar(rand(2.5, 5.5) * k).add(new THREE.Vector3(0, rand(0.5, 2), 0)),
+          q: new THREE.Quaternion().setFromEuler(new THREE.Euler(rand(0, 6), rand(0, 6), rand(0, 6))),
+          w: new THREE.Vector3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize(), ws: rand(6, 16),
+          s: rand(0.07, 0.16) * R,
+        };
+      });
+      const floor = pos.y - R * 0.8, m4 = new THREE.Matrix4(), dq = new THREE.Quaternion(), one = new THREE.Vector3();
+      let prev = 0;
+      const sdur = quiet ? 0.75 : 1.1;
+      this.task(0, sdur, (p) => {
+        const t = p * sdur, dt = Math.max(0, t - prev); prev = t;
+        S.forEach((sh, i) => {
+          sh.v.y -= 9 * dt; sh.v.multiplyScalar(1 - 1.6 * dt);
+          sh.p.addScaledVector(sh.v, dt);
+          if (sh.p.y < floor) { sh.p.y = floor; sh.v.y *= -0.3; sh.v.x *= 0.6; sh.v.z *= 0.6; sh.ws *= 0.6; }
+          sh.q.multiply(dq.setFromAxisAngle(sh.w, sh.ws * dt));
+          const sc = sh.s * (p < 0.08 ? p / 0.08 : 1);
+          shards.setMatrixAt(i, m4.compose(sh.p, sh.q, one.set(sc, sc, sc)));
+        });
+        shards.instanceMatrix.needsUpdate = true;
+        shardMat.uniforms.uA.value = Math.pow(1 - p, 1.3);
+      }, () => { this.remove(shards); });
+    });
+  }
+
+  /**
+   * PSYCHIC: the mind lashes out. The die's whole mind fires at once (its sculpt surges), and neural dendrites reach
+   * out of it into the air, branching as they grow, a thought racing out along each to its tip; a second, paler thought
+   * follows, then they let go, their tips scattering into motes. Nothing touches the table.
+   */
+  _psychicPulse(pos, c) {
+    const k = c.intensity ?? 1, quiet = !!c.quiet;
+    const [pearl, rose, deep] = (c.colors?.length >= 3 ? c.colors : ['#fff2fa', '#ff7cc4', '#b02a86']);
+    const frame = this._dieFrame(pos), R = frame.poly.R * frame.scale;
+    const life = quiet ? 1.15 : 1.8, grow = quiet ? 0.38 : 0.55;
+    if (!quiet) this._dim(0.4, life + 0.2, 0.7);
+    // the die's own mind surges (matter-psyche reads this clock time)
+    const now = performance.now() / 1000;
+    this.die?.traverse?.((o) => { if (o.userData?.psycheSurge) o.userData.psycheSurge.value = now; });
+    if (!quiet) this.flash(pos, rose, 40 * k, 0.35);
+    this.shake((quiet ? 0.06 : 0.18) * k, 0.3);
+
+    const mat = () => lightBlend(logDepthShader({
+      uniforms: { uGrow: { value: 0 }, uPulse: { value: -1 }, uFade: { value: 1 }, uC: { value: new THREE.Color(rose) }, uW: { value: new THREE.Color(pearl) }, uD: { value: new THREE.Color(deep) } },
+      vertexShader: 'varying float vL; varying vec3 vN; varying vec3 vV; void main(){ vL = uv.x; vec4 w = modelMatrix * vec4(position, 1.0); vN = normalize(mat3(modelMatrix) * normal); vV = normalize(cameraPosition - w.xyz); gl_Position = projectionMatrix * viewMatrix * w; }',
+      fragmentShader: `uniform float uGrow; uniform float uPulse; uniform float uFade; uniform vec3 uC; uniform vec3 uW; uniform vec3 uD; varying float vL; varying vec3 vN; varying vec3 vV;
+        void main(){
+          float f = pow(abs(dot(normalize(vN), normalize(vV))), 2.0);           // a soft line: bright on its axis
+          float grown = 1.0 - smoothstep(uGrow - 0.03, uGrow, vL);
+          float head = exp(-pow((vL - uGrow) * 16.0, 2.0)) * step(uGrow, 1.02);
+          float pulse = exp(-pow((vL - uPulse) * 12.0, 2.0));
+          float taper = 1.0 - 0.75 * vL;
+          float a = (grown * (0.55 + 0.9 * pulse) * taper + head * 1.3) * f * uFade;
+          vec3 col = mix(mix(uD, uC, 0.6 + 0.4 * taper), uW, clamp(head + pulse * 0.8, 0.0, 1.0));
+          gl_FragColor = vec4(col * 1.7, clamp(a, 0.0, 1.0));
+        }`,
+      transparent: true, depthWrite: false,
+    }));
+    // a dendrite: a curving path that wanders as it grows (no zig-zag: nerves, not lightning)
+    const path = (from, dir, len, n) => {
+      const pts = [from.clone()], d = dir.clone().normalize(), p = from.clone(), turn = new THREE.Vector3();
+      for (let i = 0; i < n; i++) {
+        turn.set(rand(-1, 1), rand(-0.6, 1), rand(-1, 1)).multiplyScalar(0.45);
+        d.add(turn).normalize();
+        if (d.y < 0.05) d.y = 0.05;                              // never down into the table
+        p.addScaledVector(d, len / n); pts.push(p.clone());
+      }
+      return pts;
+    };
+    const group = new THREE.Group(); group.renderOrder = 19; this.scene.add(group);
+    const branches = [];
+    const add = (pts, radius, delay, span) => {
+      const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), pts.length * 5, radius, 5, false), mat());
+      m.frustumCulled = false; m.renderOrder = 19; group.add(m);
+      branches.push({ m, delay, span, tip: pts[pts.length - 1] });
+    };
+    const n = Math.round((quiet ? 11 : 16) * k + 1);
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + rand(-0.3, 0.3);
+      const dir = new THREE.Vector3(Math.cos(a), rand(0.3, 1.1), Math.sin(a)).normalize();
+      const from = pos.clone().addScaledVector(dir, R * 0.85);
+      const len = R * rand(1.3, 2.3) * (quiet ? 1 : 1.35) * k;
+      const pts = path(from, dir, len, 8);
+      const d0 = rand(0, 0.08);
+      add(pts, R * 0.032, d0, grow);
+      // one or two side branches, sprouting as the main one's head passes
+      for (let b = 0; b < 2; b++) {
+        const j = 2 + Math.floor(rand(0, 4)), at = pts[j];
+        const bd = pts[j + 1].clone().sub(at).normalize().add(new THREE.Vector3(rand(-1, 1), rand(0, 0.6), rand(-1, 1)).multiplyScalar(0.9));
+        add(path(at, bd, len * rand(0.3, 0.5), 5), R * 0.022, d0 + grow * (j / 8) * 0.8, grow * 0.6);
+      }
+    }
+    const tipsDone = new Set();
+    this.task(0, life, (p) => {
+      const t = p * life;
+      branches.forEach((b, i) => {
+        const u = THREE.MathUtils.clamp((t - b.delay) / b.span, 0, 1);
+        const U = b.m.material.uniforms;
+        U.uGrow.value = ease.out(u) * 1.04;
+        // a second, paler thought follows the first out
+        const pu = (t - b.delay - b.span * 0.7) / (b.span * 0.9);
+        U.uPulse.value = pu > 0 && pu < 1.2 ? pu : -1;
+        U.uFade.value = 1 - THREE.MathUtils.smoothstep(t, life * 0.55, life);
+        if (u >= 1 && !tipsDone.has(i)) {
+          tipsDone.add(i);
+          for (let j = 0; j < 3; j++) this.particles.glow.spawn({ x: b.tip.x, y: b.tip.y, z: b.tip.z, vx: rand(-0.5, 0.5), vy: rand(0.1, 0.7), vz: rand(-0.5, 0.5), color: new THREE.Color(Math.random() < 0.5 ? pearl : rose), size: rand(0.05, 0.1) * R, life: rand(0.5, 0.9), gravity: -0.2, drag: 1.2, twinkle: 0.6 });
+        }
+      });
+    }, () => { group.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); }); this.scene.remove(group); });
+  }
+
+  /**
+   * RADIANT: the die's own light flares. On a panel die (sculpt kind `panels`) the core flares: the seams blaze and
+   * widen, light floods through the panels, the frames part a touch and settle, sparks
+   * spill out of the seams. No screen flash (a sprite that big greys the whole table): motes drifting up: no rings, nothing on the table (it plays on every max damage die, so it stays graceful).
+   */
+  _radiantFlare(pos, c) {
+    const k = c.intensity ?? 1, quiet = !!c.quiet;
+    const [white, gold] = (c.colors?.length >= 2 ? c.colors : ['#fffbe8', '#ffd77e']);
+    if (!quiet) this._dim(0.3, 2.2, 0.7);
+    // the die's own light (panels builder): flare it
+    this.die?.traverse?.((o) => { if (typeof o.userData?.flare === 'function') o.userData.flare(k * (quiet ? 1.3 : 1.6)); });
+    // a burst of light from the die (soft even when quiet); a full crit adds a stronger one and a nudge
+    if (!quiet) this.shake(0.15, 0.3);
+    // motes of light drifting up from it
+    for (let e = 0; e < (quiet ? 2 : 4); e++) this.at(0.1 + e * 0.25, () => this.particles.play('motes', pos, { colors: [gold, white], count: Math.round((quiet ? 14 : 30) * k), speed: 1.1, life: 1.8, size: 0.06 }));
   }
 }
 export { buildFist, buildWarhammer };

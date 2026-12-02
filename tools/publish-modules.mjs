@@ -100,10 +100,10 @@ const BUNDLES = [{
   description: 'Every Puck off in one module: Fenwick, Legoless, Yashid, Marxim, Elandar and the DM, with their alternate sets. Each player picks their own set and crit / fumble effects in Dice So Nice.',
   themes: ['fenwick-midnight-fireworks', 'fenwick-firebrand', 'fenwick-midnight-glass', 'legoless-night-veil', 'legoless-moonstone', 'yashid-illumination', 'yashid-pearl', 'marxim-oath', 'elandar-wind', 'baptiste-gryphons-gold'],
 }, {
-  id: 'forge-elements-dice',
-  title: 'Dice Forge — Elements',
-  description: 'Elemental dice that come alive: Fire (wreathed in flame), Lightning (arcing inside storm glass), Thunder (shockwaves), Eldritch (a vortex inside) and Holy (breathing rays of light).',
-  themes: ['element-fire', 'element-lightning', 'element-thunder', 'element-eldritch', 'element-holy'],
+  id: 'forge-damage-dice',
+  title: 'Dice Forge — Elemental damage',
+  description: 'Damage dice made of their element: Acid (caustic ooze that drips and leaks), Frost (glacial ice furred with freezer-burn frost), Necrotic (dead bone with pulsing green veins), Fire (living flame), Lightning (storm glass with live arcs for edges), Thunder (a violent stormcloud), Force (solid force with a shimmering lattice), Radiant (alabaster panels in gold frames, light pouring from the seams) and Psychic (a mind firing inside rose glass). Each claims its Dice So Nice damage role, and max damage on any die sets off the element.',
+  themes: ['damage-acid', 'damage-frost', 'damage-necrotic', 'damage-fire', 'damage-lightning', 'damage-thunder', 'damage-force', 'damage-radiant', 'damage-psychic'],
 }];
 for (const b of only ? [] : BUNDLES) {
   const page = await browser.newPage();

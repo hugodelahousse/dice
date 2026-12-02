@@ -1,0 +1,59 @@
+{
+  "id": "damage-acid",
+  "name": "Acid",
+  "description": "A die of caustic ooze: bubbles rise through it, drips run down its faces, and it leaks a hissing puddle while it rests.",
+  "category": "Elemental damage",
+  "role": "acid",
+  "foreground": "#f3ffc8",
+  "background": "#3a9a12",
+  "outline": "none",
+  "edge": "none",
+  "material": "glass",
+  "surface": {
+    "transmission": 1,
+    "roughness": 0.06,
+    "thickness": 1.6,
+    "ior": 1.38,
+    "attenuationColor": "#1f6a05",
+    "attenuationDistance": 1.4,
+    "clearcoat": 1,
+    "clearcoatRoughness": 0.02
+  },
+  "font": {
+    "family": "Cormorant Garamond",
+    "weight": 600,
+    "url": "https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&display=swap"
+  },
+  "underline69": true,
+  "sculpt": [
+    {
+      "kind": "acid"
+    }
+  ],
+  "effects": {
+    "crit": {
+      "preset": "acidBurst",
+      "dice": [
+        "d4",
+        "d6",
+        "d8",
+        "d10",
+        "d12",
+        "d20"
+      ],
+      "value": "max",
+      "quiet": true,
+      "intensity": 0.7,
+      "colors": [
+        "#f6ffb0",
+        "#9bff1f",
+        "#1f7a06"
+      ]
+    }
+  },
+  "stageBackground": "#14180f",
+  "fontScale": {
+    "d20": 1.1,
+    "d6": 1.1
+  }
+}

@@ -63,7 +63,23 @@ Dice So Nice! colorset + dice presets when exported.
     { "kind": "lightning", "color": "#cfe9ff" },        // bolts arcing inside, flickering
     { "kind": "waves", "color": "#cfe6ff" },            // thunder: shockwaves booming out, two beats at a time
     { "kind": "vortex", "colors": ["#7dff9b", "#b27dff"] }, // motes spiralling into a dark heart
-    { "kind": "rays", "color": "#ffe6a8" }              // holy rays breathing out of a bright heart
+    { "kind": "rays", "color": "#ffe6a8" },             // holy rays breathing out of a bright heart
+    // dice MADE of an element (docs/js/matter.js); pair with a transmissive body for acid and frost:
+    { "kind": "acid" },      // caustic ooze: churning sludge and rising bubbles inside, a wobbling liquid skin with drips
+                             //   running downhill, fumes, a puddle that spreads while the die rests
+                             //   ("colors" [hi, glow, body, deep], "drips" 0–1, "wobble", "bubbles", "fumes")
+    { "kind": "frost" },     // glacial ice: fracture planes and trapped air inside, rime from the edges, hoarfrost
+                             //   crystals grown unevenly (wind-swept, branching), cold mist and diamond dust ("reach", "crystals", "crystalSize")
+    { "kind": "necrotic" },  // dead bone: rot charring the edges, green veins pulsing like a heartbeat, ash and wisps
+                             //   ("glow", "glowHot", "reach", "beat" s, "period" s); a bone body + texture underneath
+    { "kind": "fire" },      // living flame: fire churning through the body, ragged flickering tongues off the skin, embers
+                             //   ("colors" [hot, mid, deep, dark], "tongues", "flames" 0–1)
+    { "kind": "arc" },       // storm glass whose edges are live lightning, arcs crawling the faces, bolts leaping off
+                             //   corners ("rate" redraws/s, "bolts" frequency, "glow")
+    { "kind": "stormcloud" },// a storm the die can barely hold: cloud billowing out past its edges, flashes inside, a
+                             //   pressure ripple over the skin and out through the air ("period" s, "ripple", "billow", "cloud")
+    { "kind": "force" }      // solid force: a hexagonal lattice rippling on the skin, the die's shape turning inside in
+                             //   light ("cells", "period" s between impacts, "core" size)
   ],                                     // pair glowing insides with a see-through body: "surface": { "transmission": 1, … }
   "stageBackground": "#1d1a24"           // optional: preview backdrop only (not exported)
 }
@@ -92,7 +108,12 @@ blinks in three times and cuts a six-pointed star over the die, which bursts int
 Elemental: `fireball` (a bead of flame streaks in and erupts, scorching the table), `lightningStrike` (a forked bolt
 strikes, then chain lightning crawls outward; `glowColor`), `thunderclap` (a double boom cracks the tabletop; `crackColor`),
 `eldritchBlast` (three beams of force converge, a rift opens; `color`), `divineLight` (light breaks over the die: bloom,
-soft wheeling rays, a ring of light, rising motes; `color`). These take `intensity` (size, 1 = full) and `quiet: true`
+soft wheeling rays, a ring of light, rising motes; `color`). Damage types (`colors`: three of the element's): `acidBurst` (the die boils and bursts: a crown of acid, globs that
+splatter and hiss, a corrosive pool), `frostNova` (hoarfrost races across the table, ice spikes burst up and shatter,
+diamond dust), `wither` (rot spreads across the table in green veins that beat like a heart, life spirals into the die),
+`inferno` (a gout of flame, a ring of fire racing out and burning down), `stormStrike` (a bolt strikes the die, arcs leap
+into the table), `thunderBoom` (boom… boom: pressure rings), `forceBurst` (cages in the die's own shape close in, burst outward tumbling, and shatter into shards of hard light).
+These take `intensity` (size, 1 = full) and `quiet: true`
 (shorter, no screen dimming, little shake) for effects that fire often, such as max damage on every damage die.
 
 Particle presets: `sparks`, `burst`, `firework` (rockets + shells; `shells`, `height`), `fizzle` (smoke puff + dying sparks;

@@ -9,6 +9,9 @@ const RUNTIME_FILES = {
   'scripts/js/fx3d.js': './fx3d.js',
   'scripts/js/particles.js': './particles.js',
   'scripts/js/sculpt.js': './sculpt.js',
+  'scripts/js/matter.js': './matter.js',
+  'scripts/js/matter-psyche.js': './matter-psyche.js',
+  'scripts/js/matter-panels.js': './matter-panels.js',
   'scripts/vendor/three.module.js': '../vendor/export-three/three.module.js',
   'scripts/vendor/three.core.js': '../vendor/export-three/three.core.js',
   'scripts/vendor/GLTFLoader.js': '../vendor/export-three/GLTFLoader.js',
@@ -174,7 +177,9 @@ function buildSet(root, base, theme, assets, setId, labelMode, folder) {
     visibility: 'visible',
   };
   if (theme.texture) colorset.textureComposite = theme.texture.composite || 'source-over';
-  return { id: setId, name, textGlow: labelMode !== 'image' && !!theme.emissive, texture, colorset, presets, surface, opacity: bodyOpacity(theme), sculpt: theme.sculpt || null, foreground: theme.foreground, background: Array.isArray(theme.background) ? theme.background[0] : theme.background, effects, font: theme.font?.url ? { family: theme.font.family, weight: theme.font.weight, url: theme.font.url } : null };
+  // Dice So Nice 6 dice roles (damage types…) this set claims by default: the GM's Dice Roles table can still override
+  const roles = [].concat(theme.role || []);
+  return { id: setId, name, roles, textGlow: labelMode !== 'image' && !!theme.emissive, texture, colorset, presets, surface, opacity: bodyOpacity(theme), sculpt: theme.sculpt || null, foreground: theme.foreground, background: Array.isArray(theme.background) ? theme.background[0] : theme.background, effects, font: theme.font?.url ? { family: theme.font.family, weight: theme.font.weight, url: theme.font.url } : null };
 }
 
 function diceScript(title, sets, { defaults, runtime = './js/forge-runtime.js', version = '', moduleId = '' }) {
@@ -266,6 +271,8 @@ Hooks.once('diceSoNiceReady', async (dice3d) => {
   for (const set of SETS) {
     const system = new DiceSystem(set.id, set.name, 'default', 'Dice Forge');
     system.registerProcessMaterialCallback(surfaceCallback(set));
+    // the roles it claims (e.g. the "fire" damage type): dice of that role use this set unless the GM picks another
+    for (const role of set.roles || []) system.setRoleDefaults?.(role, { colorset: set.colorset.name });
     dice3d.addSystem(system, 'default');
     if (set.texture) await dice3d.addTexture(set.texture.id, { name: set.texture.name, composite: set.texture.composite, source: set.texture.source });
     await dice3d.addColorset(set.colorset, 'default');

@@ -1,6 +1,7 @@
 import { DiceScene } from './scene.js';
 import { normalizeTheme, loadThemeAssets } from './faces.js';
 import { buildDsnModule } from './export-dsn.js';
+import { installFpsMeter } from './fps.js';
 
 const $ = (s) => document.querySelector(s);
 const params = new URLSearchParams(location.search);
@@ -22,6 +23,8 @@ const state = {
 };
 
 const scene = new DiceScene($('#canvas-host'), { onResults: showResults });
+installFpsMeter(scene);
+if (new URLSearchParams(location.search).get('glow') === 'dsn') scene.glowMode = 'dsn'; // render the glow exactly like Dice So Nice
 window.diceScene = scene; // for automation / screenshots
 
 // ---------- dice pool ----------
