@@ -6,7 +6,7 @@
 //   forge sheet  <theme> [<theme> …] [--dice …] [--out file.png]          one labelled row per theme
 //   forge film   <theme> [--effect crit|fumble|idle] [--times 300,800,1500,2500] [--dice d20] [--out file.png]
 //                one contact sheet of an effect over time (idle = the dice's own animation, e.g. fireworks)
-//   forge check  <theme>                     validate, export as a Dice So Nice module, load it back, play effects
+//   forge check  <theme> [<theme> …]         validate, export as a Dice So Nice module, load it back, play effects
 //   forge perf   <theme> [<theme> …] [--profile] [--size 1440x900] [--budget 16.7] [--try '<js run first>']
 //                frame time on the REAL GPU (not the software renderer): a full set of dice, idle and during the
 //                crit. Fails (exit 1) over budget: every theme must hold 60 fps. --profile: ms saved by hiding each
@@ -158,38 +158,15 @@ const commands = {
   },
 
   async check() {
-    const t = theme(pos[0]);
-    const problems = validate(t);
-    await start();
-    // export through the same code the site and the release use, then load the module back like Dice So Nice would
-    const { ctx, page, errors } = await open(t, { dice: 'd20,d6' });
-    const zip = await page.evaluate(async () => {
-      const { buildDsnModule } = await import('./js/export-dsn.js');
-      const { loadThemeAssets } = await import('./js/faces.js');
-      const s = window.diceScene;
-      const { blob } = await buildDsnModule(s.theme, await loadThemeAssets(s.theme, window.__themeBase || location.href), { labelMode: 'text' });
-      const buf = new Uint8Array(await blob.arrayBuffer()); let bin = '';
-      for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
-      return btoa(bin);
-    });
-    await ctx.close();
-    const zfile = path.join(outDir, `${t.id}-check.zip`);
-    fs.mkdirSync(outDir, { recursive: true });
-    fs.writeFileSync(zfile, Buffer.from(zip, 'base64'));
-    const c2 = await browser.newContext({ viewport: { width: 700, height: 460 } });
-    const p2 = await c2.newPage();
-    const errs2 = [];
-    p2.on('pageerror', (e) => errs2.push(e.message));
-    await p2.goto(`${base}/index.html?ui=0&spin=0&dice=d20,d6&pack=${encodeURIComponent('/@abs' + zfile)}`);
-    await p2.waitForSelector('body[data-ready="1"]', { timeout: 120000 });
-    const sfx = await p2.evaluate(() => Object.keys(window.diceScene.sfx));
-    for (const k of ['crit', 'fumble']) if (await p2.evaluate((x) => window.diceScene.previewEffect(x), k)) await p2.waitForTimeout(1200);
-    await c2.close();
-    const fx = Object.keys(t.json.effects || {});
-    if (fx.length && sfx.length < fx.length) problems.push(`only ${sfx.length} of ${fx.length} effects registered in Dice So Nice`);
-    for (const e of [...new Set([...errors, ...errs2])]) problems.push('page error: ' + e);
-    console.log(problems.length ? `✗ ${t.id}\n  - ${problems.join('\n  - ')}` : `✓ ${t.id}: valid, exports, loads back as a Dice So Nice module, effects play (${sfx.join(', ') || 'none'})`);
-    process.exitCode = problems.length ? 1 : 0;
+    if (!pos.length) die('forge check <theme> [<theme> …]');
+    await start({ gpu: process.platform === 'darwin' }); // no screenshots here, so the real GPU is fine and much faster
+    // one browser, a few themes at a time (the software renderer runs on the CPU, so they overlap well)
+    const queue = pos.map(theme), jobs = Math.max(1, +(opt.jobs || 4));
+    let failed = 0;
+    await Promise.all(Array.from({ length: Math.min(jobs, queue.length) }, async () => {
+      for (let t; (t = queue.shift()); ) if (!(await checkOne(t))) failed++;
+    }));
+    process.exitCode = failed ? 1 : 0;
   },
 
   async export() {
@@ -304,6 +281,40 @@ const commands = {
     for (const t of index) console.log(`${t.id.padEnd(30)} ${t.name.padEnd(28)} ${t.file}`);
   },
 };
+
+/** check one theme: validate, export through the real exporter, load it back as a Dice So Nice module, play effects. */
+async function checkOne(t) {
+  const problems = validate(t);
+    // export through the same code the site and the release use, then load the module back like Dice So Nice would
+    const { ctx, page, errors } = await open(t, { dice: 'd20,d6' });
+    const zip = await page.evaluate(async () => {
+      const { buildDsnModule } = await import('./js/export-dsn.js');
+      const { loadThemeAssets } = await import('./js/faces.js');
+      const s = window.diceScene;
+      const { blob } = await buildDsnModule(s.theme, await loadThemeAssets(s.theme, window.__themeBase || location.href), { labelMode: 'text' });
+      const buf = new Uint8Array(await blob.arrayBuffer()); let bin = '';
+      for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+      return btoa(bin);
+    });
+    await ctx.close();
+    const zfile = path.join(outDir, `${t.id}-check.zip`);
+    fs.mkdirSync(outDir, { recursive: true });
+    fs.writeFileSync(zfile, Buffer.from(zip, 'base64'));
+    const c2 = await browser.newContext({ viewport: { width: 700, height: 460 } });
+    const p2 = await c2.newPage();
+    const errs2 = [];
+    p2.on('pageerror', (e) => errs2.push(e.message));
+    await p2.goto(`${base}/index.html?ui=0&spin=0&dice=d20,d6&pack=${encodeURIComponent('/@abs' + zfile)}`);
+    await p2.waitForSelector('body[data-ready="1"]', { timeout: 120000 });
+    const sfx = await p2.evaluate(() => Object.keys(window.diceScene.sfx));
+    for (const k of ['crit', 'fumble']) if (await p2.evaluate((x) => window.diceScene.previewEffect(x), k)) await p2.waitForTimeout(1200);
+    await c2.close();
+    const fx = Object.keys(t.json.effects || {});
+    if (fx.length && sfx.length < fx.length) problems.push(`only ${sfx.length} of ${fx.length} effects registered in Dice So Nice`);
+    for (const e of [...new Set([...errors, ...errs2])]) problems.push('page error: ' + e);
+    console.log(problems.length ? `✗ ${t.id}\n  - ${problems.join('\n  - ')}` : `✓ ${t.id}: valid, exports, loads back as a Dice So Nice module, effects play (${sfx.join(', ') || 'none'})`);
+    return !problems.length;
+}
 
 /** Static checks: required fields, files that exist, numeral contrast. */
 function validate(t) {

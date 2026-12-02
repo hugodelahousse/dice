@@ -2,7 +2,8 @@
 // Round-trip test: export every theme as a Dice So Nice module, load each zip back into Dice Forge through the
 // Dice So Nice compatibility layer, play its crit and fumble, and fail on any page error.
 // Also loads the hand-written fixture pack (tools/test-packs/dsn-test-pack.zip).
-// Usage: node tools/test-roundtrip.mjs [--out dir] [--only id1,id2]
+// Usage: node tools/test-roundtrip.mjs [--out dir] [--only id1,id2] [--jobs 6]
+// Themes run several at a time in one browser (most of each one is waiting for effects to play out).
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -30,7 +31,10 @@ const base = `http://localhost:${server.address().port}`;
 
 const index = JSON.parse(fs.readFileSync(path.join(root, 'docs/themes/index.json'), 'utf8'));
 const ids = args.only ? args.only.split(',') : index.map((t) => t.id);
-const browser = await pw.chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+// This test looks for errors, not pixels, so it uses the real GPU where there is one (the software renderer draws every
+// animation frame on the CPU, which made parallel runs crawl). --swiftshader forces the software renderer.
+const gpu = process.platform === 'darwin' && !('swiftshader' in args);
+const browser = await pw.chromium.launch({ args: gpu ? ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const results = [];
 
 async function page() {
@@ -67,11 +71,9 @@ async function checkPack(label, packUrl, expectFx) {
   return shots;
 }
 
-// 1) fixture pack written like a third-party pack
-await checkPack('fixture', '/@root/tools/test-packs/dsn-test-pack.zip', true);
-
-// 2) every Dice Forge theme: export, then load the export back
-for (const id of ids) {
+// 1) fixture pack written like a third-party pack, 2) every Dice Forge theme: export, then load the export back
+async function checkTheme(id) {
+  const t0 = Date.now();
   const { ctx, p, errors } = await page();
   await p.goto(`${base}/index.html?theme=${id}&spin=0`);
   await p.waitForSelector('body[data-ready="1"]', { timeout: 60000 });
@@ -81,8 +83,15 @@ for (const id of ids) {
   const hasFx = await p.evaluate(() => !!(window.diceScene.theme.effects?.crit || window.diceScene.theme.effects?.fumble));
   if (errors.length) results.push({ label: `${id} (export)`, ok: false, errors });
   await ctx.close();
+  const t1 = Date.now();
   await checkPack(id, `/@out/${zipName}`, hasFx);
+  if (process.env.TIMING) console.log(`${id}: export ${t1 - t0} ms, pack ${Date.now() - t1} ms`);
 }
+const queue = [() => checkPack('fixture', '/@root/tools/test-packs/dsn-test-pack.zip', true), ...ids.map((id) => () => checkTheme(id))];
+const jobs = Math.max(1, +(args.jobs || 6));
+await Promise.all(Array.from({ length: Math.min(jobs, queue.length) }, async () => { for (let job; (job = queue.shift()); ) await job(); }));
+const order = ['fixture', ...ids];
+results.sort((a, b) => order.indexOf(a.label.split(' ')[0]) - order.indexOf(b.label.split(' ')[0]));
 
 await browser.close();
 server.close();
