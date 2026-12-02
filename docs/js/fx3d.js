@@ -5,6 +5,10 @@ import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { lightBlend } from './particles.js';
 import { mergeGeometries } from '../vendor/utils/BufferGeometryUtils.js';
 import { polyhedron } from './sculpt.js';
+import { fxElandar } from './fx-elandar.js';
+import { fxYashid } from './fx-yashid.js';
+import { fxMarxim } from './fx-marxim.js';
+import { fxLegoless } from './fx-legoless.js';
 
 // ---------- emblem-style art (single colour, recoloured per theme) ----------
 const ART = {
@@ -2419,3 +2423,8 @@ export class SetPieces {
   }
 }
 export { buildFist, buildWarhammer };
+
+/** Shared helpers for the per-set effect files (fx-*.js). */
+export const fxKit = { THREE, rand, ease, clamp01, logDepthShader, glowMat, polyTube, jagged, screenUp, buildWarhammer, buildRapier, buildFist, mergeGeometries, lightBlend, ghostMaterial, setGroupOpacity, addDepthPrepass, artTexture, tintedTexture, waxSealTexture, sunTexture, streakTexture, FX_NOISE };
+// per-set crit / fumble set pieces
+Object.assign(SetPieces.prototype, fxElandar, fxYashid, fxMarxim, fxLegoless);

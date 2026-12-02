@@ -112,5 +112,29 @@
     "name": "Psychic",
     "file": "damage/psychic.json",
     "group": "Elemental damage"
+  },
+  {
+    "id": "elandar-gale",
+    "name": "Elandar — Gale",
+    "file": "puck-offs/elandar.json",
+    "group": "Puck offs"
+  },
+  {
+    "id": "yashid-codex",
+    "name": "Yashid — Codex",
+    "file": "puck-offs/yashid.json",
+    "group": "Puck offs"
+  },
+  {
+    "id": "marxim-oni-bane",
+    "name": "Marxim — Oni Bane",
+    "file": "puck-offs/marxim.json",
+    "group": "Puck offs"
+  },
+  {
+    "id": "legoless-starlit",
+    "name": "Legoless — Starlit",
+    "file": "puck-offs/legoless.json",
+    "group": "Puck offs"
   }
 ]

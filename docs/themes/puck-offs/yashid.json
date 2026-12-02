@@ -1,0 +1,22 @@
+{
+  "id": "yashid-codex",
+  "name": "Yashid \u2014 Codex",
+  "description": "(placeholder, being built)",
+  "foreground": "#1E2340",
+  "background": "#F2ECDD",
+  "outline": "none",
+  "material": "glass",
+  "sculpt": [
+    {
+      "kind": "codex"
+    }
+  ],
+  "labels": {
+    "d20": {
+      "20": "assets/yashid-nat20.svg"
+    }
+  },
+  "effects": {},
+  "edge": "none",
+  "underline69": true
+}
