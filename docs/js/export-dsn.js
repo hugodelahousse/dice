@@ -327,7 +327,7 @@ export async function buildDsnBundle(sets, options = {}) {
   });
   // runtime lives in a version-named folder: browsers cache module scripts by URL, so updates must change the URL
   const rtDir = `scripts/rt-${String(options.version || '1.0.0').replace(/[^0-9a-z]+/gi, '-')}`;
-  if (built.some((b) => b.effects.length)) {
+  if (built.some((b) => b.effects.length || b.sculpt || b.surface?.transmission)) {
     for (const [dest, src] of Object.entries(RUNTIME_FILES)) {
       const res = await fetch(new URL(src, import.meta.url));
       if (!res.ok) throw new Error('Missing runtime file ' + src);
