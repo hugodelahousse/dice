@@ -372,7 +372,8 @@ const FLAME_VERT = `attribute float aS; attribute vec3 aRest; attribute vec3 aT;
   void main(){
     vS = aS; vRest = aRest;
     float wob = fn(aRest * 3.0 + vec3(uTime * 5.0, uTime * 1.3, 0.0));
-    vec3 p = position + (normalize(normal) * (0.07 + 0.16 * wob) - aT * (0.12 + 0.5 * wob)) * uShell * uScale;
+    // (normal and aT come in scaled by how grown the body is there: a part collapsed onto its spine stays collapsed)
+    vec3 p = position + (normal * (0.07 + 0.16 * wob) - aT * (0.12 + 0.5 * wob)) * uShell * uScale;
     vN = normalize(normalMatrix * normal); vec4 mv = modelViewMatrix * vec4(p, 1.0); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`;
 const FLAME_FRAG = `uniform float uTime; uniform float uOpacity; uniform float uShell; uniform vec3 uC0; uniform vec3 uC1; uniform vec3 uC2; uniform vec3 uC3;
   varying vec3 vN; varying vec3 vV; varying float vS; varying vec3 vRest;
