@@ -65,6 +65,9 @@
     <main id="stage">
       <div id="canvas-host"></div>
       <div id="results" aria-live="polite"></div>
+      <button id="panel-toggle" class="ghost" aria-controls="panel" aria-expanded="true" aria-label="Hide panel" title="Hide panel">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5" /><path d="M14.5 4.5v15" /><path class="fill" d="M14.5 4.5h3.5a2.5 2.5 0 0 1 2.5 2.5v10a2.5 2.5 0 0 1-2.5 2.5h-3.5z" /></svg>
+      </button>
       <div class="stage-actions">
         <button id="btn-preview" class="ghost">Preview</button>
         <button id="btn-roll" class="primary">Roll</button>
@@ -72,7 +75,6 @@
     </main>
 
     <aside id="panel">
-      <button id="panel-toggle" aria-label="Toggle panel"><span></span></button>
       <header class="brand">
         <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.2 20.5 7v10L12 21.8 3.5 17V7z M12 2.2 7.6 9.4h8.8z M7.6 9.4 3.5 17M16.4 9.4 20.5 17M7.6 9.4 12 17.6l4.4-8.2M12 17.6V21.8M3.5 17l8.5.6 8.5-.6" /></svg>
         <h1>Dice Forge</h1>
