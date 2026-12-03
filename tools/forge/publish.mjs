@@ -73,7 +73,7 @@ export async function publish({ opt, log }) {
     page.on('pageerror', (e) => errors.push(e.message));
     try {
       await page.goto(url);
-      await ready(page, errors, 60000);
+      await ready(page, errors, 180000); // CI draws in software: heavy sets take well over a minute to compile there
       await page.evaluate(`window.__repack = ${repack}`);
       const res = await page.evaluate(`(async () => { const r = await (${build})(${JSON.stringify(arg)}); const { zip, manifest } = await window.__repack(r.blob, r.id, ${JSON.stringify(urls)}); return { ...r, blob: undefined, zip, manifest }; })()`);
       if (errors.length) throw new Error(`${res.id}: ${errors.join(' | ')}`);
@@ -83,7 +83,7 @@ export async function publish({ opt, log }) {
     } finally { await page.close(); }
   };
   try {
-    const limit = limiter(4); // several themes at once, each in its own page
+    const limit = limiter(process.env.CI ? 2 : 4); // several themes at once, each in its own page (fewer on CI's 4 software-rendering cores)
     published.push(...await Promise.all(themes.map((t) => limit(async () => {
       const r = await make(`${s.base}/index.html?theme=${t.id}&spin=0&ui=0`, async ({ hostBase, version }) => {
         const { buildDsnModule } = await import('./js/export-dsn.js');
