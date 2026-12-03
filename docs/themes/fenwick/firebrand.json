@@ -1,7 +1,7 @@
 {
   "id": "fenwick-firebrand",
   "name": "Fenwick — Firebrand",
-  "description": "A live coal out of Fenwick's fire: charcoal checked into plates with molten light in every crack, edges burning through, sparks spitting off it, and molten-gold numerals. His fire-ferret on the 20. On a crit the coal stokes white-hot and a ferret of living flame erupts out of it, races a ring of fire round the table and dives back in; the coal blazes and a gold chrysanthemum shell bursts overhead. On a fumble a little paper rocket fizzes out, stalls, flops onto the table and goes pff while the coal gutters to grey.",
+  "description": "A live coal out of Fenwick's fire: charcoal checked into plates with molten light in every crack, edges burning through, sparks spitting off it, and molten-gold numerals. His fire-ferret on the 20. On a crit the coal stokes white-hot and a ferret of living flame erupts out of it, races a ring of fire round the table and dives back in; the coal blazes and a gold chrysanthemum shell bursts overhead. On a fumble it fakes a crit: the coal stokes up… and backfires with a thup of soot, leaving a scorched starburst on the table, then calmly blows one perfect smoke ring.",
   "category": "Fenwick",
   "foreground": "#ffbe55",
   "background": "#120c0a",
@@ -15,12 +15,12 @@
   "labels": {
     "d20": { "20": { "src": "assets/nat20-fire-ferret.svg" }, "1": { "src": "assets/nat1-spent-shell-ember.svg" } }
   },
-  "emissive": { "color": "#ff9a30", "intensity": 0.75 },
+  "emissive": { "color": "#ff9a30", "intensity": 0.65 },
   "engrave": { "depth": 6, "bevel": 0.5 },
   "sculpt": [{ "kind": "firebrand" }],
   "effects": {
     "crit": { "preset": "fireFerret", "dice": ["d20"], "value": "max" },
-    "fumble": { "preset": "dud", "dice": ["d20"], "value": "min" }
+    "fumble": { "preset": "backfire", "dice": ["d20"], "value": "min" }
   },
   "stageBackground": "#140b0a"
 }
