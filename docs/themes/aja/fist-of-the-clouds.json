@@ -1,0 +1,46 @@
+{
+  "id": "aja-fist-of-the-clouds",
+  "name": "Aja — Fist of the Clouds",
+  "category": "Heroes · Aja",
+  "description": "Warm ivory and greige cloud resin folded with royal-purple silk, engraved gold, a cloud-born fist on 20 and a broken quarterstaff on 1. For Aja, cloud-giant Goliath acolyte and monk.",
+  "foreground": "#b08842",
+  "background": "#f5ebdc",
+  "outline": "none",
+  "edge": "none",
+  "material": "resin",
+  "opacity": 1,
+  "surface": {
+    "roughness": 0.17,
+    "metalness": 0,
+    "clearcoat": 0,
+    "transmission": 1,
+    "thickness": 1.1,
+    "ior": 1.46,
+    "attenuationColor": "#fff5e7",
+    "attenuationDistance": 6,
+    "sheen": 0.28,
+    "sheenColor": "#ede2f5"
+  },
+  "font": {
+    "family": "Cinzel",
+    "weight": 700,
+    "url": "https://fonts.googleapis.com/css2?family=Cinzel:wght@700&display=swap"
+  },
+  "fontScale": { "d100": 0.86, "d10": 0.95 },
+  "underline69": true,
+  "engrave": { "depth": 6, "bevel": 0.5 },
+  "gild": { "roughness": 0.3 },
+  "labels": {
+    "d20": {
+      "20": { "src": "assets/cloud-fist.svg", "scale": 0.9 },
+      "1": { "src": "assets/broken-staff.svg", "scale": 0.9 }
+    },
+    "d6": { "6": { "src": "assets/acolyte.svg", "behindNumeral": true } }
+  },
+  "sculpt": [{ "kind": "aja" }],
+  "effects": {
+    "crit": { "preset": "ajaAscendant", "dice": ["d20"], "value": "max", "colors": ["#e6c27a", "#6b35ac", "#f7f1e8"] },
+    "fumble": { "preset": "ajaBrokenStaff", "dice": ["d20"], "value": "min", "colors": ["#d1c7bc", "#8c799e", "#f4eee6"] }
+  },
+  "stageBackground": "#211b2c"
+}
