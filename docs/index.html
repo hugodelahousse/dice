@@ -74,7 +74,6 @@
       <button id="panel-toggle" aria-label="Toggle panel"><span></span></button>
       <header>
         <h1>Dice Forge</h1>
-        <p class="sub">Dice &amp; effects previewer · export to Dice So Nice!</p>
       </header>
 
       <section>
@@ -83,8 +82,8 @@
       </section>
 
       <section>
-        <h2>Dice</h2>
-        <div id="pool"></div>
+        <h2 id="pool-label">Dice</h2>
+        <div id="pool" role="group" aria-labelledby="pool-label"></div>
         <div class="row">
           <button id="btn-set" class="small">Full set</button>
           <button id="btn-clear" class="small">Clear</button>
@@ -99,12 +98,25 @@
 
 
       <section>
-        <h2>Export</h2>
+        <h2>Install in Foundry</h2>
+        <div id="manifest" hidden>
+          <label for="manifest-url" class="muted">Paste this manifest URL in Foundry's Install Module window:</label>
+          <div class="copy-row">
+            <input id="manifest-url" readonly spellcheck="false" />
+            <button id="btn-copy-manifest" class="small">Copy</button>
+          </div>
+          <p class="muted hint">Updates reach Foundry by themselves. A set added since the last release gets its URL at the next one.</p>
+        </div>
         <button id="btn-export" class="primary wide">Download Dice So Nice! module</button>
         <div class="row">
           <button id="btn-shot" class="small">Screenshot</button>
         </div>
-        <p id="status" class="muted"></p>
+        <p id="status" class="muted" aria-live="polite"></p>
+      </section>
+
+      <section class="make-own">
+        <h2>Make your own</h2>
+        <p class="muted">Point Claude or Codex at <a href="https://github.com/hugodelahousse/dice" target="_blank" rel="noopener">github.com/hugodelahousse/dice</a> and ask for a dice set for your character. It designs the dice and their crit and fumble, shows you a live preview, and hands you the Foundry module.</p>
       </section>
     </aside>
   </div>

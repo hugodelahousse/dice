@@ -1,6 +1,6 @@
 import { DiceScene } from './scene.js';
 import { normalizeTheme, loadThemeAssets } from './faces.js';
-import { buildDsnModule } from './export-dsn.js';
+import { buildDsnModule, moduleIdFor } from './export-dsn.js';
 import { installFpsMeter } from './fps.js';
 
 const $ = (s) => document.querySelector(s);
@@ -56,23 +56,33 @@ function applyPool() {
   renderPool();
   $('#results').innerHTML = '';
 }
+// one stepper per die type: − / name and count / +. Built once and updated in place, so keyboard focus stays put
+const POOL_MAX = 12;
 function renderPool() {
   const host = $('#pool');
-  host.innerHTML = '';
-  for (const [key, label] of POOL_TYPES) {
-    const n = state.pool[key] || 0;
-    const b = document.createElement('button');
-    b.className = 'die-btn' + (n ? ' has' : '');
-    b.innerHTML = `${label}<span class="count">${n || ''}</span>`;
-    b.title = `Add a ${label}`;
-    b.onclick = () => { state.pool[key] = Math.min(12, n + 1); applyPool(); };
-    const minus = document.createElement('button');
-    minus.className = 'minus';
-    minus.textContent = '−';
-    minus.title = `Remove a ${label}`;
-    minus.onclick = (e) => { e.stopPropagation(); state.pool[key] = Math.max(0, n - 1); applyPool(); };
-    b.appendChild(minus);
-    host.appendChild(b);
+  if (!host.childElementCount) {
+    for (const [key, label] of POOL_TYPES) {
+      const step = (delta) => { state.pool[key] = Math.max(0, Math.min(POOL_MAX, (state.pool[key] || 0) + delta)); applyPool(); };
+      const g = document.createElement('div');
+      g.className = 'die-step';
+      g.dataset.key = key;
+      g.setAttribute('role', 'group');
+      g.setAttribute('aria-label', label);
+      g.innerHTML = `<button type="button" class="step minus" aria-label="Remove a ${label}">−</button>`
+        + `<span class="die-name" aria-hidden="true">${label}</span><output class="die-n" aria-live="polite"></output>`
+        + `<button type="button" class="step plus" aria-label="Add a ${label}">+</button>`;
+      g.querySelector('.minus').onclick = () => step(-1);
+      g.querySelector('.plus').onclick = () => step(1);
+      host.appendChild(g);
+    }
+  }
+  for (const g of host.children) {
+    const n = state.pool[g.dataset.key] || 0;
+    g.classList.toggle('has', n > 0);
+    g.querySelector('.die-n').textContent = n ? `×${n}` : '';
+    g.querySelector('.die-n').setAttribute('aria-label', `${n} ${g.getAttribute('aria-label')}`);
+    g.querySelector('.minus').disabled = n === 0;
+    g.querySelector('.plus').disabled = n >= POOL_MAX;
   }
 }
 
@@ -154,6 +164,8 @@ async function selectTheme(id) {
     const url = new URL(`themes/${entry.file}`, document.baseURI).href;
     const theme = await (await fetch(url, { cache: 'no-cache' })).json();
     await useTheme(theme, url);
+    // registered sets ship in the repo's GitHub releases: Foundry installs (and updates) them from a manifest URL
+    if (entry.released !== false) showManifest(`${RELEASES}${moduleIdFor(state.theme)}.json`);
   }
   $('#theme-select').value = entry.id;
   const p = new URLSearchParams(location.search);
@@ -161,7 +173,15 @@ async function selectTheme(id) {
   try { history.replaceState(null, '', '?' + p.toString()); } catch {} // not allowed in some sandboxed frames
 }
 
+const RELEASES = 'https://github.com/hugodelahousse/dice/releases/latest/download/';
+function showManifest(url) {
+  $('#manifest').hidden = !url;
+  $('#manifest-url').value = url || '';
+  $('#btn-export').classList.toggle('primary', !url); // with a manifest, the zip is the secondary way in
+}
+
 async function useTheme(theme, baseUrl) {
+  showManifest(null);
   state.theme = normalizeTheme(theme);
   state.themeBase = baseUrl;
   window.__themeBase = baseUrl; // for automation (forge publish, tools/forge/)
@@ -269,6 +289,12 @@ function init() {
     await saveFile(png, `${state.theme.id}.png`);
   };
   $('#panel-toggle').onclick = () => $('#panel').classList.toggle('collapsed');
+  $('#manifest-url').onfocus = (e) => e.target.select();
+  $('#btn-copy-manifest').onclick = async (e) => {
+    const input = $('#manifest-url');
+    try { await navigator.clipboard.writeText(input.value); e.target.textContent = 'Copied'; setTimeout(() => (e.target.textContent = 'Copy'), 1500); }
+    catch { input.focus(); input.select(); } // clipboard refused (some app views): leave it selected to copy by hand
+  };
   // a page built by `forge site` without the export runtime: say where the module comes from instead
   const site = globalThis.FORGE_SITE;
   if (site && !site.exportable) {

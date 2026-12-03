@@ -155,7 +155,8 @@ export async function site({ pos, opt, log }) {
     const reg = index.find((e) => e.id === t.id);
     const file = `site/${t.id}.json`;
     files[`themes/${file}`] = Buffer.from(JSON.stringify(inlineTheme(t)));
-    return { id: t.id, name: t.json.name || t.id, group: reg?.group || (pos.length ? 'This page' : 'Themes'), file };
+    // only registered sets are in the GitHub releases, so only they get a manifest URL
+    return { id: t.id, name: t.json.name || t.id, group: reg?.group || 'This page', file, released: !!reg };
   });
   files['themes/index.json'] = Buffer.from(JSON.stringify(entries));
   for (const p of ['env/shanghai_bund_1k.hdr', ...fs.readdirSync(path.join(docs, 'models')).filter((f) => f.endsWith('.glb')).map((f) => 'models/' + f)]) files[p] = fs.readFileSync(path.join(docs, p));
