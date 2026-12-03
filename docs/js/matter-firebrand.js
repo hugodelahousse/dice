@@ -8,11 +8,13 @@
 //
 // Hooks for the set pieces (fx-firebrand.js):
 //   userData.brandFlare(k, rise, hold)  the coal gathers for `rise` s, then blazes white-hot (k), holds `hold` s, settles
-//   userData.brandGutter(dur)           the fire gutters almost out (ash-grey, a few red specks), then catches again
+//   userData.brandGutter(dur, fall, hold) the fire gutters almost out (ash-grey, a few red specks) over `fall` of dur,
+//                                       stays out until `hold` of dur, then catches again
+//   userData.brandDouse()               cancel any flare in progress (a crit that turns out not to be one)
 //   userData.brandSpit(n, k)            a crackle: n sparks spat out of the cracks at once (k: speed)
 //
 // Options: { "kind": "firebrand", "colors": [white-hot, gold, orange, deep red], "char", "ash", "cracks" 0–2,
-//   "breath" (s), "sparks" (per second) }
+//   "breath" (s), "sparks" (per second), "glow" (the resting fire's brightness, default 0.86) }
 // Note: matter.js imports this module and we import matter.js back (a cycle): only touch the imports inside
 // functions, never at the top level (they are not initialised yet when this module is evaluated).
 // =====================================================================================================
@@ -203,7 +205,7 @@ function fissureGeometry(poly, segs, onPlate) {
 export function firebrand(poly, o, geometry) {
   const g = new THREE.Group();
   const R = poly.R, k = R / 1.25;
-  const d4 = poly.planes.length === 4, d20 = poly.planes.length === 20;
+  const d4 = poly.planes.length === 4, d10 = poly.planes.length === 10, d20 = poly.planes.length === 20;
   const rand = seeded(poly.verts.length * 37 + poly.planes.length * 11 + 3);
   const cols = (o.colors || ['#fff4d6', '#ffc44d', '#ff6a14', '#8a1404']).map((c) => new THREE.Color(c));
   const charC = new THREE.Color(o.char || '#2a1d18'), ashC = new THREE.Color(o.ash || '#6e6660');
@@ -213,20 +215,47 @@ export function firebrand(poly, o, geometry) {
   const inrOf = (pl) => { if (pl.inr != null) return pl.inr; const c = pl.n.clone().multiplyScalar(pl.d); let m = 1e9;
     for (const q of poly.planes) { if (q === pl) continue; const cc = pl.n.dot(q.n); if (cc > 0.9999) continue; m = Math.min(m, (q.d - q.n.dot(c)) / Math.sqrt(1 - cc * cc)); }
     return (pl.inr = m); };
-  // which way is "away from the numerals" at p (and how deep inside their zone it is, 0 = clear)
-  const repel = (p, pl, out) => {
+  // Where each face's numeral sits, and a keep-out round it a little bigger than the numeral: the face polygon's centre
+  // (the d10 / d%'s kites carry their numerals up toward the apex, as geometry.js lays them out, in an oval: two-digit
+  // labels run wide there). Cracks never enter it, and never end or branch just beside it: a crack skirting a numeral and
+  // ending in a hook reads as one more character ("0Γ").
+  const zoneOf = (pl) => {
+    if (pl.zone) return pl.zone;
+    const vs = poly.verts.filter((v) => Math.abs(pl.n.dot(v) - pl.d) < 1e-3 * R);
+    const c = vs.reduce((a, v) => a.add(v), new THREE.Vector3()).multiplyScalar(1 / Math.max(1, vs.length));
+    const fr = Math.max(...vs.map((v) => v.distanceTo(c)));
+    const upv = new THREE.Vector3();
+    let a, b;
+    if (d10) {
+      const apex = vs.reduce((m, v) => (v.distanceTo(c) > m.distanceTo(c) ? v : m));
+      upv.copy(apex).sub(c); upv.addScaledVector(pl.n, -upv.dot(pl.n)).normalize();
+      c.addScaledVector(upv, 0.213 * fr);                         // geometry.js: labelOffset 0.2 of the face's texture
+      a = 0.5 * fr; b = 0.4 * fr;
+    } else {
+      upv.copy(vs[0] || pl.n).sub(c); upv.addScaledVector(pl.n, -upv.dot(pl.n)).normalize();
+      a = b = 0.68 * inrOf(pl);
+    }
+    // where cracks head for: the face's middle, or on the kites the open plate under the numeral
+    const aim = d10 ? c.clone().addScaledVector(upv, -0.62 * fr) : c.clone();
+    return (pl.zone = { c, up: upv, rt: new THREE.Vector3().crossVectors(upv, pl.n).normalize(), a, b, aim });
+  };
+  // how far p is from the numerals, in keep-outs (< 1: inside one), and which way is away from them (in `out`)
+  const zr = (p, pl, out) => {
     if (d4) {
       let best = null, bd = 1e9; for (const v of poly.verts) { const d = v.distanceTo(p); if (d < bd) { bd = d; best = v; } }
-      out.copy(p).sub(best).normalize(); return Math.max(0, 1 - bd / (0.55 * R));
+      out.copy(p).sub(best).addScaledVector(pl.n, -out.dot(pl.n)).normalize(); return bd / (0.5 * R);
     }
-    const ctr = pl.n.clone().multiplyScalar(pl.d); out.copy(p).sub(ctr);
-    const dc = out.length() / inrOf(pl); out.normalize(); return Math.max(0, 1 - dc / 0.72);
+    const z = zoneOf(pl), dx = p.x - z.c.x, dy = p.y - z.c.y, dz = p.z - z.c.z;
+    const x = (dx * z.rt.x + dy * z.rt.y + dz * z.rt.z) / z.a, y = (dx * z.up.x + dy * z.up.y + dz * z.up.z) / z.b;
+    out.copy(z.rt).multiplyScalar(x / z.a).addScaledVector(z.up, y / z.b).normalize();
+    return Math.hypot(x, y);
   };
   const segs = [];
   const amount = o.cracks ?? 1;
   const starts = [];
   for (const [i, j] of poly.edges) {
-    const n = d4 ? 1 : 1 + (rand() < 0.5 * amount ? 1 : 0);
+    // (the kites' numerals leave less room: give them more tries)
+    const n = d4 ? 1 : (d10 ? 2 : 1) + (rand() < 0.5 * amount ? 1 : 0);
     for (let m = 0; m < n; m++) starts.push(poly.verts[i].clone().lerp(poly.verts[j], 0.22 + rand() * 0.56));
   }
   const away = new THREE.Vector3(), jit = new THREE.Vector3();
@@ -236,32 +265,28 @@ export function firebrand(poly, o, geometry) {
     for (let b = 0; b < branches; b++) {
       const p0 = st.clone(); let pl = onPlate(p0);
       // in from the edge, toward the face's middle (alligator checks run across the grain of the burning edge)
-      const dir = pl.n.clone().multiplyScalar(pl.d).sub(p0).normalize().add(new THREE.Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5).multiplyScalar(1.1));
+      const dir = zoneOf(pl).aim.clone().sub(p0).normalize().add(new THREE.Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5).multiplyScalar(1.1));
       if (d4) dir.set(rand() - 0.5, rand() - 0.5, rand() - 0.5);
       const steps = 4 + Math.floor(rand() * 4), step = R * (0.055 + rand() * 0.03);
       let w = R * (0.024 + rand() * 0.016) * Math.sqrt(amount);
+      if (zr(p0, pl, away) < 1.15) continue;                         // starts right beside a numeral: no crack here
+      let last = null;
       for (let s = 0; s < steps; s++) {
         dir.addScaledVector(pl.n, -dir.dot(pl.n));
-        const inZone = repel(p0, pl, away);
+        // nearing a numeral, bend gently away from it
+        const steer = Math.max(0, Math.min(1, (1.6 - zr(p0, pl, away)) / 0.6));
         jit.set(rand() - 0.5, rand() - 0.5, rand() - 0.5).multiplyScalar(0.5);
-        dir.normalize().add(jit).addScaledVector(away, inZone * 3.5);
+        dir.normalize().add(jit).addScaledVector(away, steer * 1.1);
         dir.addScaledVector(pl.n, -dir.dot(pl.n)).normalize();
-        let p1 = p0.clone().addScaledVector(dir, step); pl = onPlate(p1);
-        if (repel(p1, pl, jit) > 0.15) {
-          // about to run into a numeral: turn and run round it instead (the checks ring the plates)
-          repel(p0, pl, away);
-          const tg = away.clone().cross(pl.n).normalize();
-          if (tg.dot(dir) < 0) tg.negate();
-          dir.copy(tg);
-          p1 = p0.clone().addScaledVector(dir, step); pl = onPlate(p1);
-          if (repel(p1, pl, jit) > 0.35) break;                    // never into a numeral
-        }
+        const p1 = p0.clone().addScaledVector(dir, step); pl = onPlate(p1);
+        // it would run into (or end right beside) a numeral: the crack stops short, tapering out where it is
+        if (zr(p1, pl, jit) < 1.15) { if (last) last[3] = 0; break; }
         const w1 = w * (s + 1 >= steps ? 0 : 0.85);
-        segs.push([p0.clone(), p1.clone(), w, w1]);
-        if (rand() < 0.4 && s + 1 < steps) {                        // a check across: the alligator pattern
+        segs.push((last = [p0.clone(), p1.clone(), w, w1]));
+        if (rand() < 0.4 && s + 1 < steps && zr(p1, pl, jit) > 1.5) {   // a check across: the alligator pattern
           const bd = dir.clone().applyAxisAngle(pl.n, (rand() < 0.5 ? -1 : 1) * (1.2 + rand() * 0.4));
           const p2 = p1.clone().addScaledVector(bd, step * (0.6 + rand() * 0.5)); const pl2 = onPlate(p2);
-          if (repel(p2, pl2, jit) < 0.35) segs.push([p1.clone(), p2, w1 * 0.75, 0]);
+          if (zr(p2, pl2, jit) > 1.5) segs.push([p1.clone(), p2, w1 * 0.75, 0]);
         }
         p0.copy(p1); w = w1;
       }
@@ -346,9 +371,11 @@ export function firebrand(poly, o, geometry) {
 
   // ---- life ----
   const breath = o.breath ?? 3.4, ph = rand() * 6.28;
-  const flares = []; let gutAt = -1e9, gutDur = 0;
+  const glow = o.glow ?? 0.86;                       // the resting fire's brightness (the crit's flare is not scaled)
+  const flares = []; let gutAt = -1e9, gutDur = 0, gutFall = 0.12, gutHold = 0.6;
   g.userData.brandFlare = (kk = 1, rise = 0, hold = 0.5) => { flares.push({ at: clock(), k: kk, rise, hold }); if (flares.length > 6) flares.shift(); };
-  g.userData.brandGutter = (dur = 2.6) => { gutAt = clock(); gutDur = dur; };
+  g.userData.brandGutter = (dur = 2.6, fall = 0.12, hold = 0.6) => { gutAt = clock(); gutDur = dur; gutFall = fall; gutHold = Math.max(fall, hold); };
+  g.userData.brandDouse = () => { flares.length = 0; };
   g.userData.brandSpit = (n = 12, kk = 1.6) => { g.getWorldQuaternion(wq); let c = 0; for (const sp of S) { if (sp.age < sp.life) continue; spawn(sp, kk); if (++c >= n) break; } };
   const flareEnv = (t) => {
     let f = 0;
@@ -366,7 +393,7 @@ export function firebrand(poly, o, geometry) {
   const gutter = (t) => {
     const a = t - gutAt; if (a < 0 || a > gutDur) return 0;
     const u = a / gutDur;
-    return Math.min(1, u / 0.12) * (u < 0.6 ? 1 : 1 - (u - 0.6) / 0.4);
+    return Math.min(1, u / gutFall) * (u < gutHold ? 1 : 1 - (u - gutHold) / (1 - gutHold));
   };
   const hot = cols[1], mid = cols[2], white = cols[0];
   sparks.onBeforeRender = (renderer, scene, camera) => {
@@ -375,10 +402,10 @@ export function firebrand(poly, o, geometry) {
     const f = flareEnv(t), gu = gutter(t);
     // the coal breathes (someone blowing on it), with a quicker flutter on top
     const level = 0.72 + 0.2 * Math.sin((t / breath) * Math.PI * 2 + ph) + 0.08 * Math.sin(t * 5.3 + ph * 3) * Math.sin(t * 2.1);
-    U.uLevel.value = level + 1.2 * f;
+    U.uLevel.value = level * glow + 1.2 * f;
     U.uFlare.value = f;
     U.uGutter.value = gu;
-    haloI = (0.16 + 0.1 * (level - 0.72)) * (1 - 0.8 * gu) + 0.45 * f;
+    haloI = (0.16 + 0.1 * (level - 0.72)) * (1 - 0.8 * gu) * glow + 0.45 * f;
     g.getWorldQuaternion(wq);
     // a steady crackle, and now and then a pop (a little fuse of sparks)
     owed += rate * dt * (1 - gu) * (1 + 3 * f);
