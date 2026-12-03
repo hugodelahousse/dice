@@ -3,8 +3,8 @@
 // space: midnight dust, violet and amethyst clouds along a warped galactic band, dark lanes. In front of it, stars at
 // five depths (real parallax as the die turns), twinkling, the odd one gold. Over the skin floats her cape: a sheer
 // violet chiffon veil, rippling in a wind that isn't there, thicker where you see it edge-on, embroidered with gold
-// four-point stars that ride its folds and now and then flare. A tiny crescent moon orbits the die with a trail of
-// stardust, and stardust sifts off the veil. A crit (fx-legoless `_moonpiercer`) floods it with starlight and makes
+// four-point stars that ride its folds and now and then flare. On the d20, a tiny crescent moon orbits the die with a
+// trail of stardust, some laps passing behind it, and stardust sifts off the veil. A crit (fx-legoless `_moonpiercer`) floods it with starlight and makes
 // the veil billow; a fumble (`_puckPoof`) puts its stars out for a moment.
 //
 // Reusable: { "kind": "nightveil",
@@ -220,16 +220,15 @@ export function nightveil(poly, o, geometry) {
   const haloU = hm.material.uniforms;   // (kept: Dice So Nice's glow pass swaps meshes' materials while it renders)
   g.add(hm);
 
-  // 5) the moon: a small crescent orbiting the die, a glow on it, stardust in its wake
+  // 5) the moon, on the d20 only (orbits round every die were distracting, a moon inside the others was clutter): a
+  // small crescent circling the die, a glow on it, stardust in its wake
   const lv = levelFrame(g);
-  // only the d20's moon orbits outside (orbits round every die were distracting); the others carry it inside
-  const outside = o.outside ?? poly.planes.length === 20;
-  const orbit = outside ? (o.moonOrbit ?? 1.2) * R : poly.inr * 0.72;
+  const orbit = (o.outside ?? poly.planes.length === 20) ? (o.moonOrbit ?? 1.2) * R : 0;
   const moonCol = new THREE.Color(o.moon || '#d9e6f5');
   let moon = null;
   if (orbit > 0) {
     moon = new THREE.Mesh(crescentGeometry(), new THREE.MeshStandardMaterial({ color: moonCol, emissive: moonCol, emissiveIntensity: 0.45, roughness: 0.55, metalness: 0.1 }));
-    moon.scale.setScalar(R * (outside ? 0.34 : 0.22));
+    moon.scale.setScalar(R * 0.34);
     moon.name = 'moon';
     bloom(moon);
     lv.add(moon);
@@ -237,11 +236,6 @@ export function nightveil(poly, o, geometry) {
     const glow = new THREE.Sprite(lightBlend(new THREE.SpriteMaterial({ map: glowTexture(), color: new THREE.Color(o.moonGlow || '#9fb4ff'), transparent: true, depthWrite: false, opacity: 0.4 })));
     glow.scale.setScalar(4.2); glow.renderOrder = 15; glow.name = 'moonglow';
     moon.add(glow);
-    // inside, the nebula would bury it: draw it (and a small glow) after the die, through the glass
-    if (!outside) {
-      Object.assign(moon.material, { transparent: true, opacity: 0.85, depthTest: false, depthWrite: false }); moon.renderOrder = 16;
-      glow.material.depthTest = false; glow.scale.setScalar(2.6); glow.renderOrder = 17;
-    }
     moon.userData.glow = glow;
   }
 
@@ -254,7 +248,10 @@ export function nightveil(poly, o, geometry) {
   const T = Array.from({ length: NT }, () => ({ age: 9, life: 1, p: new THREE.Vector3(), s: 0 }));
   const twinkle = Array.from({ length: NC }, () => ({ at: clock() + rnd(0, 6), dur: rnd(0.5, 0.9) }));
   const wq = new THREE.Quaternion(), tmp = new THREE.Vector3(), mpos = new THREE.Vector3();
-  const tilt = rnd(0.25, 0.45), phase = rnd(0, 6.28), period = o.moonPeriod ?? 7.5;
+  const phase = rnd(0, 6.28), period = o.moonPeriod ?? 7.5, spin = rnd(0, 6.28);
+  // the orbit is laid out against the view: a ring tipped toward the eye, its far side passing behind the die. Its tip
+  // swings slowly, so some laps the moon slips behind and some it circles wide round the outside.
+  const eye = new THREE.Vector3(), oU = new THREE.Vector3(), oV = new THREE.Vector3(), Z = new THREE.Vector3(0, 0, 1);
   let last = null, flareAt = -1e9, flareK = 1, outAt = -1e9, nextTrail = 0;
   const flareEnv = (t) => { const a = t - flareAt; if (a < 0 || a > 3.2) return 0; return a < 0.2 ? a / 0.2 : a < 0.7 ? 1 : Math.pow(1 - (a - 0.7) / 2.5, 2); };
   const outEnv = (t) => { const a = t - outAt; if (a < 0 || a > 2.6) return 0; return a < 0.25 ? a / 0.25 : a < 1.2 ? 1 : 1 - (a - 1.2) / 1.4; };
@@ -298,7 +295,14 @@ export function nightveil(poly, o, geometry) {
     // the moon
     if (moon) {
       const ang = phase + (t / period) * Math.PI * 2;
-      mpos.set(Math.cos(ang) * orbit, Math.sin(ang) * orbit * Math.sin(tilt) + (outside ? R * 0.15 : 0), Math.sin(ang) * orbit * Math.cos(tilt));
+      // eye = toward the camera, in the level frame; oU / oV span the screen plane, turned slowly by `spin`
+      eye.copy(lv.worldToLocal(camera.getWorldPosition(eye))).normalize();
+      oU.crossVectors(Z, eye).normalize(); oV.crossVectors(eye, oU);
+      const sw = spin + t * 0.04;
+      tmp.copy(oU).multiplyScalar(Math.cos(sw)).addScaledVector(oV, Math.sin(sw)); oV.copy(oU).multiplyScalar(-Math.sin(sw)).addScaledVector(oV, Math.cos(sw)); oU.copy(tmp);
+      const tip = 0.95 + 0.4 * Math.sin(t * (Math.PI * 2) / (period * 2.6) + phase); // 0.55 (wide lap) … 1.35 rad (behind the die)
+      const c = Math.cos(ang) * orbit, s = Math.sin(ang) * orbit;
+      mpos.copy(oU).multiplyScalar(c).addScaledVector(oV, s * Math.cos(tip)).addScaledVector(eye, -s * Math.sin(tip));
       moon.position.copy(mpos);
       moon.rotation.set(-1.15 + Math.sin(t * 0.7) * 0.2, 0, -ang * 0.5 + Math.sin(t * 0.5) * 0.4);
       moon.material.emissiveIntensity = 0.45 * (1 - 0.6 * out) + 1.2 * f;
