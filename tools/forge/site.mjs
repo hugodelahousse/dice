@@ -147,8 +147,21 @@ export async function site({ pos, opt, log }) {
   if (!isBun) throw new EnvError('forge site needs Bun (it bundles with Bun.build)', 'run it as `bun forge site …`');
   const index = readIndex();
   const refs = pos.length ? pos : index.map((t) => t.id);
-  const themes = refs.map(resolveTheme);
+  let themes = refs.map(resolveTheme);
   if (!themes.length) usage('no themes to put in the page');
+  // --fumbles a,b / --crits a,b: one entry per preset (same theme, that effect forced), so the user can compare
+  // effects side by side in one page; the theme's own entry (its real preset or list) stays first
+  for (const slot of ['crit', 'fumble']) {
+    const list = opt[slot + 's'] ? String(opt[slot + 's']).split(',').map((s) => s.trim()).filter(Boolean) : [];
+    if (!list.length) continue;
+    themes = themes.flatMap((t) => [t, ...list.map((p) => {
+      const json = structuredClone(t.json);
+      json.effects = { ...json.effects, [slot]: { ...(json.effects?.[slot] || {}), preset: p } };
+      json.id = `${t.id}--${slot}-${p}`;
+      json.name = `${t.json.name || t.id} · ${slot} “${p}”`;
+      return { ...t, json, id: json.id };
+    })]);
+  }
 
   const files = {};
   const entries = themes.map((t) => {
