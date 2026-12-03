@@ -1,27 +1,30 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
-  <!-- his runic circle, nine keys round it -->
-  <g fill="none" stroke="#e2b85c" stroke-linecap="round">
-    <circle cx="128" cy="128" r="106" stroke-width="8"/>
-    <circle cx="128" cy="128" r="93" stroke-width="2.5"/>
-  </g>
+  <!-- Vorthug's nat 20: the gravity well. A collapsed star (a ring of light round nothing) with its disc tilted
+       across it, the far side's light bent up over the top, and motes spiralling in. Big and bold: it has to read
+       through the glass and the well inside the die. -->
+  <defs>
+    <!-- the disc: a tilted annulus, thick at the sides and thin front and back -->
+    <path id="disc" fill-rule="evenodd" d="M16 128 A112 27 0 1 0 240 128 A112 27 0 1 0 16 128 Z M60 128 A68 14 0 1 1 196 128 A68 14 0 1 1 60 128 Z"/>
+    <clipPath id="far"><rect x="0" y="0" width="256" height="129"/></clipPath>
+    <clipPath id="near"><rect x="0" y="128" width="256" height="128"/></clipPath>
+    <!-- the far half vanishes behind the well and its bent light -->
+    <mask id="behind"><rect width="256" height="256" fill="#fff"/><circle cx="128" cy="128" r="76" fill="#000"/></mask>
+    <!-- the near half passes in front of the well: cut a gap round it -->
+    <mask id="infront"><rect width="256" height="256" fill="#fff"/>
+      <g transform="rotate(-14 128 128)" clip-path="url(#near)"><use href="#disc" fill="#000" stroke="#000" stroke-width="14"/></g>
+    </mask>
+  </defs>
   <g fill="#e2b85c">
-    <rect x="122" y="15" width="12" height="12" transform="rotate(45 128 21)"/>
-    <rect x="186.2" y="38.4" width="12" height="12" transform="rotate(85 192.2 44.4)"/>
-    <rect x="220.4" y="97.6" width="12" height="12" transform="rotate(125 226.4 103.6)"/>
-    <rect x="208.4" y="164.9" width="12" height="12" transform="rotate(165 214.4 170.9)"/>
-    <rect x="156.1" y="208.8" width="12" height="12" transform="rotate(205 162.1 214.8)"/>
-    <rect x="87.9" y="208.8" width="12" height="12" transform="rotate(245 93.9 214.8)"/>
-    <rect x="35.6" y="164.9" width="12" height="12" transform="rotate(285 41.6 170.9)"/>
-    <rect x="23.6" y="97.6" width="12" height="12" transform="rotate(325 29.6 103.6)"/>
-    <rect x="57.8" y="38.4" width="12" height="12" transform="rotate(365 63.8 44.4)"/>
+    <!-- far half of the disc, hidden behind the well -->
+    <g mask="url(#behind)"><g transform="rotate(-14 128 128)" clip-path="url(#far)"><use href="#disc"/></g></g>
+    <!-- the far side's light bent up over the top of the well -->
+    <path d="M62 120 A66 66 0 0 1 194 120" fill="none" stroke="#e2b85c" stroke-width="10" stroke-linecap="round" transform="rotate(-14 128 128)"/>
+    <!-- the well: a ring of light round nothing -->
+    <circle cx="128" cy="128" r="43" fill="none" stroke="#e2b85c" stroke-width="13" mask="url(#infront)"/>
+    <!-- near half of the disc, across the front -->
+    <g transform="rotate(-14 128 128)" clip-path="url(#near)"><use href="#disc"/></g>
+    <!-- motes falling in -->
+    <circle cx="44" cy="58" r="8"/><circle cx="64" cy="44" r="6"/><circle cx="84" cy="36" r="4"/>
+    <circle cx="212" cy="198" r="8"/><circle cx="192" cy="212" r="6"/><circle cx="172" cy="220" r="4"/>
   </g>
-  <!-- the double axe: a haft, two crescent blades -->
-  <rect x="122" y="40" width="12" height="178" rx="5" fill="#e2b85c"/>
-  <path fill="#e2b85c" d="M120 66 C96 56 72 58 54 70 C64 92 64 120 54 142 C72 154 96 156 120 146 Z"/>
-  <path fill="#e2b85c" d="M136 66 C160 56 184 58 202 70 C192 92 192 120 202 142 C184 154 160 156 136 146 Z"/>
-  <!-- the gravity well cut into each blade -->
-  <g fill="#000" fill-opacity=".5"><circle cx="86" cy="106" r="11"/><circle cx="170" cy="106" r="11"/></g>
-  <g fill="none" stroke="#000" stroke-opacity=".45" stroke-width="3"><circle cx="86" cy="106" r="19"/><circle cx="170" cy="106" r="19"/></g>
-  <path fill="#e2b85c" d="M128 22 L138 40 L118 40 Z"/>
-  <rect x="116" y="200" width="24" height="10" rx="3" fill="#e2b85c"/>
 </svg>

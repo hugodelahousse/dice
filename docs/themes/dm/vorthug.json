@@ -1,7 +1,7 @@
 {
   "id": "dm-vorthug-gravity-well",
   "name": "DM — Vorthug's Gravity Well",
-  "description": "For the DM: a die made of Vorthug the Fury's gravity well. Dark lapis glass round a tiny collapsed star, space turning faster the closer it gets, a disc of cyan light dragging runes down into the dark; his cipher re-writes itself in a ruled band inside the gold trim, and three of his prestidigitation stones orbit the d20. A nat 20 opens his nine-door circle and crushes the table into the die; a nat 1 is all build-up and a cantrip, or the stones just drop.",
+  "description": "For the DM: a die made of Vorthug the Fury's gravity well. Dark lapis glass round a tiny collapsed star, space turning faster the closer it gets, a disc of cyan light dragging runes down into the dark; his cipher re-writes itself in a ruled band inside the gold trim, and three of his prestidigitation stones orbit the d20. A nat 20 (marked by the well itself) opens his nine-door circle and crushes the table into the die; a nat 1 (a slack well and a sad little flame) is all build-up and a cantrip, or the stones just drop.",
   "category": "Puck offs · DM",
   "foreground": "#e2b85c",
   "background": "#cbd6ee",
@@ -31,8 +31,8 @@
   ],
   "labels": {
     "d20": {
-      "20": { "src": "assets/vorthug-nat20.svg" },
-      "1": { "src": "assets/vorthug-nat1.svg" }
+      "20": { "src": "assets/vorthug-nat20.svg", "scale": 1.3 },
+      "1": { "src": "assets/vorthug-nat1.svg", "scale": 1.15 }
     }
   },
   "effects": {
