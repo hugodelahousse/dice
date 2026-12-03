@@ -146,6 +146,49 @@ export async function check({ pos, opt, log }) {
 }
 
 // ---------- perf ----------
+/**
+ * perf --cpu: the JavaScript each frame costs, without the GPU (runs anywhere, software renderer included). Times the
+ * app's tick with the GPU synced outside the timed part, the per-object onBeforeRender hooks (grouped by piece), the
+ * updates (effects, particles, physics) and draw-call submission, and counts the bytes uploaded to the GPU per frame.
+ * Runs in the page.
+ */
+function cpuProfile() {
+  const s = window.diceScene, gl = s.renderer.getContext(), px = new Uint8Array(4), THREE = window.THREE;
+  const noop = THREE.Object3D.prototype.onBeforeRender;
+  let bytes = 0, hookMs = 0, renderMs = 0;
+  const byPiece = new Map();
+  for (const f of ['bufferData', 'bufferSubData']) { const g = gl[f].bind(gl); gl[f] = (...a) => { const d = a[1]; bytes += typeof d === 'number' ? 0 : (d?.byteLength ?? 0); return g(...a); }; }
+  for (const f of ['texImage2D', 'texSubImage2D']) { const g = gl[f].bind(gl); gl[f] = (...a) => { const d = a.find((x) => x && x.byteLength); if (d) bytes += d.byteLength; return g(...a); }; }
+  const render = s.renderer.render.bind(s.renderer);
+  s.renderer.render = (...a) => { const t0 = performance.now(); const r = render(...a); renderMs += performance.now() - t0; return r; };
+  const label = (o) => o.userData.piece || (o.name ? o.type + ':' + o.name : '') || (o.material?.type ? o.type + ' ' + o.material.type : o.type);
+  const wrap = () => s.scene.traverse((o) => {
+    const h = o.onBeforeRender;
+    if (h === noop || h.__timed) return;
+    const k = label(o);
+    const w = function (...a) { const t0 = performance.now(); h.apply(this, a); const ms = performance.now() - t0; hookMs += ms; byPiece.set(k, (byPiece.get(k) || 0) + ms); };
+    w.__timed = true;
+    o.onBeforeRender = w;
+  });
+  const frame = () => {
+    wrap();
+    bytes = 0; hookMs = 0; renderMs = 0;
+    s.dirty = true;
+    const t0 = performance.now(); s._tick(); const tick = performance.now() - t0;
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); // let the GPU catch up, outside the timed part
+    return { tick, hooks: hookMs, update: tick - renderMs, submit: renderMs - hookMs, bytes };
+  };
+  const med = (xs, k) => xs.map((x) => x[k]).sort((a, b) => a - b)[xs.length >> 1];
+  const summary = (xs) => Object.fromEntries(['tick', 'hooks', 'update', 'submit', 'bytes'].map((k) => [k, med(xs, k)]));
+  for (let i = 0; i < 5; i++) frame();
+  byPiece.clear();
+  const idle = Array.from({ length: 60 }, frame), n = idle.length;
+  const top = [...byPiece].map(([k, v]) => [k, v / n]).sort((a, b) => b[1] - a[1]).slice(0, 8);
+  const out = { idle: summary(idle), top };
+  if (s.previewEffect && s.previewEffect('crit')) { const xs = []; const t0 = performance.now(); while (performance.now() - t0 < 2500) xs.push(frame()); out.crit = summary(xs); }
+  return out;
+}
+
 export async function perf({ pos, opt, log }) {
   if (!pos.length) usage('missing <theme>', 'forge perf <theme> [<theme> …] [--profile] [--size 1440x900] [--budget 16.7]');
   const themes = pos.map(theme);
@@ -164,6 +207,15 @@ export async function perf({ pos, opt, log }) {
       await ready(page, errors);
       if (opt.try) await page.evaluate((js) => new Function('scene', 'THREE', js)(window.diceScene, window.THREE), opt.try);
       await page.waitForTimeout(1500); // shaders compiled, textures up
+      if (opt.cpu) {
+        const r = await page.evaluate(cpuProfile);
+        out.themes.push({ id: t.id, ok: true, cpu: r, pageErrors: [...new Set(errors)] });
+        const line = (k, x) => `${k.padEnd(5)} JS ${x.tick.toFixed(2)} ms/frame (hooks ${x.hooks.toFixed(2)}, updates ${x.update.toFixed(2)}, draw calls ${x.submit.toFixed(2)})  uploads ${(x.bytes / 1024).toFixed(1)} KB/frame`;
+        log(`• ${t.id}\n    ${line('idle', r.idle)}${r.crit ? '\n    ' + line('crit', r.crit) : ''}`);
+        for (const [k, v] of r.top) log(`      ${v.toFixed(3).padStart(6)} ms  ${k}`);
+        reportErrors(errors); await ctx.close();
+        continue;
+      }
       const r = await page.evaluate(async ({ profile }) => {
         const s = window.diceScene, gl = s.renderer.getContext(), px = new Uint8Array(4);
         const gpu = (() => { const d = gl.getExtension('WEBGL_debug_renderer_info'); return d ? gl.getParameter(d.UNMASKED_RENDERER_WEBGL) : '?'; })();

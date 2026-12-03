@@ -176,10 +176,11 @@ ANGLE/Metal, so cost is measured by switching things off and timing GPU-synced f
 theme in the same call (e.g. damage-acid): numbers vary between machines.`,
     options: {
       budget: o('number', 'ms', 'max p95 frame time', '16.7'), profile: o('bool', null, 'cost of each kind of piece'),
+      cpu: o('bool', null, 'JavaScript per frame instead (hooks by piece, updates, draw calls, GPU uploads); runs without a GPU, never fails'),
       size: o('size', 'WxH', 'window', '1440x900'), scale: o('number', 'n', 'device pixel ratio', '2'), dice: VIEW.dice, glow: VIEW.glow, try: VIEW.try,
     },
     prints: '✓/✗ per theme with idle and crit median / p95 ms, then the GPU and canvas size. --json: { ok, budget, gpu, px, themes: [{ id, ok, idle, crit, worstP95, pieces?, pageErrors }] }',
-    examples: ['bun forge perf damage-acid legoless-starlit', 'bun forge perf fenwick-dunamancy --profile'],
+    examples: ['bun forge perf damage-acid legoless-starlit', 'bun forge perf fenwick-dunamancy --profile', 'bun forge perf legoless-starlit legoless-night-veil --cpu'],
   },
   test: {
     group: 'verify', args: '[<id> …]', min: 0, run: checks.test,
