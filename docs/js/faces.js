@@ -98,7 +98,8 @@ export async function loadThemeAssets(theme, baseUrl) {
     }
   }
   if (theme.font?.url && typeof document !== 'undefined') {
-    if (!document.querySelector(`link[href="${theme.font.url}"]`)) {
+    // style[data-font]: embedded in the page by `forge site`
+    if (!document.querySelector(`link[href="${CSS.escape(theme.font.url)}"], style[data-font="${CSS.escape(theme.font.url)}"]`)) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
       l.href = theme.font.url;
