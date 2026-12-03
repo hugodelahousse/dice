@@ -110,10 +110,10 @@ function archive(files) {
 const BOOT = (vbase) => `
 (() => {
   const VBASE = ${JSON.stringify(vbase)};
-  // relative URLs resolve against the virtual site, wherever the page really is (file://, a host, about:srcdoc)
-  const base = document.createElement('base');
-  base.href = VBASE;
-  document.head.prepend(base);
+  // the archive answers for the virtual site and for the page's own folder (file://, a claude.ai frame, any host).
+  // Only a page with no folder of its own (about:srcdoc) gets a <base>: hosts' CSPs may forbid one (base-uri)
+  const dirOf = (u) => { try { const x = new URL('.', u); return /^(https?|file):$/.test(x.protocol) ? x.href : null; } catch { return null; } };
+  if (!dirOf(document.baseURI)) { const b = document.createElement('base'); b.href = VBASE; document.head.prepend(b); }
   const ready = (async () => {
     const b64 = document.getElementById('forge-archive').textContent.trim();
     const gz = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
@@ -127,7 +127,9 @@ const BOOT = (vbase) => `
   const realFetch = window.fetch.bind(window);
   const lookup = (url) => {
     const u = url.replace(/[?#].*$/, '');
-    return u.startsWith(VBASE) ? decodeURIComponent(u.slice(VBASE.length)) : null;
+    const dir = dirOf(document.baseURI);
+    const p = u.startsWith(VBASE) ? u.slice(VBASE.length) : dir && u.startsWith(dir) ? u.slice(dir.length) : null;
+    return p == null ? null : decodeURIComponent(p);
   };
   window.fetch = async (input, init) => {
     const url = new URL(typeof input === 'string' || input instanceof URL ? String(input) : input.url, document.baseURI).href;
