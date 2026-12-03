@@ -1,7 +1,9 @@
 // Image commands: render, sheet, film, clip, og. Everything renders with the real Dice Forge renderer in headless
 // Chromium on the SwiftShader software renderer, so pixels are deterministic and match what players' browsers draw.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { ALL_DICE, docs, outFile, previewUrl, ready, reportErrors, session, theme, usage } from './lib.mjs';
 
 const size = (s, d) => String(s || d).split('x').map(Number);
@@ -162,9 +164,12 @@ export async function clip({ pos, opt, log }) {
   const fps = +(opt.fps || 20), ms = +(opt.duration || (kind === 'idle' ? 6000 : 4000)), n = Math.round((ms / 1000) * fps);
   const [w, h] = size(opt.size, '360x360');
   const scale = +(opt.scale || 2);
+  // supersampled: drawn at twice the output resolution and averaged down, which anti-aliases edges and smooths the
+  // live renderer's noisy soft shadows (grain looks rough in a still frame, and noise is what compresses worst)
+  const ss = +(opt.supersample ?? 2);
   opt.closeup ??= 0.5;
   return withSession(async (s) => {
-    const { ctx, page, errors } = await open(s, opt, t, { dice: opt.dice || 'd20', w, h, virtualClock: true });
+    const { ctx, page, errors } = await open(s, { ...opt, scale: scale * ss }, t, { dice: opt.dice || 'd20', w, h, virtualClock: true });
     const clock = stepper(page, 1000 / fps / Math.ceil(1000 / fps / 33)); // ticks of at most 33 ms, a whole number per frame
     await clock.freeze();
     await page.evaluate(() => { window.diceScene.spin = false; });
@@ -181,7 +186,8 @@ export async function clip({ pos, opt, log }) {
     }
     reportErrors(errors); await ctx.close();
     const file = outFile(opt, `${t.id}-${kind}`, '.webp');
-    fs.writeFileSync(file, await animatedWebp(s, frames, w * scale, h * scale, Math.round(1000 / fps), +(opt.quality || 0.85)));
+    const enc = { w: w * scale, h: h * scale, frameMs: Math.round(1000 / fps), quality: +(opt.quality || 0.85), alpha: +(opt['alpha-quality'] || 0.8) };
+    fs.writeFileSync(file, muxWebp(cwebpFrames(frames, enc) || await chromiumFrames(s, frames, enc), enc));
     const bytes = fs.statSync(file).size;
     log(`${file}  (${n} frames, ${(bytes / 1024).toFixed(0)} KB)`);
     return { file, theme: t.id, effect: kind, frames: n, bytes, pageErrors: [...new Set(errors)] };
@@ -189,24 +195,52 @@ export async function clip({ pos, opt, log }) {
 }
 
 /**
- * PNG frames -> one looping animated WebP. Chromium encodes each frame (lossy, with an alpha plane), and we mux them:
- * RIFF WEBP = VP8X (animation, alpha) + ANIM (loop forever) + one ANMF per frame wrapping that frame's ALPH + VP8.
+ * Supersampled PNG frames -> WebP stills at the output size, with libwebp's cwebp when it's installed (`brew install
+ * webp`, `apt install webp`): its averaging downscale, the slowest and best compression (-m 6), sharp RGB→YUV (no
+ * colour bleed on numerals), auto deblocking strength, and a lossy alpha plane (-alpha_q), which otherwise costs more
+ * than the colour on dice with soft shadows. Returns null when cwebp isn't there.
  */
-async function animatedWebp(s, pngs, w, h, frameMs, quality) {
+function cwebpFrames(pngs, { w, h, quality, alpha }) {
+  let dir;
+  try {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-clip-'));
+    const args = ['-quiet', '-q', String(Math.round(quality * 100)), '-alpha_q', String(Math.round(alpha * 100)), '-m', '6', '-sharp_yuv', '-af', '-resize', String(w), String(h)];
+    return pngs.map((png, i) => {
+      const src = path.join(dir, `${i}.png`), out = path.join(dir, `${i}.webp`);
+      fs.writeFileSync(src, png);
+      execFileSync('cwebp', [...args, src, '-o', out], { stdio: 'ignore' });
+      return fs.readFileSync(out);
+    });
+  } catch (e) {
+    if (e.code !== 'ENOENT') throw e;
+    return null; // no cwebp: Chromium encodes the frames instead
+  } finally { if (dir) fs.rmSync(dir, { recursive: true, force: true }); }
+}
+
+/** Fallback: Chromium downscales (high-quality smoothing) and encodes each frame (lossy colour, lossless alpha). */
+async function chromiumFrames(s, pngs, { w, h, quality }) {
   const ctx = await s.browser.newContext();
   const page = await ctx.newPage();
   const stills = [];
   for (const png of pngs) {
-    const b64 = await page.evaluate(async ([src, q]) => {
-      const bmp = await createImageBitmap(await (await fetch(src)).blob());
-      const c = new OffscreenCanvas(bmp.width, bmp.height); c.getContext('2d').drawImage(bmp, 0, 0);
+    const b64 = await page.evaluate(async ([src, q, w, h]) => {
+      const bmp = await createImageBitmap(await (await fetch(src)).blob(), { resizeWidth: w, resizeHeight: h, resizeQuality: 'high' });
+      const c = new OffscreenCanvas(w, h); c.getContext('2d').drawImage(bmp, 0, 0);
       const buf = new Uint8Array(await (await c.convertToBlob({ type: 'image/webp', quality: q })).arrayBuffer());
       let s = ''; for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000));
       return btoa(s);
-    }, ['data:image/png;base64,' + png.toString('base64'), quality]);
+    }, ['data:image/png;base64,' + png.toString('base64'), quality, w, h]);
     stills.push(Buffer.from(b64, 'base64'));
   }
   await ctx.close();
+  return stills;
+}
+
+/**
+ * WebP stills -> one looping animated WebP:
+ * RIFF WEBP = VP8X (animation, alpha) + ANIM (loop forever) + one ANMF per frame wrapping that frame's ALPH + VP8.
+ */
+function muxWebp(stills, { w, h, frameMs }) {
   const chunk = (id, data) => { const head = Buffer.alloc(8); head.write(id, 0, 'ascii'); head.writeUInt32LE(data.length, 4); return Buffer.concat([head, data, data.length & 1 ? Buffer.alloc(1) : Buffer.alloc(0)]); };
   const u24 = (b, o, v) => { b.writeUIntLE(v, o, 3); };
   const frames = stills.map((webp) => {

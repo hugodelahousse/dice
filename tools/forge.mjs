@@ -76,20 +76,26 @@ however slow the software renderer is. --realtime uses the wall clock instead (l
     group: 'design', args: '<theme>', min: 1, max: 1, run: views.clip,
     summary: 'a looping animated WebP (shows inline on GitHub): the dice turning, or an effect',
     about: `idle (default) turns the dice once round while their own animation plays, so the loop closes; crit / fumble play the
-effect. Stepped clock, so the timing is exact. Frames are encoded by Chromium and muxed into one animated WebP
-(alpha kept with --transparent). The README's media: \`clip <id> --transparent --size 200x200 --closeup 0.34 --fps 10
---duration 4000\` for the sets, \`clip <id> --effect crit --size 400x300 --closeup 1 --fps 12\` for the crits.`,
+effect. Stepped clock, so the timing is exact. Frames are drawn at --supersample × the size, averaged down (smooth
+shadows and edges), encoded by cwebp (or Chromium without it) and muxed into one animated WebP
+(alpha kept with --transparent). The README's media, at twice their display size so they stay sharp on retina screens:
+\`clip <id> --transparent --size 150x150 --closeup 0.34 --fps 24 --duration 4000 --scale 2\` for the sets,
+\`clip <id> --effect crit --size 400x300 --closeup 1 --fps 24 --scale 2\` for the crits.
+With cwebp installed (brew install webp) each frame is encoded by it; keep --alpha-quality at 0.8 or more on
+transparent clips: below that cwebp quantizes the alpha channel and soft shadows turn to grain.`,
     options: {
       effect: o('enum:idle,crit,fumble', 'kind', 'what to play', 'idle'),
       fps: o('number', 'n', 'frames per second', '20'),
       duration: o('number', 'ms', 'clip length', 'idle 6000, effects 4000'),
       turn: o('number', 'n', 'full turns of the dice over the clip (0 = hold still)', 'idle 1, effects 0'),
-      quality: o('number', '0-1', 'WebP quality', '0.85'),
+      quality: o('number', '0-1', 'WebP colour quality', '0.85'),
+      'alpha-quality': o('number', '0-1', 'WebP transparency quality (with cwebp installed; Chromium keeps it lossless)', '0.8'),
+      supersample: o('number', 'n', 'draw at n× the output resolution and average down (1 = off)', '2'),
       ...pick(['dice', 'closeup', 'size', 'scale', 'show', 'transparent', 'glow', 'try', 'out', 'dir']),
       dice: o('list', 'list', 'which dice', 'd20'), closeup: o('number', 'k', 'camera distance factor', '0.5'), size: o('size', 'WxH', 'viewport', '360x360'),
     },
     prints: 'the WebP path, frame count and size. --json: { file, theme, effect, frames, bytes, pageErrors }',
-    examples: ['bun forge clip damage-acid --transparent --size 200x200 --closeup 0.34 --fps 10 --duration 4000', 'bun forge clip fenwick-dunamancy --effect crit --size 400x300 --closeup 1 --fps 12'],
+    examples: ['bun forge clip damage-acid --transparent --size 150x150 --closeup 0.34 --fps 24 --duration 4000 --scale 2', 'bun forge clip fenwick-dunamancy --effect crit --size 400x300 --closeup 1 --fps 24 --scale 2'],
   },
   link: {
     group: 'design', args: '<theme>', min: 1, max: 1, run: themes.link,
