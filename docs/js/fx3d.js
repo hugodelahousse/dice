@@ -11,6 +11,7 @@ import { fxMarxim } from './fx-marxim.js';
 import { fxLegoless } from './fx-legoless.js';
 import { fxDunamancy } from './fx-dunamancy.js';
 import { fxFireworkglass } from './fx-fireworkglass.js';
+import { fxFirebrand } from './fx-firebrand.js';
 
 // ---------- emblem-style art (single colour, recoloured per theme) ----------
 const ART = {
@@ -933,185 +934,7 @@ export class SetPieces {
     });
   }
 
-  // Fenwick: a ferret made of fire bursts from the die, flies a loop over the table with its body rippling,
-  // then turns and flies straight at the viewer (a firework creature, seen from Dice So Nice's overhead camera).
-  _fireFerret(pos, c) {
-    const P = this.particles;
-    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion).setY(0);
-    if (up.lengthSq() < 1e-6) up.set(0, 0, -1);
-    up.normalize();
-    const right = new THREE.Vector3().crossVectors(up, new THREE.Vector3(0, 1, 0)).normalize().negate();
-    const at = (r, u, y) => new THREE.Vector3(pos.x, y, pos.z).addScaledVector(right, r).addScaledVector(up, u);
-    const S = c.size || 1; // creature scale (units; a d20 is ~2.2 across)
-    const path = new THREE.CatmullRomCurve3([
-      at(0, 0, 0.8), at(1.0, 0.9, 2.0), at(2.2, 0.4, 2.4), at(2.0, -1.1, 2.2), at(0.4, -1.6, 2.0), at(-1.6, -1.2, 2.2),
-      at(-2.2, 0.3, 2.4), at(-1.2, 1.5, 2.2), at(0.4, 1.3, 2.2), at(0.9, 0.3, 2.3), at(0.3, -0.5, 2.4),
-    ], false, 'centripetal');
-    const dur = c.duration || 4.2;
-    const cols = (c.colors || ['#ffd27a', '#ff9a2e', '#ff5a1a', '#b8200e']).map((x) => new THREE.Color(x));
-    const colAt = (s) => { // head white-hot -> tail deep red
-      const f = Math.min(0.999, s) * (cols.length - 1), i = Math.floor(f);
-      return cols[i].clone().lerp(cols[i + 1], f - i);
-    };
-    // body radius along the spine (s = 0 nose … 1 tail tip)
-    const radius = (s) => s < 0.08 ? 0.2 + 2.2 * s : s < 0.16 ? 0.37 - 1.6 * (s - 0.08) : s < 0.6 ? 0.23 + 0.12 * Math.sin(((s - 0.16) / 0.44) * Math.PI) : Math.max(0.04, 0.23 - 0.42 * (s - 0.6));
-    const L = 4.8 * S, SEG = 64; // body length; spine segments
-    const tan = new THREE.Vector3(), side = new THREE.Vector3(), p0 = new THREE.Vector3(), q = new THREE.Vector3();
-    const spine = []; // per-frame spine points (world units) for legs/ears
-    // the body: a sculpted weasel, bent along its flight path every frame, drawn as living flame
-    const hexes = c.colors || ['#ffd27a', '#ff9a2e', '#ff5a1a', '#b8200e'];
-    let body = null, rest = null, restN = null, posAttr = null, nrmAttr = null, tanAttr = null, x1 = 0, len = 1;
-    const flames = []; // the core and its shells of flame
-    if (ferretGeometry) {
-      const geo = ferretGeometry.clone();
-      rest = Float32Array.from(geo.attributes.position.array);
-      restN = Float32Array.from(geo.attributes.normal.array);
-      const bb = ferretGeometry.boundingBox;
-      x1 = bb.max.x; len = bb.max.x - bb.min.x;
-      const aS = new Float32Array(rest.length / 3);
-      for (let v = 0; v < aS.length; v++) aS[v] = (x1 - rest[v * 3]) / len;
-      geo.setAttribute('aS', new THREE.BufferAttribute(aS, 1));
-      geo.setAttribute('aRest', new THREE.BufferAttribute(rest, 3));
-      geo.setAttribute('aT', new THREE.BufferAttribute(new Float32Array(rest.length), 3));
-      posAttr = geo.attributes.position; nrmAttr = geo.attributes.normal; tanAttr = geo.attributes.aT;
-      for (const at of [posAttr, nrmAttr, tanAttr]) at.setUsage(THREE.DynamicDrawUsage);
-      for (const shell of [0, 0.3, 0.6, 1]) {
-        const m = new THREE.Mesh(geo, flameMaterial(hexes, shell));
-        m.material.uniforms.uScale.value = L / len;
-        m.frustumCulled = false;
-        this.scene.add(m);
-        flames.push(m);
-      }
-      body = flames[0];
-    }
-    let fade = 0, rush = 0;
-    const stepped = {};
-    const cam = this.local(this.camera);
-    const ferretFrame = (t, time, dt) => {
-      // head follows the path; the body trails behind along the path, rippling sideways
-      const head = Math.min(0.999, t);
-      spine.length = 0;
-      for (let k = 0; k <= SEG; k++) {
-        const s = k / SEG;
-        const raw = head - (s * L) / path.getLength(), tt = Math.max(0, raw);
-        path.getPointAt(tt, p0);
-        path.getTangentAt(tt, tan);
-        side.set(-tan.z, 0, tan.x).normalize();
-        const wave = Math.sin(s * 9 - time * 8) * 0.3 * S * Math.min(1, 0.1 + s * 1.6); // serpentine
-        p0.addScaledVector(side, wave);
-        spine.push({ p: p0.clone(), side: side.clone(), tan: tan.clone(), s, tt, roll: 0, out: raw >= 0 ? 1 : 0 }); // out: has left the die
-      }
-      // Depth: the flight is a corkscrew, not a flat loop. Each point slides along its line of sight toward the viewer
-      // by a varying amount, so the body climbs and dips: near coils look bigger and pass over far ones.
-      // Finale: it turns and flies straight at the viewer (head first, the body following) until it fills the screen.
-      for (const sp of spine) {
-        const climb = 0.3 * (0.5 - 0.5 * Math.cos(sp.tt * Math.PI * 3)) + 0.035 * Math.cos(sp.s * 9 - time * 8) * Math.min(1, sp.s * 3) * sp.out;
-        const u = clamp01(rush * 1.4 - sp.s * 0.4);
-        sp.p.lerp(cam, Math.max(0, climb + (0.9 - climb) * u * u * u));
-      }
-      for (let k = 0; k <= SEG; k++) {
-        const a = spine[Math.max(0, k - 1)].p, b = spine[Math.min(SEG, k + 1)].p, sp = spine[k];
-        const prev = sp.tan.clone();
-        sp.tan.subVectors(a, b);
-        if (sp.tan.lengthSq() < 1e-10) sp.tan.copy(prev); else sp.tan.normalize();
-        if (Math.abs(sp.tan.y) < 0.98) sp.side.set(-sp.tan.z, 0, sp.tan.x).normalize();
-      }
-      // bank into the turns and twist lazily along its length, so we see its flanks, legs and antlers, not only its back
-      for (let k = 0; k <= SEG; k++) {
-        const a = spine[Math.max(0, k - 2)].tan, b = spine[Math.min(SEG, k + 2)].tan, sp = spine[k];
-        const turn = a.z * b.x - a.x * b.z; // signed curvature seen from above
-        sp.roll = Math.max(-1, Math.min(1, turn * 3.2)) + 0.45 * Math.sin(sp.s * 4.5 - time * 2.2) * Math.min(1, sp.s * 4);
-      }
-      if (body) {
-        const sc = L / len, pa = posAttr.array, na = nrmAttr.array, ta = tanAttr.array;
-        for (let v = 0, n3 = rest.length; v < n3; v += 3) {
-          // legs stride (diagonal pairs together), as if walking on clouds: shift leg vertices along the body
-          let rx = rest[v];
-          const az = Math.abs(rest[v + 2]);
-          if (rest[v + 1] < -0.14 && az > 0.14) {
-            const front = rx > 0.9 && rx < 1.9, hind = rx > -1.3 && rx < -0.2;
-            if (front || hind) rx += Math.sin(time * 9 + ((rest[v + 2] > 0) === front ? 0 : Math.PI)) * 0.3 * Math.min(1, (-rest[v + 1] - 0.14) / 0.3);
-          }
-          const f = Math.min(SEG - 0.001, Math.max(0, ((x1 - rx) / len) * SEG)), i0 = Math.floor(f), w = f - i0;
-          const A = spine[i0], B = spine[i0 + 1];
-          const px = A.p.x + (B.p.x - A.p.x) * w, py = A.p.y + (B.p.y - A.p.y) * w, pz = A.p.z + (B.p.z - A.p.z) * w;
-          let tx = A.tan.x + (B.tan.x - A.tan.x) * w, ty = A.tan.y + (B.tan.y - A.tan.y) * w, tz = A.tan.z + (B.tan.z - A.tan.z) * w;
-          const tl = Math.hypot(tx, ty, tz) || 1; tx /= tl; ty /= tl; tz /= tl;
-          let sx = -tz, sz = tx; const sl = Math.hypot(sx, sz) || 1; sx /= sl; sz /= sl; // side (level)
-          let sy = 0, ux = -sz * ty, uy = sz * tx - sx * tz, uz = sx * ty; // up = side × tangent
-          const roll = A.roll + (B.roll - A.roll) * w, cr = Math.cos(roll), sr = Math.sin(roll); // bank / twist about the spine
-          const s0x = sx, s0z = sz;
-          sx = s0x * cr + ux * sr; sy = uy * sr; sz = s0z * cr + uz * sr;
-          ux = ux * cr - s0x * sr; uy = uy * cr; uz = uz * cr - s0z * sr;
-          const grow = A.out + (B.out - A.out) * w; // still inside the die: collapsed onto the spine
-          const y = rest[v + 1] * sc * grow, z = rest[v + 2] * sc * grow;
-          pa[v] = px + ux * y + sx * z; pa[v + 1] = py + uy * y + sy * z; pa[v + 2] = pz + uz * y + sz * z;
-          const nx = restN[v], ny = restN[v + 1], nz = restN[v + 2];
-          ta[v] = tx * grow; ta[v + 1] = ty * grow; ta[v + 2] = tz * grow;
-          na[v] = tx * nx + ux * ny + sx * nz; na[v + 1] = ty * nx + uy * ny + sy * nz; na[v + 2] = tz * nx + uz * ny + sz * nz;
-        }
-        posAttr.needsUpdate = true; nrmAttr.needsUpdate = true; tanAttr.needsUpdate = true;
-        for (const m of flames) { m.material.uniforms.uOpacity.value = fade; m.material.uniforms.uTime.value = time; }
-      }
-      const rate = (c.rate ?? (body ? 0 : 22)) * dt; // the sculpted body is flame already: sparks only as a fallback // particles per spine point per frame
-      for (const { p, side: sd, tan: tg, s } of spine) {
-        const r = radius(s) * S;
-        let n = rate * (0.5 + r * 2.2); n = Math.floor(n) + (Math.random() < n % 1 ? 1 : 0);
-        const col = colAt(s);
-        for (let i = 0; i < n; i++) {
-          const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * r;
-          P.glow.spawn({
-            x: p.x + sd.x * Math.cos(a) * d, y: p.y + Math.sin(a) * d * 0.8, z: p.z + sd.z * Math.cos(a) * d,
-            vx: -tg.x * 0.9 + rand(-0.3, 0.3), vy: rand(0.2, 0.9), vz: -tg.z * 0.9 + rand(-0.3, 0.3),
-            color: col, size: (0.07 + r * 0.22) * rand(0.7, 1.15), life: rand(0.12, 0.24) * (s > 0.7 ? 1.4 : 1), gravity: 1.2, drag: 2, twinkle: 0.3,
-          });
-        }
-      }
-      // cloud steps: each paw lands on a little glowing cloud that lingers behind it
-      for (const [xm, front] of [[1.48, true], [-0.72, false]]) {
-        for (const sgn of [-1, 1]) {
-          const key = xm + ':' + sgn, ph = Math.sin(time * 9 + ((sgn > 0) === front ? 0 : Math.PI));
-          if (ph > 0.9 && !stepped[key] && fade > 0.9) {
-            stepped[key] = true;
-            const b = spine[Math.round(((x1 - xm) / len) * SEG)] || spine[0];
-            if (!b.out) continue;
-            q.copy(b.p).addScaledVector(b.side, sgn * 0.36 * (L / len)).addScaledVector(b.tan, 0.25 * (L / len));
-            for (let i = 0; i < 7; i++) {
-              const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * 0.22 * S;
-              P.smoke.spawn({ x: q.x + Math.cos(a) * r, y: q.y - 0.55 * S, z: q.z + Math.sin(a) * r * 0.7, vx: -b.tan.x * 0.15, vy: 0, vz: -b.tan.z * 0.15,
-                color: new THREE.Color(i % 2 ? '#ffe9c9' : '#ffc58f'), size: rand(0.3, 0.5) * S, life: rand(0.9, 1.4), gravity: 0, drag: 1, grow: 0.25 });
-            }
-          } else if (ph < 0) stepped[key] = false;
-        }
-      }
-      // two white-hot eyes
-      const h = spine[2];
-      for (const sgn of [-1, 1]) {
-        q.copy(spine[4].p).addScaledVector(spine[4].side, sgn * 0.08 * S);
-        P.glow.spawn({ x: q.x, y: q.y + 0.14 * S, z: q.z, color: new THREE.Color('#ffffff'), size: 0.11, life: 0.05, gravity: 0, drag: 0 });
-      }
-      // embers shed from the tail
-      if (Math.random() < 0.25) {
-        const tl = spine[SEG].p;
-        P.glow.spawn({ x: tl.x, y: tl.y, z: tl.z, vx: rand(-0.6, 0.6), vy: rand(-0.5, 0.4), vz: rand(-0.6, 0.6), color: cols[2], size: 0.12, life: rand(0.5, 0.9), gravity: -1.5, drag: 0.8, twinkle: 0.9 });
-      }
-    };
-    // launch: a burst and whoosh out of the die
-    this.flash(pos, '#ff9a2e', 25, 0.35);
-    P.play('burst', pos, { colors: ['#ffcf5c', '#ff8a2a', '#fff3c4'], count: 30, speed: 6, life: 0.5 }, { strength: 1.2 });
-    let time = 0;
-    this.task(0, dur, (p, dt) => {
-      time += dt;
-      rush = clamp01((p - 0.64) / 0.36);
-      fade = Math.min(1, p / 0.06) * (p > 0.93 ? 1 - (p - 0.93) / 0.07 : 1);
-      ferretFrame(ease.inOut(p) * 0.85 + p * 0.15, time, dt);
-    }, () => { for (const m of flames) { this.scene.remove(m); m.material.dispose(); } body?.geometry.dispose(); });
-    // it passes through the screen in a wash of firelight
-    this.at(dur * 0.93, () => {
-      this.shake(0.45, 0.4);
-      this.flash(pos, '#ff9a2e', 110, 0.55);
-    });
-  }
+  // (Fenwick's fire-ferret crit lives in fx-firebrand.js)
 
   // DM: The Ledger. A ghostly gold ledger page unrolls over the table, the party's debts write themselves in,
   // one name is struck through and sealed with the gryphon, then the page burns away in embers.
@@ -2427,6 +2250,7 @@ export class SetPieces {
 export { buildFist, buildWarhammer };
 
 /** Shared helpers for the per-set effect files (fx-*.js). */
-export const fxKit = { THREE, rand, ease, clamp01, logDepthShader, glowMat, polyTube, jagged, screenUp, buildWarhammer, buildRapier, buildFist, mergeGeometries, lightBlend, ghostMaterial, setGroupOpacity, addDepthPrepass, artTexture, tintedTexture, waxSealTexture, sunTexture, streakTexture, FX_NOISE };
+export const fxKit = { THREE, rand, ease, clamp01, logDepthShader, glowMat, polyTube, jagged, screenUp, buildWarhammer, buildRapier, buildFist, mergeGeometries, lightBlend, ghostMaterial, setGroupOpacity, addDepthPrepass, artTexture, tintedTexture, waxSealTexture, sunTexture, streakTexture, FX_NOISE,
+  flameMaterial, ferretGeometry: () => ferretGeometry };
 // per-set crit / fumble set pieces
-Object.assign(SetPieces.prototype, fxElandar, fxYashid, fxMarxim, fxLegoless, fxDunamancy, fxFireworkglass);
+Object.assign(SetPieces.prototype, fxElandar, fxYashid, fxMarxim, fxLegoless, fxDunamancy, fxFireworkglass, fxFirebrand);
