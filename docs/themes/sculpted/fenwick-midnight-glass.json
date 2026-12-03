@@ -2,7 +2,7 @@
   "id": "fenwick-midnight-glass",
   "name": "Fenwick — Midnight Glass",
   "category": "Fenwick",
-  "description": "Night glass with real fireworks going off inside it: comets rise, shells burst into chrysanthemums, willows, rings and crossettes, and the glass catches every flash. Carved gold numerals; the chrysanthemum on the 20. A nat 20 holds the table's breath, then puts on a fireworks show over it ending in a great gold chrysanthemum; a nat 1 breaks its shell too early: hairline cracks race across the glass and soot frosts it, then a thread of gold runs along every crack and the glass heals.",
+  "description": "Night glass with real fireworks going off inside it: comets rise, shells burst into chrysanthemums, willows, rings and crossettes, and the glass catches every flash. Carved gold numerals; the chrysanthemum on the 20. A nat 20 holds the table's breath, then puts on a fireworks show over it ending in a great gold chrysanthemum; a nat 1 either breaks its shell too early (hairline cracks race across the glass and soot frosts it, then a thread of gold runs along every crack and the glass heals) or hangs fire: a fuse spark crawls round the edges and slips inside, a long silence, then one dull pop and a puff of smoke.",
   "foreground": "#f4cf78",
   "background": "#c6b6f0",
   "outline": "none",
@@ -43,7 +43,7 @@
       "colors": ["#ffcf6b", "#ff7aa8", "#c7a2ff", "#8fe3ff", "#fff3d6"]
     },
     "fumble": {
-      "preset": "earlyBreak",
+      "preset": ["earlyBreak", "hangfire"],
       "dice": ["d20"],
       "value": "min",
       "colors": ["#aaa3ba", "#ffb35a"]
