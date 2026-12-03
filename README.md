@@ -12,6 +12,7 @@ fissures lit from inside, a slice of night sky.
 <tr>
 <td align="center"><img src="media/sets/fenwick-dunamancy.webp" width="150" alt="Fenwick, Dunamancy"><br><sub>Fenwick · Dunamancy</sub></td>
 <td align="center"><img src="media/sets/fenwick-midnight-glass.webp" width="150" alt="Fenwick, Midnight Glass"><br><sub>Fenwick · Midnight Glass</sub></td>
+<td align="center"><img src="media/sets/fenwick-firebrand.webp" width="150" alt="Fenwick, Firebrand"><br><sub>Fenwick · Firebrand</sub></td>
 <td align="center"><img src="media/sets/elandar-gale.webp" width="150" alt="Elandar, Gale"><br><sub>Elandar · Gale</sub></td>
 <td align="center"><img src="media/sets/yashid-codex.webp" width="150" alt="Yashid, Codex"><br><sub>Yashid · Codex</sub></td>
 </tr>
@@ -33,6 +34,7 @@ Each has its own crit and fumble, staged like a cinematic beat:
 </tr>
 <tr>
 <td><img src="media/crits/legoless-starlit.webp" width="400" alt="Starlit crit: night falls, the moon rises behind the die"></td>
+<td><img src="media/crits/fenwick-firebrand.webp" width="400" alt="Firebrand crit: a ferret of living flame bursts out of the coal, runs a ring of fire round it and dives back in"></td>
 </tr>
 </table>
 
