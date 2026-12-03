@@ -1,13 +1,55 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
-  <!-- Vorthug's nat 1: all that build-up for a cantrip. The well gone slack (a broken, dashed ring), a sad little
-       candle flame where the collapsed star should be, and his three prestidigitation stones dropped below it. -->
-  <circle cx="128" cy="112" r="70" fill="none" stroke="#e2b85c" stroke-width="10" stroke-linecap="round" stroke-dasharray="20 18"/>
+  <!-- Vorthug's nat 1: Vorthug as the brute he played at the bank. The same orc head as the nat 20's archmage, but
+       bellowing, brows crushed down, a fur mantle on bare shoulders, a strap across the chest, and his great double axe
+       over his shoulder in place of the staff. Gaps are cut (masks), never drawn in a second colour. -->
+  <defs>
+    <path id="head" d="M128 40 C156 40 170 58 171 84 L173 106 C175 128 168 148 156 160 C150 166 148 170 148 176 L148 194 L108 194 L108 176 C108 170 106 166 100 160 C88 148 81 128 83 106 L85 84 C86 58 100 40 128 40 Z"/>
+    <path id="ears" d="M87 86 L44 58 L56 98 L85 116 Z M169 86 L212 58 L200 98 L171 116 Z"/>
+    <path id="body" d="M22 256 C24 226 48 206 84 196 L92 186 L100 196 L108 184 L118 194 L128 184 L138 194 L148 184 L156 196 L164 186 L172 196 C208 206 232 226 234 256 Z"/>
+    <!-- the double axe, its head up by the right ear, its haft running down behind him -->
+    <g id="axe" transform="translate(194 58) rotate(32) scale(0.62)">
+      <rect x="-7" y="-14" width="14" height="340" rx="6"/>
+      <path d="M6 -20 L28 -28 C42 -38 52 -48 56 -58 C70 -22 70 22 56 58 C52 48 42 38 28 28 L6 20 Z"/>
+      <path d="M-6 -20 L-28 -28 C-42 -38 -52 -48 -56 -58 C-70 -22 -70 22 -56 58 C-52 48 -42 38 -28 28 L-6 20 Z"/>
+      <path d="M0 -36 L8 -14 L-8 -14 Z"/>
+    </g>
+    <path id="tusks" d="M114 164 C112 156 112 149 116 141 C120 148 121 156 121 164 Z M142 164 C144 156 144 149 140 141 C136 148 135 156 135 164 Z"/>
+    <mask id="m-axe"><rect width="256" height="256" fill="#fff"/>
+      <g fill="#000" stroke="#000" stroke-width="14" stroke-linejoin="round"><use href="#head"/><use href="#ears"/><use href="#body"/></g>
+      <!-- the axe's own cuts: a line along each blade's edge -->
+      <g transform="translate(194 58) rotate(32) scale(0.62)" fill="none" stroke="#000" stroke-width="4.5"><path d="M48 -40 C58 -14 58 14 48 40"/><path d="M-48 -40 C-58 -14 -58 14 -48 40"/></g>
+    </mask>
+    <mask id="m-body"><rect width="256" height="256" fill="#fff"/>
+      <use href="#head" fill="#000" stroke="#000" stroke-width="10" stroke-linejoin="round"/>
+      <g fill="none" stroke="#000" stroke-linecap="round">
+        <!-- the mantle's lower edge, the strap across the chest, the chest -->
+        <path d="M40 226 C64 210 86 206 104 210" stroke-width="5"/><path d="M216 226 C192 210 170 206 152 210" stroke-width="5"/>
+        <path d="M70 256 L176 202" stroke-width="5"/><path d="M84 256 L184 206" stroke-width="5"/>
+        <path d="M104 240 Q116 234 128 240 Q140 234 152 240" stroke-width="4"/>
+      </g>
+    </mask>
+    <!-- the face: crushed brows, small eyes, a bellowing mouth with the tusks standing in it -->
+    <mask id="m-face"><rect width="256" height="256" fill="#fff"/>
+      <g fill="#000">
+        <path d="M101 105 L119 111 L117 117 L103 113 Z"/><path d="M155 105 L137 111 L139 117 L153 113 Z"/>
+        <path d="M110 142 C116 136 140 136 146 142 L148 158 C142 170 114 170 108 158 Z"/>
+      </g>
+      <g fill="none" stroke="#000" stroke-linecap="round" stroke-width="6">
+        <path d="M90 88 L125 103"/><path d="M166 88 L131 103"/>
+      </g>
+      <g fill="none" stroke="#000" stroke-linecap="round" stroke-width="4">
+        <path d="M120 126 L126 129"/><path d="M136 126 L130 129"/>
+        <path d="M108 194 L108 178"/><path d="M148 194 L148 178"/>
+        <path d="M58 72 L82 98"/><path d="M198 72 L174 98"/>
+      </g>
+    </mask>
+  </defs>
   <g fill="#e2b85c">
-    <!-- the flame: small, a little lopsided, with its inner tongue cut out -->
-    <path transform="translate(128 112) scale(1.65) translate(-128 -125)" fill-rule="evenodd" d="M128 98 C122 112 112 120 112 134 C112 145 119 152 128 152 C137 152 144 145 144 134 C144 124 136 118 133 108 C131 114 129 118 126 120 C127 112 128 106 128 98 Z M128 150 C122 150 120 145 120 140 C120 133 126 129 128 122 C131 129 136 133 136 140 C136 145 133 150 128 150 Z"/>
-    <!-- the stones, fallen and lying in a row -->
-    <ellipse cx="88" cy="214" rx="20" ry="12" transform="rotate(-10 88 214)"/>
-    <ellipse cx="129" cy="222" rx="17" ry="11"/>
-    <ellipse cx="170" cy="212" rx="19" ry="12" transform="rotate(14 170 212)"/>
+    <g mask="url(#m-axe)"><use href="#axe"/></g>
+    <use href="#body" mask="url(#m-body)"/>
+    <g mask="url(#m-face)"><use href="#head"/><use href="#ears"/></g>
+    <use href="#tusks"/>
+    <!-- the bellow -->
+    <g stroke="#e2b85c" stroke-width="6" stroke-linecap="round"><path d="M18 128 L40 136"/><path d="M14 154 L38 154"/><path d="M18 180 L40 172"/></g>
   </g>
 </svg>
