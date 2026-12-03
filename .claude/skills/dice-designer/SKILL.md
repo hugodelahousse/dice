@@ -35,7 +35,8 @@ bun forge film <theme> --effect crit|fumble|idle [--times 300,800,1500,2500]  # 
 bun forge clip <theme> [--effect crit] [--transparent]   # looping animated WebP (README media)
 bun forge check <theme> [<theme> …]             # schema + contrast, export, load back in Dice So Nice, play effects
 bun forge perf <theme> … [--profile]            # GPU frame time, idle + crit, vs the 60 fps budget (exits 1 if over)
-bun forge site <theme> [--artifact]             # the previewer as ONE self-contained .html (no server): for the user
+bun forge site <theme> [--artifact]             # the previewer as ONE self-contained .html (no server): for the user;
+                                                #   --artifact: a folder of plain files to publish as a claude.ai artifact
 bun forge link <theme>                          # online previewer URL with the theme in it (registered sculpt kinds only)
 bun forge export <theme>                        # the Foundry module zip
 bun forge kind <name>                           # scaffold a new sculpt kind + its effects module, registered everywhere
@@ -60,7 +61,10 @@ geometry at the board's autoscale, no mesh scale, the pack's `processMaterial` c
 wrapper, glow-pass material swap, Foundry hook semantics, lazily started effects). They then compare each die's
 material against Dice Forge's own ("Foundry parity": roughness, clearcoat, glass depth in die radii, sculpted
 pieces…). A parity failure means players would see something different from the preview: fix the exporter, not the
-check. What the stand-in still can't reproduce is listed in README.md ("How close is the preview to Foundry?").
+check. What the stand-in still can't reproduce: Dice So Nice draws the face labels itself (fonts can differ slightly)
+and always adds an embossed normal map; non-glossy Dice So Nice materials use its own texture atlases; "realistic
+lighting" off (Phong) and its HDR environment aren't modelled; the render loop keeps going after an effect throws
+(Foundry's stops, but the error still fails the check); device pixel ratio is capped at 1.75.
 
 ## 1. Read the brief → design language
 
@@ -159,8 +163,14 @@ docs/themes/<character>/assets/*.svg
    spin, roll and trigger the crit / fumble in**, without being asked. Ask what they like. Pick the preview by where
    you are, not by habit:
    - **You can publish a claude.ai artifact** (an Artifact tool, e.g. in a claude.ai chat or Claude Code):
-     `bun forge site <theme> --artifact`, then publish that file with `capabilities: { downloads: true }` (the
-     module download saves through it). Republish the same file after each round so the link stays.
+     `bun forge site <theme> --artifact` writes a folder (`forge-out/<theme>-artifact/`). Publish its `index.html`
+     with every other file in the folder as `files` (same relative paths). The artifact server refuses packed
+     archives and you must read every file you didn't write before publishing, so the folder is plain files: this
+     checkout's previewer code in `app.js` (unminified, only the kind modules the sets use), three.js and cannon-es
+     from jsDelivr, and the themes with their images. The command prints how many lines that is. Budget for reading
+     them (one set ≈ 5–7k lines), and pass only the themes you're showing. There's no Foundry export in the artifact:
+     the module comes from a release or `bun forge export`. Republish to the same URL after each round, re-reading
+     only the files that changed.
    - **You can hand over files** but not publish: `bun forge site <theme>` and give them the .html. It opens by
      double-click, offline, in any modern browser, and its Export button downloads the Foundry module.
    - **The user can reach a server you run** (their own machine, a tailnet): `bun forge serve`, open

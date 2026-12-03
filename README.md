@@ -83,8 +83,8 @@ bun forge test                                    # every theme exported and loa
   dropped onto the page as a `.json`.
 - **Standalone preview** (`bun forge site <theme>`): the same previewer as one self-contained `.html`, with the
   set, its images, fonts, models and this checkout's code inside. It opens from disk with no server or network and
-  still exports the Foundry module. `--artifact` builds it for a claude.ai artifact (publish with the `downloads`
-  capability).
+  still exports the Foundry module. `--artifact` writes a folder of plain files for a claude.ai artifact instead:
+  only the code the sets use, three.js from a CDN, no Foundry export.
 - **Theme format**: [`docs/themes/SCHEMA.md`](docs/themes/SCHEMA.md): colours, materials, fonts, textures, custom
   face art, glow, sculpted pieces (frames, inner light, fireworks), crit and fumble effects.
 - **Claude skill**: `.claude/skills/dice-designer` is the design workflow for agents, built on the CLI: from research
@@ -97,27 +97,6 @@ emblems. Sets made of something have their own code: `docs/js/matter-<kind>.js` 
 inside, what moves on the skin; drawn with three.js and shipped inside the Foundry module), and `docs/js/fx-<kind>.js`
 holds its crit and fumble set pieces. `forge kind <name>` creates both and registers them. Every theme must pass
 `forge check` and hold 60 fps in `forge perf` (idle and during the crit, full set at retina resolution).
-
-## How close is the preview to Foundry?
-
-`forge check` and `forge test` export each theme, then load the module back into a stand-in for Dice So Nice 6.4.5
-(`docs/js/dsn/`). It is written from Dice So Nice's behaviour; no Dice So Nice code is downloaded or run. The stand-in:
-
-- builds the pack's dice with its own `DiceFactory.create`: geometry at Foundry's size for the screen (board
-  autoscale), no mesh scale, base material as Dice So Nice makes it, the pack's `processMaterial` callbacks and its
-  `DiceFactory.create` wrapper (sculpted pieces), Dice So Nice's shader hook;
-- shows the pack's dice at that world size, framed like Dice So Nice's camera;
-- swaps materials for the glow pass, as Dice So Nice's selective bloom does;
-- runs hooks the way Foundry does (errors logged, async handlers not awaited) and starts effects lazily, after Dice So
-  Nice's random 100–850 ms delay;
-- compares every die's material with the preview's ("Foundry parity": roughness, metalness, clearcoat, sheen,
-  iridescence, transmission, glass thickness and tint distance in die radii, numeral mask, sculpted pieces).
-
-Known differences the stand-in doesn't reproduce: Dice So Nice draws the face labels itself (fonts can differ
-slightly) and always adds an embossed normal map; non-glossy Dice So Nice materials use its own texture atlases;
-"realistic lighting" off (Phong) and its HDR environment are not modelled; the render loop keeps going after an
-effect throws (Foundry's stops, but the error is still reported and fails the check); device pixel ratio is capped
-at 1.75.
 
 ## Installing in Foundry from a link
 
