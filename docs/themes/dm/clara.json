@@ -1,7 +1,7 @@
 {
   "id": "dm-clara-death-ward",
   "name": "DM — Clara's Death Ward",
-  "description": "For the DM: a die made of Queen Clara's death ward. Deep royal amethyst holding her abjuration rune at the heart, beating like a pulse inside three turning ward circles of platinum light; ripples of rings run over the skin when the ward is tested, platinum glints on every edge, and her signet ring rolls round the d20. A nat 20 is a killing blow turned aside, then a coronation; a nat 1, the crown slips.",
+  "description": "For the DM: a die made of Queen Clara's death ward. Deep royal amethyst holding her abjuration rune at the heart, beating like a pulse inside three turning ward circles of platinum light; ripples of rings run over the skin when the ward is tested, and platinum glints on every edge. A nat 20 is a killing blow turned aside, then a coronation; a nat 1, the crown slips.",
   "category": "Puck offs · DM",
   "foreground": "#ece8f4",
   "background": "#ddd2f2",
@@ -26,7 +26,7 @@
   "fontScale": { "d20": 0.95, "d6": 1.0 },
   "underline69": true,
   "sculpt": [
-    { "kind": "deathward" }
+    { "kind": "deathward", "signet": false }
   ],
   "labels": {
     "d20": {
