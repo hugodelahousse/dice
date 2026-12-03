@@ -3,13 +3,13 @@
     "id": "fenwick-firebrand",
     "name": "Fenwick — Firebrand",
     "file": "fenwick/firebrand.json",
-    "group": "Fenwick"
+    "group": "Puck offs"
   },
   {
     "id": "fenwick-midnight-glass",
     "name": "Fenwick — Midnight Glass",
     "file": "sculpted/fenwick-midnight-glass.json",
-    "group": "Fenwick"
+    "group": "Puck offs"
   },
   {
     "id": "yashid-pearl",
@@ -135,6 +135,6 @@
     "id": "fenwick-dunamancy",
     "name": "Fenwick — Dunamancy",
     "file": "fenwick/dunamancy.json",
-    "group": "Fenwick"
+    "group": "Puck offs"
   }
 ]
