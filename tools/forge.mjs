@@ -109,7 +109,7 @@ fumble, and download the Dice So Nice module. Use it instead of \`link\` wheneve
 the theme has its own code, or its link is too long. The first theme is the one the page opens on.`,
     options: {
       title: o('string', 'text', 'page title', '"<theme name> — Dice Forge"'),
-      artifact: o('bool', null, 'for a claude.ai artifact: no <html>/<body> wrapper (the host adds one); the module and screenshots save through the viewer\'s "downloads" capability, so publish it with capabilities { downloads: true }'),
+      artifact: o('bool', null, 'for a claude.ai artifact: no <html>/<body> wrapper (the host adds one); the module saves through the viewer\'s "downloads" capability, so publish it with capabilities { downloads: true }'),
       'no-export': o('bool', null, 'leave out the Foundry export (a smaller page; the button is hidden)'),
       out: VIEW.out, dir: VIEW.dir,
     },

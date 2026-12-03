@@ -130,7 +130,7 @@ docs/themes/<character>/assets/*.svg
    you are, not by habit:
    - **You can publish a claude.ai artifact** (an Artifact tool, e.g. in a claude.ai chat or Claude Code):
      `bun forge site <theme> --artifact`, then publish that file with `capabilities: { downloads: true }` (the
-     Export and Screenshot buttons save through it). Republish the same file after each round so the link stays.
+     module download saves through it). Republish the same file after each round so the link stays.
    - **You can hand over files** but not publish: `bun forge site <theme>` and give them the .html. It opens by
      double-click, offline, in any modern browser, and its Export button downloads the Foundry module.
    - **The user can reach a server you run** (their own machine, a tailnet): `bun forge serve`, open
