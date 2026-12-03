@@ -1,6 +1,6 @@
 {
   "id": "marxim-oath",
-  "name": "Marxim",
+  "name": "Marxim — Oath",
   "description": "Ivory of his tabard with a whisper of sunburst. Crimson numerals and his emblem on the 20, in Ilmater's red.",
   "foreground": "#8e1b1b",
   "background": "#efe6d2",
@@ -53,7 +53,7 @@
   "engrave": {
     "depth": 1.8
   },
-  "category": "Puck offs",
+  "category": "Puck offs · Marxim",
   "edge": "none",
   "labels": {
     "d20": {

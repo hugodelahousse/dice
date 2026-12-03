@@ -6,9 +6,9 @@ Dice So Nice! colorset + dice presets when exported.
 ```jsonc
 {
   "id": "fenwick-firebrand",            // slug, also the exported module id prefix
-  "name": "Fenwick — Firebrand",         // shown in the picker and in Dice So Nice settings
+  "name": "Fenwick — Firebrand",         // "Character — Set": the picker files it under "<group> · Character"
   "description": "One sentence.",
-  "category": "Fenwick",                 // Dice So Nice colorset category
+  "category": "Puck offs · Fenwick",     // Dice So Nice colorset category: match the picker's "<group> · Character"
   "author": "optional",
 
   "foreground": "#ffffff",               // numeral colour
