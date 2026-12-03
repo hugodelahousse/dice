@@ -9,8 +9,11 @@
 //   the table one after another (peony, chrysanthemum, ring, crossette), each lighting the table and the glass of every
 //   die in its colour. Last, the finale: the die fires a barrage inside and floods gold, and a huge gold chrysanthemum
 //   opens over the table with a willow hanging under it, its embers drifting down onto the table. Night lifts.
-// _dud (nat 1): a shell sputters up inside the die and never opens. Pff: grey smoke fills the glass and a puff
-//   escapes, two limp sparks drop out onto the table. A beat later, one tiny, sad pip.
+// Nat 1s (three, pick one with effects.fumble.preset; the die plays most of each itself, see matter-fireworkglass):
+//   _earlyBreak  the shell bursts too soon and low: hairline cracks, soot, smoke seeping out; then the glass heals
+//                along threads of gold (the theme's default)
+//   _hangfire    a fuse burns down the edges and slips in… silence… one dull pop; the glass goes dark and cold
+//   _misfire     a lopsided break: the stars splash on the inside of the glass and run down it as dying embers
 // =====================================================================================================
 import * as THREE from '../vendor/three.module.js';
 import { fxKit } from './fx3d.js';
@@ -65,6 +68,16 @@ function fwPieces(from, die) {
   return { all, own };
 }
 const hex = (c) => '#' + new THREE.Color(c).getHexString();
+/** A curl of smoke leaving the glass at a die-local point of the crit die (effect space via fw.obj). */
+function fwSmoke(fx, s, own, local, fallback, { n = 4, size = 0.35, life = 1.6, color = '#8a8496', rise = 0.6, spread = 0.12, alpha = 1 } = {}) {
+  const { rand } = fxKit;
+  const p = own?.obj && local ? fx.local(own.obj, local.clone()) : fallback.clone();
+  const col = new THREE.Color(color).multiplyScalar(alpha);
+  for (let i = 0; i < n; i++) fx.particles.smoke.spawn({ x: p.x + rand(-spread, spread) * s, y: p.y + rand(0, 0.1) * s, z: p.z + rand(-spread, spread) * s,
+    vx: rand(-0.12, 0.12) * s, vy: rand(0.6, 1) * rise * s, vz: rand(-0.12, 0.12) * s,
+    color: col, size: rand(0.7, 1.2) * size * s, life: rand(0.8, 1.2) * life, gravity: 0.15 * s, drag: 1.2, grow: 1.4 });
+  return p;
+}
 
 export const fxFireworkglass = {
   _grandFinale(pos, c) {
@@ -181,38 +194,70 @@ export const fxFireworkglass = {
     });
   },
 
-  _dud(pos, c) {
-    const { rand, screenUp } = fxKit;
+  // ---------------------------------------------------------------------------------------------------
+  // The nat 1s. The die plays them itself (matter-fireworkglass.js: fw.hangfire / earlyBreak / misfire): the fuse,
+  // the embers, the cracks, soot and cold all live in its glass. Here: the table's light, the jolt, the smoke outside.
+  // ---------------------------------------------------------------------------------------------------
+
+  // Hangfire: Fenwick lights the fuse. A quickmatch spark spits its way along the die's edges, slips in through a
+  // corner… and nothing. A red breath, waiting. Then one dull pop of smoke inside, and the glass goes dark and cold,
+  // frost-pale at the edges; warmth creeps back from the heart. A single grey thread of smoke rises from the corner.
+  _hangfire(pos, c) {
+    const frame = this._dieFrame(pos), R = frame.poly.R * frame.scale, s = R / 1.2;
+    const [smokeC] = c.colors?.length >= 1 ? c.colors : ['#8a8496'];
+    const { own } = fwPieces(this.scene, this.die);
+    const r = own?.hangfire();
+    const top = pos.clone().add(new THREE.Vector3(0, 0.9 * R, 0));
+    this._dim(0.22, 4.2, 0.82);
+    // while it burns: the faintest smoke off the fuse
+    this.at(2.2, () => {
+      this.shake(0.012 * s, 0.1);
+      fwSmoke(this, s, own, r?.exit, top, { n: 2, size: 0.22, life: 1.5, color: smokeC, rise: 0.7, spread: 0.04, alpha: 0.45 });
+    });
+    // one thin grey thread, curling up out of the cold glass
+    this.task(2.5, 1.4, (p) => {
+      if (Math.random() < 0.45 * (1 - p)) fwSmoke(this, s, own, r?.exit, top, { n: 1, size: 0.2, life: 1.6, color: smokeC, rise: 0.8, spread: 0.03, alpha: 0.7 });
+    });
+  },
+
+  // Early break: a comet climbs and the shell breaks far too soon, low in the glass: a hard white-orange flash, its
+  // stars smash into the walls. Hairline cracks race across the faces from two impacts, soot frosts the inside, smoke
+  // seeps out through the cracks. A beat. Then a thread of molten gold runs along every crack, the soot burns away
+  // behind it, and the glass knits shut, good as new (well, nearly).
+  _earlyBreak(pos, c) {
+    const { rand } = fxKit;
     const frame = this._dieFrame(pos), R = frame.poly.R * frame.scale, s = R / 1.2;
     const [smokeC, sparkC] = c.colors?.length >= 2 ? c.colors : ['#8a8496', '#ffb35a'];
-    const up = screenUp(this.camera);
     const { own } = fwPieces(this.scene, this.die);
-    own?.dud();
-    this._dim(0.15, 4, 0.75);
-    // the sputter: the die twitches with each cough of the rising shell
-    [0.3, 0.55, 0.8].forEach((t) => this.at(t, () => this.shake(0.015 * s, 0.06)));
-    // pff: a puff escapes, two limp sparks drop out
-    const top = pos.clone().add(new THREE.Vector3(0, 0.85 * R, 0));
-    this.at(1.1, () => {
-      this.shake(0.03 * s, 0.12);
-      for (let i = 0; i < 14; i++) this.particles.smoke.spawn({ x: top.x + rand(-0.2, 0.2) * s, y: top.y + rand(0, 0.2) * s, z: top.z + rand(-0.2, 0.2) * s,
-        vx: rand(-0.4, 0.4) * s + up.x * 0.9 * s, vy: rand(0.6, 1.3) * s, vz: rand(-0.4, 0.4) * s + up.z * 0.9 * s,
-        color: new THREE.Color(smokeC), size: rand(0.5, 0.9) * s, life: rand(1.4, 2.2), gravity: 0.2 * s, drag: 1.3, grow: 1.5 });
-      for (let i = 0; i < 2; i++) this.particles.glow.spawn({ x: top.x, y: top.y, z: top.z, vx: rand(-0.6, 0.6) * s, vy: rand(0.2, 0.7) * s, vz: rand(-0.6, 0.6) * s,
-        color: new THREE.Color(sparkC), size: 0.07 * s, life: rand(0.8, 1.1), gravity: -7 * s, drag: 0.6, twinkle: 0.7 });
+    const r = own?.earlyBreak();
+    const top = pos.clone().add(new THREE.Vector3(0, 0.9 * R, 0));
+    this._dim(0.2, 3.6, 0.75);
+    this.at(0.34, () => {
+      this.shake(0.06 * s, 0.22);
+      fwSmoke(this, s, own, r?.exit, top, { n: 7, size: 0.38, life: 1.4, color: '#4a4452', rise: 0.7, alpha: 0.9 });
     });
-    // a thin wisp keeps curling up
-    this.task(1.3, 2.4, (p) => {
-      if (Math.random() < 0.3 * (1 - p)) this.particles.smoke.spawn({ x: top.x, y: top.y, z: top.z, vx: up.x * 0.5 * s + rand(-0.1, 0.1) * s, vy: rand(0.5, 0.9) * s, vz: up.z * 0.5 * s + rand(-0.1, 0.1) * s,
-        color: new THREE.Color(smokeC), size: rand(0.25, 0.45) * s, life: rand(1.2, 1.8), gravity: 0.1 * s, drag: 1, grow: 1.2 });
+    // smoke seeping out of the cracks
+    this.task(0.5, 1.2, (p) => {
+      if (Math.random() < 0.4 * (1 - p)) fwSmoke(this, s, own, r?.exit, top, { n: 1, size: 0.22, life: 1.3, color: smokeC, rise: 0.7, spread: 0.06, alpha: 0.75 });
     });
-    // ...and, a beat too late, one tiny sad pip
-    this.at(2.75, () => {
-      const p = top.clone().add(new THREE.Vector3(0, 0.6 * s, 0)).addScaledVector(up, 0.3 * s);
-      for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2 + rand(0, 0.5);
-        this.particles.glow.spawn({ x: p.x, y: p.y, z: p.z, vx: Math.cos(a) * 0.5 * s, vy: rand(0, 0.3) * s, vz: Math.sin(a) * 0.5 * s,
-          color: new THREE.Color(sparkC), size: 0.06 * s, life: rand(0.35, 0.5), gravity: -2 * s, drag: 2, twinkle: 0.5 }); }
-      this.particles.glow.spawn({ x: p.x, y: p.y, z: p.z, color: new THREE.Color('#fff3d6'), size: 0.18 * s, life: 0.1, gravity: 0, drag: 0 });
+    // as the glass knits: a few gold motes lift off the seams
+    this.task(1.8, 0.8, (p) => {
+      if (Math.random() < 0.35 * (1 - p)) {
+        const q = own?.obj && r?.exit ? this.local(own.obj, r.exit.clone()) : top;
+        this.particles.glow.spawn({ x: q.x + rand(-0.25, 0.25) * s, y: q.y, z: q.z + rand(-0.25, 0.25) * s, vx: rand(-0.1, 0.1) * s, vy: rand(0.3, 0.6) * s, vz: rand(-0.1, 0.1) * s,
+          color: new THREE.Color(sparkC).lerp(new THREE.Color('#ffcf6b'), 0.6), size: rand(0.03, 0.05) * s, life: rand(0.6, 1), gravity: 0.1 * s, drag: 1.5, twinkle: 0.7 });
+      }
     });
+  },
+
+  // Misfire: the comet climbs and the shell breaks lopsided: every star blows out one side, splashes against the
+  // inside of the glass, clings, and runs down it as dying embers, gold cooling to red; the ones on the ceiling hang,
+  // then drop through the glass. The last one hangs on, gutters twice and goes out in a breath of smoke.
+  _misfire(pos, c) {
+    const frame = this._dieFrame(pos), R = frame.poly.R * frame.scale, s = R / 1.2;
+    const { own } = fwPieces(this.scene, this.die);
+    own?.misfire();
+    this._dim(0.18, 4.0, 0.8);
+    this.at(0.6, () => this.shake(0.035 * s, 0.14));
   },
 };
