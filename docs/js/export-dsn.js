@@ -48,6 +48,8 @@ function triggerResults(cfg, fallback) {
 }
 
 const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'custom-dice';
+/** The Foundry module id a single theme exports as (and its release manifest is named after). */
+export const moduleIdFor = (theme) => slug(theme.id || theme.name) + '-dice';
 
 // toDataURL is synchronous; toBlob can stall while a WebGL loop is running.
 function png(c) {
@@ -563,7 +565,7 @@ Hooks.once('diceSoNiceReady', async (dice3d) => {
 export async function buildDsnBundle(sets, options = {}) {
   const JSZip = await ensureJSZip();
   const single = sets.length === 1;
-  const id = options.moduleId || slug(sets[0].theme.id || sets[0].theme.name) + '-dice';
+  const id = options.moduleId || moduleIdFor(sets[0].theme);
   const title = options.title || sets[0].theme.name || id;
   const labelMode = options.labelMode || 'image';
   const zip = new JSZip();
