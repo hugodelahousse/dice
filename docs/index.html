@@ -47,6 +47,7 @@
   }</script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&display=swap" />
   <!-- Dice So Nice packs import 'three' by name: point it at our copy -->
   <script type="importmap">{ "imports": {
     "three": "./vendor/three.module.js",
@@ -72,52 +73,57 @@
 
     <aside id="panel">
       <button id="panel-toggle" aria-label="Toggle panel"><span></span></button>
-      <header>
+      <header class="brand">
+        <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.2 20.5 7v10L12 21.8 3.5 17V7z M12 2.2 7.6 9.4h8.8z M7.6 9.4 3.5 17M16.4 9.4 20.5 17M7.6 9.4 12 17.6l4.4-8.2M12 17.6V21.8M3.5 17l8.5.6 8.5-.6" /></svg>
         <h1>Dice Forge</h1>
       </header>
 
-      <section>
-        <h2>Theme</h2>
-        <select id="theme-select"></select>
-      </section>
-
-      <section>
-        <h2 id="pool-label">Dice</h2>
-        <div id="pool" role="group" aria-labelledby="pool-label"></div>
-        <div class="row">
-          <button id="btn-set" class="small">Full set</button>
-          <button id="btn-clear" class="small">Clear</button>
-          <label class="toggle"><input type="checkbox" id="spin" checked /> Auto-spin</label>
-        </div>
+      <section class="set-card" aria-labelledby="set-name">
+        <p class="eyebrow" id="set-group"></p>
+        <h2 class="set-name" id="set-name"></h2>
+        <p class="set-desc" id="set-desc"></p>
+        <button type="button" class="link" id="set-more" aria-controls="set-desc" aria-expanded="false" hidden>More</button>
+        <label class="switcher" for="theme-select"><span>Set</span>
+          <select id="theme-select"></select>
+        </label>
       </section>
 
       <section id="fx-section" hidden>
-        <h2>Effects</h2>
-        <div class="row" id="fx-buttons"></div>
+        <h2 class="sec-title">Effects</h2>
+        <div class="fx-grid" id="fx-buttons"></div>
       </section>
 
+      <section>
+        <div class="sec-head">
+          <h2 class="sec-title" id="pool-label">Dice</h2>
+          <button type="button" id="btn-set" class="link">Full set</button>
+          <button type="button" id="btn-clear" class="link">Clear</button>
+        </div>
+        <div id="pool" role="group" aria-labelledby="pool-label"></div>
+        <label class="switch"><input type="checkbox" id="spin" role="switch" checked /><span>Auto-spin</span></label>
+      </section>
 
       <section>
-        <h2>Install in Foundry</h2>
+        <h2 class="sec-title">Install in Foundry</h2>
         <div id="manifest" hidden>
-          <label for="manifest-url" class="muted">Paste this manifest URL in Foundry's Install Module window:</label>
+          <label for="manifest-url" class="muted">Paste this manifest URL into Foundry's Install Module window:</label>
           <div class="copy-row">
             <input id="manifest-url" readonly spellcheck="false" />
-            <button id="btn-copy-manifest" class="small">Copy</button>
+            <button type="button" id="btn-copy-manifest" class="primary">Copy</button>
           </div>
-          <p class="muted hint">Updates reach Foundry by themselves. A set added since the last release gets its URL at the next one.</p>
+          <p class="hint">Foundry then updates it by itself. A set added since the last release gets its URL at the next one.</p>
         </div>
-        <button id="btn-export" class="primary wide">Download Dice So Nice! module</button>
-        <div class="row">
-          <button id="btn-shot" class="small">Screenshot</button>
+        <div class="file-row">
+          <button type="button" id="btn-export" class="primary">Download module (.zip)</button>
+          <button type="button" id="btn-shot">Screenshot</button>
         </div>
         <p id="status" class="muted" aria-live="polite"></p>
       </section>
 
-      <section class="make-own">
-        <h2>Make your own</h2>
-        <p class="muted">Point Claude or Codex at <a href="https://github.com/hugodelahousse/dice" target="_blank" rel="noopener">github.com/hugodelahousse/dice</a> and ask for a dice set for your character. It designs the dice and their crit and fumble, shows you a live preview, and hands you the Foundry module.</p>
-      </section>
+      <details class="make-own">
+        <summary>Make a set for your character</summary>
+        <p>Point Claude or Codex at <a href="https://github.com/hugodelahousse/dice" target="_blank" rel="noopener">github.com/hugodelahousse/dice</a> and ask for dice for your character. It designs the set with its own crit and fumble, gives you a live preview like this one, and hands you the Foundry module.</p>
+      </details>
     </aside>
   </div>
   <script type="module" src="js/main.js"></script>
