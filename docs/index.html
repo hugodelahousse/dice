@@ -103,23 +103,34 @@
         <label class="switch"><input type="checkbox" id="spin" role="switch" checked /><span>Auto-spin</span></label>
       </section>
 
-      <section>
-        <h2 class="sec-title">Install in Foundry</h2>
-        <div id="manifest" hidden>
-          <label for="manifest-url" class="muted">Paste this manifest URL into Foundry's Install Module window:</label>
+      <details class="disclosure" id="install">
+        <summary>Install in Foundry</summary>
+        <div class="route" id="manifest" hidden>
+          <h3>With a manifest URL <span class="tag">updates itself</span></h3>
+          <ol>
+            <li>On Foundry's setup screen, open <b>Add-on Modules</b> and press <b>Install Module</b>.</li>
+            <li>Paste this URL into <b>Manifest URL</b> at the bottom, then press <b>Install</b>.</li>
+          </ol>
           <div class="copy-row">
-            <input id="manifest-url" readonly spellcheck="false" />
+            <input id="manifest-url" readonly spellcheck="false" aria-label="Manifest URL" />
             <button type="button" id="btn-copy-manifest" class="primary">Copy</button>
           </div>
-          <p class="hint">Foundry then updates it by itself. A set added since the last release gets its URL at the next one.</p>
+          <p class="hint">A set added since the last release gets its URL at the next one.</p>
         </div>
-        <div class="file-row">
+        <div class="route">
+          <h3 id="zip-title">With the .zip</h3>
+          <ol>
+            <li>Download the module.</li>
+            <li>Unzip it into the <code>Data/modules</code> folder of Foundry's user data (on a hosted server, upload it there).</li>
+            <li>Back on the setup screen it's listed under <b>Add-on Modules</b>.</li>
+          </ol>
           <button type="button" id="btn-export" class="primary">Download module (.zip)</button>
+          <p id="status" class="muted" aria-live="polite"></p>
         </div>
-        <p id="status" class="muted" aria-live="polite"></p>
-      </section>
+        <p class="hint">Then turn it on in your world (<b>Game Settings → Manage Modules</b>) and pick the set in Dice So Nice's dice appearance.</p>
+      </details>
 
-      <details class="make-own">
+      <details class="disclosure make-own">
         <summary>Make a set for your character</summary>
         <p>Point Claude or Codex at <a href="https://github.com/hugodelahousse/dice" target="_blank" rel="noopener">github.com/hugodelahousse/dice</a> and ask for dice for your character. It designs the set with its own crit and fumble, gives you a live preview like this one, and hands you the Foundry module.</p>
       </details>
