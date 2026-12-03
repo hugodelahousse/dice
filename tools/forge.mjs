@@ -73,14 +73,16 @@ however slow the software renderer is. --realtime uses the wall clock instead (l
     examples: ['bun forge film marxim-oni-bane --effect crit', 'bun forge film fenwick-midnight-glass --effect idle --times 500,1500,3000'],
   },
   clip: {
-    group: 'design', args: '<theme>', min: 1, max: 1, run: views.clip,
-    summary: 'a looping animated WebP (shows inline on GitHub): the dice turning, or an effect',
+    group: 'design', args: '<theme> [theme…]', min: 1, max: Infinity, run: views.clip,
+    summary: 'a looping animated WebP (shows inline on GitHub): the dice turning, or an effect; several themes tile into one',
     about: `idle (default) turns the dice once round while their own animation plays, so the loop closes; crit / fumble play the
 effect. Stepped clock, so the timing is exact. Frames are drawn at --supersample × the size, averaged down (smooth
 shadows and edges), encoded by cwebp (or Chromium without it) and muxed into one animated WebP
-(alpha kept with --transparent). The README's media, at twice their display size so they stay sharp on retina screens:
-\`clip <id> --transparent --size 150x150 --closeup 0.34 --fps 24 --duration 4000 --scale 2\` for the sets,
-\`clip <id> --effect crit --size 400x300 --closeup 1 --fps 24 --scale 2\` for the crits.
+(alpha kept with --transparent). Several themes are filmed on the same clock and tiled into one clip, --size each,
+--cols per row, --captions (the set's name) under each: one image to load, playing in sync. --still takes one
+frame instead. An --out ending in .avif encodes with ffmpeg's AV1 instead: several times smaller (frames are coded
+against each other), opaque only. The README's media (tools/readme-media.sh), at twice their display size so they
+stay sharp on retina screens: the sets as tiled --still images, the crits as one AVIF clip.
 With cwebp installed (brew install webp) each frame is encoded by it; keep --alpha-quality at 0.8 or more on
 transparent clips: below that cwebp quantizes the alpha channel and soft shadows turn to grain.`,
     options: {
@@ -91,11 +93,16 @@ transparent clips: below that cwebp quantizes the alpha channel and soft shadows
       quality: o('number', '0-1', 'WebP colour quality', '0.85'),
       'alpha-quality': o('number', '0-1', 'WebP transparency quality (with cwebp installed; Chromium keeps it lossless)', '0.8'),
       supersample: o('number', 'n', 'draw at n× the output resolution and average down (1 = off)', '2'),
+      still: o('bool', null, 'one frame instead of a clip (a still WebP), taken --duration in', '1500 ms'),
+      crf: o('number', 'n', '.avif --out: AV1 quality, lower is better (opaque clips only)', '30'),
+      cols: o('number', 'n', 'several themes: tiles per row', 'all in one row'),
+      gap: o('number', 'px', 'several themes: space between tiles', '8'),
+      captions: o('bool', null, 'several themes: the set\'s name under each tile ("Fenwick · Firebrand"), in a grey that reads on light and dark pages'),
       ...pick(['dice', 'closeup', 'size', 'scale', 'show', 'transparent', 'glow', 'try', 'out', 'dir']),
       dice: o('list', 'list', 'which dice', 'd20'), closeup: o('number', 'k', 'camera distance factor', '0.5'), size: o('size', 'WxH', 'viewport', '360x360'),
     },
-    prints: 'the WebP path, frame count and size. --json: { file, theme, effect, frames, bytes, pageErrors }',
-    examples: ['bun forge clip damage-acid --transparent --size 150x150 --closeup 0.34 --fps 24 --duration 4000 --scale 2', 'bun forge clip fenwick-dunamancy --effect crit --size 400x300 --closeup 1 --fps 24 --scale 2'],
+    prints: 'the WebP path (forge-out/<theme>-<effect>.webp, or clips-<effect>.webp for several), frame count, pixel size and bytes. --json: { file, themes, effect, frames, bytes, pageErrors }',
+    examples: ['bun forge clip damage-acid --transparent --size 150x150 --closeup 0.34 --fps 24 --duration 4000 --scale 2', 'bun forge clip damage-acid damage-frost damage-fire damage-lightning --cols 4 --captions --transparent --size 150x150 --closeup 0.34 --fps 24 --duration 4000 --scale 2', 'bun forge clip fenwick-dunamancy --effect crit --size 400x300 --closeup 1 --fps 24 --scale 2'],
   },
   link: {
     group: 'design', args: '<theme>', min: 1, max: 1, run: themes.link,

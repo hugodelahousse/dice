@@ -157,41 +157,98 @@ export async function film({ pos, opt, log }) {
   });
 }
 
-/** An animated WebP (loops, alpha with --transparent, shows inline on GitHub): the dice turning, or an effect. */
+/**
+ * An animated WebP (loops, alpha with --transparent, shows inline on GitHub): the dice turning, or an effect.
+ * Several themes are filmed on the same clock and tiled into one clip (--cols per row, --captions under each tile),
+ * so a row of sets plays in sync and the page loads one image instead of a dozen.
+ */
 export async function clip({ pos, opt, log }) {
-  const t = theme(pos[0]);
+  const ts = pos.map(theme);
   const kind = opt.effect || 'idle';
-  const fps = +(opt.fps || 20), ms = +(opt.duration || (kind === 'idle' ? 6000 : 4000)), n = Math.round((ms / 1000) * fps);
+  // --still: one frame, taken --duration in (default 1.5 s, once the set's own animation is going)
+  const still = !!opt.still;
+  const fps = +(opt.fps || 20), ms = +(opt.duration || (still ? 1500 : kind === 'idle' ? 6000 : 4000)), n = still ? 1 : Math.round((ms / 1000) * fps);
+  const avif = !still && /\.avif$/i.test(opt.out || '');
+  if (avif && opt.transparent) usage('--transparent clips need a .webp --out: the AVIF output has no alpha');
   const [w, h] = size(opt.size, '360x360');
   const scale = +(opt.scale || 2);
   // supersampled: drawn at twice the output resolution and averaged down, which anti-aliases edges and smooths the
   // live renderer's noisy soft shadows (grain looks rough in a still frame, and noise is what compresses worst)
   const ss = +(opt.supersample ?? 2);
   opt.closeup ??= 0.5;
-  return withSession(async (s) => {
-    const { ctx, page, errors } = await open(s, { ...opt, scale: scale * ss }, t, { dice: opt.dice || 'd20', w, h, virtualClock: true });
-    const clock = stepper(page, 1000 / fps / Math.ceil(1000 / fps / 33)); // ticks of at most 33 ms, a whole number per frame
-    await clock.freeze();
-    await page.evaluate(() => { window.diceScene.spin = false; });
-    await clock.advance(200);
-    if (kind === 'idle') await page.evaluate(() => window.diceScene.scene.traverse((o) => o.userData.restart?.()));
-    else if (!(await page.evaluate((k) => window.diceScene.previewEffect(k), kind))) usage(`${t.id} has no ${kind} effect`);
-    // idle clips turn the dice once round (--turn 0 to hold still), so the loop closes
-    const turn = +(opt.turn ?? (kind === 'idle' ? 1 : 0));
-    const frames = [];
-    for (let i = 0; i < n; i++) {
-      if (turn) await page.evaluate((a) => { const s = window.diceScene; for (const d of s.dice) d.root.rotateOnWorldAxis(new d.root.position.constructor(0, 1, 0), a); s.dirty = true; }, (turn * Math.PI * 2) / n);
-      await clock.advance(1000 / fps);
-      frames.push(await page.screenshot({ omitBackground: !!opt.transparent }));
-    }
-    reportErrors(errors); await ctx.close();
-    const file = outFile(opt, `${t.id}-${kind}`, '.webp');
-    const enc = { w: w * scale, h: h * scale, frameMs: Math.round(1000 / fps), quality: +(opt.quality || 0.85), alpha: +(opt['alpha-quality'] || 0.8) };
-    fs.writeFileSync(file, muxWebp(cwebpFrames(frames, enc) || await chromiumFrames(s, frames, enc), enc));
-    const bytes = fs.statSync(file).size;
-    log(`${file}  (${n} frames, ${(bytes / 1024).toFixed(0)} KB)`);
-    return { file, theme: t.id, effect: kind, frames: n, bytes, pageErrors: [...new Set(errors)] };
-  });
+  const cols = Math.min(+(opt.cols || ts.length), ts.length), rows = Math.ceil(ts.length / cols);
+  const gap = ts.length > 1 ? +(opt.gap ?? 8) : 0, capH = opt.captions ? 24 : 0;
+  const W = cols * w + (cols - 1) * gap, H = rows * (h + capH) + (rows - 1) * gap;
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-clip-'));
+  try {
+    return await withSession(async (s) => {
+      const errors = [];
+      for (const [k, t] of ts.entries()) { // each theme's supersampled frames, on disk (a grid of crits is gigabytes in memory)
+        const { ctx, page, errors: errs } = await open(s, { ...opt, scale: scale * ss }, t, { dice: opt.dice || 'd20', w, h, virtualClock: true });
+        const clock = stepper(page, 1000 / fps / Math.ceil(1000 / fps / 33)); // ticks of at most 33 ms, a whole number per frame
+        await clock.freeze();
+        await page.evaluate(() => { window.diceScene.spin = false; });
+        await clock.advance(200);
+        if (kind === 'idle') await page.evaluate(() => window.diceScene.scene.traverse((o) => o.userData.restart?.()));
+        else if (!(await page.evaluate((k) => window.diceScene.previewEffect(k), kind))) usage(`${t.id} has no ${kind} effect`);
+        // idle clips turn the dice once round (--turn 0 to hold still), so the loop closes
+        const turn = still ? 0 : +(opt.turn ?? (kind === 'idle' ? 1 : 0));
+        for (let i = 0; i < n; i++) {
+          if (turn) await page.evaluate((a) => { const s = window.diceScene; for (const d of s.dice) d.root.rotateOnWorldAxis(new d.root.position.constructor(0, 1, 0), a); s.dirty = true; }, (turn * Math.PI * 2) / n);
+          await clock.advance(still ? ms : 1000 / fps);
+          fs.writeFileSync(path.join(tmp, `${k}-${i}.png`), await page.screenshot({ omitBackground: !!opt.transparent }));
+        }
+        reportErrors(errs); errors.push(...errs); await ctx.close();
+      }
+      const one = ts.length === 1;
+      const frames = one ? Array.from({ length: n }, (_, i) => fs.readFileSync(path.join(tmp, `0-${i}.png`)))
+        : await tileFrames(s, tmp, n, ts.map((t) => (t.json.name || t.id).replace(/\s+—\s+/, ' · ')), { w, h, scale, cols, gap, capH });
+      const file = outFile(opt, one ? `${ts[0].id}-${kind}` : `clips-${kind}`, '.webp');
+      const enc = { w: W * scale, h: H * scale, frameMs: Math.round(1000 / fps), quality: +(opt.quality || 0.85), alpha: +(opt['alpha-quality'] || 0.8) };
+      if (avif) avifClip(frames, file, { ...enc, fps, crf: +(opt.crf || 30) });
+      else {
+        const stills = cwebpFrames(frames, enc) || await chromiumFrames(s, frames, enc);
+        fs.writeFileSync(file, still ? stills[0] : muxWebp(stills, enc));
+      }
+      const bytes = fs.statSync(file).size;
+      log(`${file}  (${n} frames, ${W * scale}×${H * scale}, ${(bytes / 1024).toFixed(0)} KB)`);
+      return { file, themes: ts.map((t) => t.id), effect: kind, frames: n, bytes, pageErrors: [...new Set(errors)] };
+    });
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+}
+
+/**
+ * Tiles the themes' supersampled frames into one PNG per frame at the output size: each tile downscaled (high-quality
+ * smoothing), its caption underneath in GitHub's muted grey, which reads on both its light and dark pages.
+ */
+async function tileFrames(s, dir, n, captions, { w, h, scale, cols, gap, capH }) {
+  const ctx = await s.browser.newContext();
+  const page = await ctx.newPage();
+  const frames = [];
+  for (let i = 0; i < n; i++) {
+    const srcs = captions.map((_, k) => 'data:image/png;base64,' + fs.readFileSync(path.join(dir, `${k}-${i}.png`)).toString('base64'));
+    const b64 = await page.evaluate(async ({ srcs, captions, w, h, scale, cols, gap, capH }) => {
+      const rows = Math.ceil(srcs.length / cols), W = cols * w + (cols - 1) * gap, H = rows * (h + capH) + (rows - 1) * gap;
+      const c = new OffscreenCanvas(W * scale, H * scale), g = c.getContext('2d');
+      g.scale(scale, scale);
+      for (const [k, src] of srcs.entries()) {
+        const x = (k % cols) * (w + gap), y = Math.floor(k / cols) * (h + capH + gap);
+        const bmp = await createImageBitmap(await (await fetch(src)).blob(), { resizeWidth: w * scale, resizeHeight: h * scale, resizeQuality: 'high' });
+        g.drawImage(bmp, x, y, w, h);
+        if (capH) {
+          g.font = '12px -apple-system, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif';
+          g.fillStyle = '#8b949e'; g.textAlign = 'center'; g.textBaseline = 'middle';
+          g.fillText(captions[k], x + w / 2, y + h + capH / 2);
+        }
+      }
+      const buf = new Uint8Array(await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer());
+      let s = ''; for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+      return btoa(s);
+    }, { srcs, captions, w, h, scale, cols, gap, capH });
+    frames.push(Buffer.from(b64, 'base64'));
+  }
+  await ctx.close();
+  return frames;
 }
 
 /**
@@ -215,6 +272,23 @@ function cwebpFrames(pngs, { w, h, quality, alpha }) {
     if (e.code !== 'ENOENT') throw e;
     return null; // no cwebp: Chromium encodes the frames instead
   } finally { if (dir) fs.rmSync(dir, { recursive: true, force: true }); }
+}
+
+/**
+ * Frames -> an animated AVIF with ffmpeg's SVT-AV1 (brew install ffmpeg). AV1 codes each frame against its
+ * neighbours, so it is several times smaller than the WebP (every WebP frame is a full picture): the README's crits
+ * are 1.4 MB at CRF 30 against 7.9 MB, with no visible difference. Opaque only (SVT-AV1 has no alpha).
+ */
+function avifClip(pngs, file, { w, h, fps, crf }) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'forge-avif-'));
+  try {
+    pngs.forEach((png, i) => fs.writeFileSync(path.join(dir, `${String(i).padStart(4, '0')}.png`), png));
+    execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-framerate', String(fps), '-i', path.join(dir, '%04d.png'),
+      '-vf', `scale=${w}:${h}:flags=area`, '-c:v', 'libsvtav1', '-crf', String(crf), '-preset', '4', '-pix_fmt', 'yuv420p', '-f', 'avif', '-loop', '0', file], { stdio: ['ignore', 'ignore', 'inherit'] });
+  } catch (e) {
+    if (e.code === 'ENOENT') usage('.avif clips need ffmpeg with libsvtav1 (brew install ffmpeg)');
+    throw e;
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 
 /** Fallback: Chromium downscales (high-quality smoothing) and encodes each frame (lossy colour, lossless alpha). */

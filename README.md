@@ -6,54 +6,18 @@ and a Foundry VTT (Dice So Nice!) exporter so every design is playable at the ta
 
 Every set is a die **made of** something, not a printed texture: a watch movement ticking inside violet glass, a
 spellbook with an ember heart, a gust with leaves caught in it, vellum with gold edges, battered holy plate with real
-fissures lit from inside, a slice of night sky.
+fissures lit from inside, a slice of night sky. **[See them live in the previewer](https://hugodelahousse.github.io/dice/)**:
+spin them, roll them, play their crits and fumbles.
 
-<table>
-<tr>
-<td align="center"><img src="media/sets/fenwick-dunamancy.webp" width="150" alt="Fenwick, Dunamancy"><br><sub>Fenwick · Dunamancy</sub></td>
-<td align="center"><img src="media/sets/fenwick-midnight-glass.webp" width="150" alt="Fenwick, Midnight Glass"><br><sub>Fenwick · Midnight Glass</sub></td>
-<td align="center"><img src="media/sets/fenwick-firebrand.webp" width="150" alt="Fenwick, Firebrand"><br><sub>Fenwick · Firebrand</sub></td>
-<td align="center"><img src="media/sets/elandar-gale.webp" width="150" alt="Elandar, Gale"><br><sub>Elandar · Gale</sub></td>
-<td align="center"><img src="media/sets/yashid-codex.webp" width="150" alt="Yashid, Codex"><br><sub>Yashid · Codex</sub></td>
-</tr>
-<tr>
-<td align="center"><img src="media/sets/marxim-oni-bane.webp" width="150" alt="Marxim, Oni Bane"><br><sub>Marxim · Oni Bane</sub></td>
-<td align="center"><img src="media/sets/legoless-starlit.webp" width="150" alt="Legoless, Starlit"><br><sub>Legoless · Starlit</sub></td>
-<td align="center"><img src="media/sets/yashid-pearl.webp" width="150" alt="Yashid, Pearl"><br><sub>Yashid · Pearl</sub></td>
-<td align="center"><img src="media/sets/legoless-moonstone.webp" width="150" alt="Legoless, Moonstone"><br><sub>Legoless · Moonstone</sub></td>
-<td align="center"><img src="media/sets/baptiste-gryphons-gold.webp" width="150" alt="DM, Gryphon's Gold"><br><sub>DM · Gryphon's Gold</sub></td>
-</tr>
-</table>
+<img src="media/sets.webp" width="782" alt="Ten sets: Fenwick's Dunamancy, Midnight Glass and Firebrand, Elandar's Gale, Yashid's Codex and Pearl, Marxim's Oni Bane, Legoless's Starlit and Moonstone, and the DM's Gryphon's Gold">
 
 Each has its own crit and fumble, staged like a cinematic beat:
 
-<table>
-<tr>
-<td><img src="media/crits/fenwick-dunamancy.webp" width="400" alt="Dunamancy crit: time stops, the roll rewinds, gears and gold timelines burst out"></td>
-<td><img src="media/crits/marxim-oni-bane.webp" width="400" alt="Oni Bane crit: a dawn hammer comes down and the plate floods with light"></td>
-</tr>
-<tr>
-<td><img src="media/crits/legoless-starlit.webp" width="400" alt="Starlit crit: night falls, the moon rises behind the die"></td>
-<td><img src="media/crits/fenwick-firebrand.webp" width="400" alt="Firebrand crit: a ferret of living flame bursts out of the coal, runs a ring of fire round it and dives back in"></td>
-</tr>
-</table>
+<img src="media/crits.avif" width="808" alt="Four crits. Dunamancy: time stops, the roll rewinds, gears and gold timelines burst out. Oni Bane: a dawn hammer comes down and the plate floods with light. Starlit: night falls, the moon rises behind the die. Firebrand: a ferret of living flame bursts out of the coal, runs a ring of fire round it and dives back in">
 
 The elemental damage sets crit on a max roll:
 
-<table>
-<tr>
-<td align="center"><img src="media/sets/damage-acid.webp" width="150" alt="Acid"><br><sub>Acid</sub></td>
-<td align="center"><img src="media/sets/damage-frost.webp" width="150" alt="Frost"><br><sub>Frost</sub></td>
-<td align="center"><img src="media/sets/damage-fire.webp" width="150" alt="Fire"><br><sub>Fire</sub></td>
-<td align="center"><img src="media/sets/damage-lightning.webp" width="150" alt="Lightning"><br><sub>Lightning</sub></td>
-</tr>
-<tr>
-<td align="center"><img src="media/sets/damage-necrotic.webp" width="150" alt="Necrotic"><br><sub>Necrotic</sub></td>
-<td align="center"><img src="media/sets/damage-force.webp" width="150" alt="Force"><br><sub>Force</sub></td>
-<td align="center"><img src="media/sets/damage-radiant.webp" width="150" alt="Radiant"><br><sub>Radiant</sub></td>
-<td align="center"><img src="media/sets/damage-psychic.webp" width="150" alt="Psychic"><br><sub>Psychic</sub></td>
-</tr>
-</table>
+<img src="media/damage.webp" width="624" alt="The eight damage sets: acid, frost, fire, lightning, necrotic, force, radiant and psychic">
 
 A full set (d4 to d20 and percentile), here Yashid's codex:
 

@@ -32,7 +32,7 @@ bun forge new <id> --from <theme>               # start from an existing theme (
 bun forge render <theme> [--dice d20,d12,d6] [--show 20] [--closeup 0.7]   # one image (--effect crit --at 900: one moment)
 bun forge sheet <theme> <theme> …               # variants side by side, labelled: show these to the user
 bun forge film <theme> --effect crit|fumble|idle [--times 300,800,1500,2500]  # animation as a contact sheet
-bun forge clip <theme> [--effect crit] [--transparent]   # looping animated WebP (README media)
+bun forge clip <theme…> [--effect crit] [--transparent]  # looping animated WebP; several themes tile into one (README media: tools/readme-media.sh)
 bun forge check <theme> [<theme> …]             # schema + contrast, export, load back in Dice So Nice, play effects
 bun forge perf <theme> … [--profile]            # GPU frame time, idle + crit, vs the 60 fps budget (exits 1 if over)
 bun forge site <theme> [--artifact]             # the previewer as ONE self-contained .html (no server): for the user;
