@@ -132,6 +132,8 @@ Particle presets: `sparks`, `burst`, `firework` (rockets + shells; `shells`, `he
 Shared knobs: `colors`, `size` (world units, a die is ~2.4 across), `life` (s), `speed`, `count`, `rate`, `gravity`.
 Only `crit` and `fumble` exist: Dice So Nice can only trigger effects on a die's final result, so there are no
 mid-roll trails or impacts (everything here must be exportable to Foundry). Any slot can use any preset. For example, a `ripple` crit suits a time mage, and `motes` suit a cleric.
+`preset` can also be a list, e.g. `"preset": ["backfire", "ferretSneeze"]`: each time the slot fires, one is picked
+at random (in the previewer and in Foundry), so a set's nat 1s don't always play the same joke.
 
 Opacity is exported as the closest Dice So Nice look: the body colour plus its own glass/frosted/resin materials.
 Crit and fumble effects are exported too, as Dice So Nice special effects.

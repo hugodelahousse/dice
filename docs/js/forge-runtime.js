@@ -95,7 +95,8 @@ export class ForgeStage {
     root.updateMatrixWorld?.(true);
     const pos = new THREE.Vector3().setFromMatrixPosition(root.matrixWorld).divideScalar(k);
     for (const layer of Array.isArray(cfg) ? cfg : [cfg]) {
-      const preset = layer.preset || DEFAULTS[kind];
+      // a list of presets: one at random each time it fires (e.g. two fumbles taking turns on nat 1s)
+      const preset = (Array.isArray(layer.preset) ? layer.preset[(Math.random() * layer.preset.length) | 0] : layer.preset) || DEFAULTS[kind];
       if (!this.fx.play(preset, pos, layer)) this.particles.play(preset, pos, layer, { strength: 1.2 });
     }
     this.shake = new THREE.Vector3();
