@@ -180,7 +180,7 @@ function showManifest(url) {
   $('#manifest').hidden = !url;
   $('#manifest-url').value = url || '';
   $('#btn-export').classList.toggle('primary', !url); // with a manifest, the zip is the secondary way in
-  $('#btn-export').textContent = url ? 'Or download the .zip' : 'Download module (.zip)';
+  $('#zip-title').textContent = url ? 'Or with the .zip' : 'With the .zip';
 }
 
 async function useTheme(theme, baseUrl) {

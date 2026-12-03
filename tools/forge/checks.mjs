@@ -230,6 +230,7 @@ export async function roundtrip({ jobs = 6, swiftshader = false, outDir = path.j
         await p.goto(previewUrl(s.base, { theme: id, spin: '0' }));
         await ready(p, errors, 60000);
         preview = await p.evaluate(() => window.diceScene.materialReport());
+        await p.click('#install summary'); // the button lives in the closed "Install in Foundry" disclosure
         const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 60000 }), p.click('#btn-export')]);
         await dl.saveAs(zip);
         hasFx = await p.evaluate(() => !!(window.diceScene.theme.effects?.crit || window.diceScene.theme.effects?.fumble));
