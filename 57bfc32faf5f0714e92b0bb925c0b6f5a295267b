@@ -1,0 +1,158 @@
+{
+  "decisions" : [
+
+  ],
+  "diagram" : {
+    "caption" : "One theme and runtime feed both preview and Foundry",
+    "mermaid" : "flowchart LR\n  theme[Theme JSON] --> matter[Resin builder]\n  theme --> fx[Result effects]\n  art[SVG emblems] --> theme\n  matter --> preview[Preview]\n  fx --> preview\n  matter --> export[Foundry exporter]\n  fx --> export"
+  },
+  "files" : [
+    {
+      "blob" : "38beb9dd80943a98fedd9b624454b2738ad2b099",
+      "callouts" : [
+
+      ],
+      "group" : "runtime",
+      "path" : "docs/js/export-dsn.js",
+      "priority" : "important",
+      "why" : "Packages both Aja runtime modules in Foundry ZIPs. Omitting either would make installed dice fail to import."
+    },
+    {
+      "blob" : "5d701ffa68b85475841016bda230585692ed8e02",
+      "callouts" : [
+
+      ],
+      "group" : "runtime",
+      "path" : "docs/js/fx-aja.js",
+      "priority" : "important",
+      "why" : "Adds the monk crit and snapping-staff fumble. Check the two halves and their disposal after fading."
+    },
+    {
+      "blob" : "aa82d682be6b89cb303b120baf5b27d499974284",
+      "callouts" : [
+
+      ],
+      "group" : "runtime",
+      "path" : "docs/js/fx3d.js",
+      "priority" : "mechanical",
+      "why" : "Registers the prefixed Aja effect methods alongside the existing set pieces."
+    },
+    {
+      "blob" : "a5e770ecb1a6795505eebbad18fc5038d43e0c3b",
+      "callouts" : [
+
+      ],
+      "group" : "runtime",
+      "path" : "docs/js/matter-aja.js",
+      "priority" : "critical",
+      "risk" : "If the host shader's UV names change, the purple skin can fail to compile even though the interior still exists.",
+      "why" : "Builds the marble interior and patches the physical material for continuous purple folds. Check that the chained shader hook preserves the gold mask and normalizes coordinates by the die radius."
+    },
+    {
+      "blob" : "00575b56e365d88ede77a5d1fb1185bfe4c67213",
+      "callouts" : [
+
+      ],
+      "group" : "runtime",
+      "path" : "docs/js/matter.js",
+      "priority" : "mechanical",
+      "why" : "Registers the Aja sculpt builder in the shared runtime."
+    },
+    {
+      "blob" : "c663636f555d5c847b973bf8bb0383dd48431877",
+      "callouts" : [
+
+      ],
+      "group" : "theme",
+      "path" : "docs/themes/aja/README.md",
+      "priority" : "supporting",
+      "why" : "Documents the character brief, installation commands, measured performance and compatibility harness limitations."
+    },
+    {
+      "blob" : "72143a8673648b46555698fc58ed1a61f76568bf",
+      "callouts" : [
+
+      ],
+      "group" : "theme",
+      "path" : "docs/themes/aja/assets/acolyte.svg",
+      "priority" : "supporting",
+      "why" : "Adds a restrained tunic collar and cloud ornament behind the d6's six."
+    },
+    {
+      "blob" : "e9d6530c74976eaa2409997d4ba778901fac5369",
+      "callouts" : [
+
+      ],
+      "group" : "theme",
+      "path" : "docs/themes/aja/assets/broken-staff.svg",
+      "priority" : "supporting",
+      "why" : "Marks natural one with a snapped quarterstaff and dissipating mist, fitted inside a triangular face."
+    },
+    {
+      "blob" : "2a153e8d962ede41804f2a66c023ba28b8f1827e",
+      "callouts" : [
+
+      ],
+      "group" : "theme",
+      "path" : "docs/themes/aja/assets/cloud-fist.svg",
+      "priority" : "supporting",
+      "why" : "Marks natural twenty with a clenched fist rising from clouds. Check that its short knuckle strokes read at dice scale."
+    },
+    {
+      "blob" : "fc45efc1070e82bedde9ddc3e949d48abab49b65",
+      "callouts" : [
+
+      ],
+      "group" : "theme",
+      "path" : "docs/themes/aja/fist-of-the-clouds.json",
+      "priority" : "important",
+      "why" : "Defines Aja's resin, gold inlay, emblems and d20 result triggers. The percentile font scale leaves room on kite faces."
+    },
+    {
+      "blob" : "e20e7b9786a1229a55a916ce065a8a0bc2ddc821",
+      "callouts" : [
+
+      ],
+      "group" : "theme",
+      "path" : "docs/themes/index.json",
+      "priority" : "supporting",
+      "why" : "Makes Aja discoverable under Heroes in the picker and the existing publication workflow."
+    }
+  ],
+  "groups" : [
+    {
+      "id" : "runtime",
+      "summary" : "resin material and result effects shared by preview and Foundry",
+      "title" : "Runtime"
+    },
+    {
+      "id" : "theme",
+      "summary" : "character palette, emblems and picker registration",
+      "title" : "Theme"
+    }
+  ],
+  "patterns" : [
+
+  ],
+  "pr" : {
+    "baseSha" : "bea7dc3f2021dd86bfaddd68b716cf232ff5419b",
+    "headSha" : "57bfc32faf5f0714e92b0bb925c0b6f5a295267b",
+    "number" : 1,
+    "repo" : "hugodelahousse/dice"
+  },
+  "questions" : [
+
+  ],
+  "revisions" : [
+    {
+      "at" : "2026-12-03T01:55:59Z",
+      "headSha" : "57bfc32faf5f0714e92b0bb925c0b6f5a295267b",
+      "note" : "Initial handoff"
+    }
+  ],
+  "schema" : "glassdoor/handoff@1",
+  "summary" : "Aja gets a complete seven-die set with cloudy ivory resin, purple folds and engraved gold. The sculpt combines a refracted interior with pigment on the physical skin. Its critical hit uses the monk flurry; its fumble breaks a quarterstaff into mist.",
+  "testing" : "Full round-trip suite: 27/27 passed. Final fist refinement: targeted suite 4/4 passed. Theme check passed with both effects. Apple M5 Pro frame times at 2520×1575: 3.7 ms idle / 5.5 ms crit median, p95 4.9 / 6.6 ms against a 16.7 ms limit. Inspected seven-die preview and exported-ZIP renders, emblems, percentile faces and effect filmstrips. Standalone HTML opened from disk without page errors. Foundry checks use the repository's Dice So Nice 6.4.5 stand-in; no live world was tested.",
+  "title" : "Add Aja's Fist of the Clouds dice set",
+  "updatedAt" : "2026-12-03T01:55:59Z"
+}
