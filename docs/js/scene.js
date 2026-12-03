@@ -553,6 +553,7 @@ export class DiceScene {
       body.angularVelocity.set((Math.random() - 0.5) * 40, (Math.random() - 0.5) * 40, (Math.random() - 0.5) * 40);
       d.value = null;
       d.settleTime = 0;
+      d.fresh = true;
     });
     this.rolling = true;
     this.rollStart = performance.now();
@@ -629,18 +630,44 @@ export class DiceScene {
       if (this.mode === 'preview') {
         drag = { die, kind: 'rotate', x: e.clientX, y: e.clientY };
       } else {
+        // pick it up: the body turns kinematic and is steered toward the pointer by velocity (see _steerHeld), so it
+        // still shoves the other dice out of the way instead of teleporting through them
         const body = die.body;
         if (!body.world) this.world.addBody(body);
+        if (!this.walls.length) this._buildWalls();
         body.type = CANNON.Body.KINEMATIC;
+        body.allowSleep = false;
+        body.wakeUp();
         body.velocity.setZero();
-        body.angularVelocity.set((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6);
-        drag = { die, kind: 'throw', samples: [], height: 4 };
+        body.angularVelocity.set((Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8);
+        drag = {
+          die, kind: 'throw', samples: [], height: die.geo.radius + 1.4,
+          target: new THREE.Vector3(body.position.x, body.position.y, body.position.z),
+          pv: new THREE.Vector3(), // pointer velocity on the table (units/s), smoothed
+        };
+        this.held = drag;
         this.dragging = true;
         die.value = null;
         this._moveThrow(drag, ndc);
+        el.style.cursor = 'grabbing';
       }
       e.preventDefault();
     });
+    // hover: a grab cursor over a die in roll mode (one raycast per frame at most)
+    let hoverQueued = false, hoverEvt = null;
+    el.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'touch' || drag || this.mode !== 'roll') { if (!drag && el.style.cursor) el.style.cursor = ''; return; }
+      hoverEvt = e;
+      if (hoverQueued) return;
+      hoverQueued = true;
+      requestAnimationFrame(() => {
+        hoverQueued = false;
+        if (drag || this.mode !== 'roll' || !hoverEvt) return;
+        this.raycaster.setFromCamera(toNdc(hoverEvt), this.camera);
+        el.style.cursor = this.raycaster.intersectObjects(this.dice.map((d) => d.mesh)).length ? 'grab' : '';
+      });
+    });
+    el.addEventListener('pointerleave', () => { if (!drag) el.style.cursor = ''; });
     el.addEventListener('pointermove', (e) => {
       if (!drag || !e.isPrimary || pinch) return;
       if (drag.kind === 'rotate') {
@@ -663,11 +690,12 @@ export class DiceScene {
     const end = (e) => {
       if (!drag) return;
       this.controls.enabled = true;
-      if (drag.kind === 'throw') {
-        const body = drag.die.body;
+      if (drag.kind === 'throw' && this.mode === 'roll') {
+        const die = drag.die, body = die.body;
+        // throw velocity: the pointer's travel over its last ~90 ms (a flick), clamped so a wild swipe stays on the table
         const s = drag.samples;
         let vx = 0, vz = 0;
-        if (s.length >= 2) {
+        if (s.length >= 2 && performance.now() - s[s.length - 1].t < 120) {
           const a = s[0], b = s[s.length - 1];
           const dt = Math.max(0.016, (b.t - a.t) / 1000);
           vx = (b.x - a.x) / dt;
@@ -677,17 +705,23 @@ export class DiceScene {
         const sp = Math.hypot(vx, vz);
         if (sp > max) { vx *= max / sp; vz *= max / sp; }
         body.type = CANNON.Body.DYNAMIC;
+        body.allowSleep = true;
         body.mass = 1;
         body.updateMassProperties();
         body.wakeUp();
-        body.velocity.set(vx, -2, vz);
-        body.angularVelocity.set((Math.random() - 0.5) * 30, (Math.random() - 0.5) * 30, (Math.random() - 0.5) * 30);
-        drag.die.settleTime = 0;
+        body.velocity.set(vx, -2 - Math.min(sp, max) * 0.05, vz);
+        // keep the spin it had in the hand, add the roll of the throw (ω = up × v / r) and a random tumble
+        const r = die.geo.radius, w = body.angularVelocity, k = 0.6 / r, j = 10 + Math.min(sp, max) * 0.3;
+        w.set(w.x + vz * k + (Math.random() - 0.5) * j, w.y + (Math.random() - 0.5) * j, w.z - vx * k + (Math.random() - 0.5) * j);
+        die.settleTime = 0;
+        die.fresh = true; // its result counts for crit/fumble effects when it lands
         this.rolling = true;
         this.rollStart = performance.now();
+        el.style.cursor = 'grab';
       }
       if (drag?.die) drag.die.userInteracted = 0; // auto-spin picks up again as soon as the die is let go
       drag = null;
+      this.held = null;
       this.dragging = false;
     };
     endDrag = end;
@@ -701,13 +735,52 @@ export class DiceScene {
     const p = new THREE.Vector3();
     this.raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -drag.height * this.S), p);
     p.divideScalar(this.S);
-    const b = this.bounds;
-    p.x = THREE.MathUtils.clamp(p.x, b.minX + 1.2, b.maxX - 1.2);
-    p.z = THREE.MathUtils.clamp(p.z, b.minZ + 1.2, b.maxZ - 1.2);
-    drag.die.body.position.set(p.x, drag.height, p.z);
+    const b = this.bounds, m = drag.die.geo.radius * 1.05;
+    p.x = THREE.MathUtils.clamp(p.x, b.minX + m, b.maxX - m);
+    p.z = THREE.MathUtils.clamp(p.z, b.minZ + m, b.maxZ - m);
+    drag.target.set(p.x, drag.height, p.z);
     const t = performance.now();
     drag.samples.push({ x: p.x, z: p.z, t });
     while (drag.samples.length > 2 && t - drag.samples[0].t > 90) drag.samples.shift();
+  }
+
+  /**
+   * The held die, once per frame before the physics step. It chases the pointer target by velocity (the kinematic body
+   * then pushes other dice properly), and its spin answers the hand: a change of direction (the pointer's acceleration)
+   * kicks it to roll around up × Δv, like a die rattling in a loosely closed fist, while the spin slowly calms down
+   * toward a lazy tumble when the hand is still.
+   */
+  _steerHeld(dt) {
+    const h = this.held;
+    if (!h || this.mode !== 'roll' || dt <= 0) return;
+    const body = h.die.body;
+    if (body.type !== CANNON.Body.KINEMATIC) return;
+    // pointer velocity from the recent samples (zero once the pointer rests), smoothed a little
+    const s = h.samples, now = performance.now();
+    let vx = 0, vz = 0;
+    if (s.length >= 2 && now - s[s.length - 1].t < 60) {
+      const a = s[0], b = s[s.length - 1], st = Math.max(0.008, (b.t - a.t) / 1000);
+      vx = (b.x - a.x) / st; vz = (b.z - a.z) / st;
+    }
+    const pv = h.pv, a = Math.min(1, dt * 25);
+    const dvx = (vx - pv.x) * a, dvz = (vz - pv.z) * a;
+    pv.x += dvx; pv.z += dvz;
+    // follow: close most of the gap this frame, lifting smoothly off the table; speed capped so it can't tunnel
+    const p = body.position, tg = h.target;
+    const follow = Math.min(1, dt * 22) / dt;
+    let ux = (tg.x - p.x) * follow, uy = (tg.y - p.y) * Math.min(1, dt * 12) / dt, uz = (tg.z - p.z) * follow;
+    const sp = Math.hypot(ux, uy, uz), cap = 90;
+    if (sp > cap) { ux *= cap / sp; uy *= cap / sp; uz *= cap / sp; }
+    body.velocity.set(ux, uy, uz);
+    // spin: kick around up × Δv, damp toward a slow idle tumble, with a cap
+    const w = body.angularVelocity, kick = 0.9 / h.die.geo.radius;
+    w.x += dvz * kick; w.z -= dvx * kick;
+    w.y += (Math.random() - 0.5) * Math.hypot(dvx, dvz) * 0.15;
+    const calm = Math.exp(-dt * 1.6);
+    w.x *= calm; w.y *= calm; w.z *= calm;
+    const wl = w.length();
+    if (wl > 40) w.scale(40 / wl, w);
+    else if (wl < 2.5) { w.x += (Math.random() - 0.5) * 0.6; w.z += (Math.random() - 0.5) * 0.6; }
   }
 
   // ---------- loop ----------
@@ -892,12 +965,17 @@ export class DiceScene {
     this.dirty = true;
   }
 
-  _resultEffects() {
+  /** Crit/fumble effects for the dice that landed. freshOnly: just the dice thrown since the last results (a die
+   * picked up and flung again shouldn't set off a neighbour's crit a second time). */
+  _resultEffects(freshOnly = false) {
+    // (a neighbour the thrown die knocked onto another face counts as fresh too)
+    const dice = freshOnly ? this.dice.filter((d) => d.fresh || d.value !== d.landedValue) : this.dice;
+    for (const d of this.dice) { d.fresh = false; d.landedValue = d.value; }
     for (const [kind, fallback] of [['crit', 'max'], ['fumble', 'min']]) {
       const cfg = this._fx(kind);
       if (!cfg) continue;
       const rule = Array.isArray(cfg) ? cfg[0] : cfg;
-      for (const d of this.dice) if (this._matches(rule, d, fallback)) this._playEffect(kind, cfg, d.pos, d);
+      for (const d of dice) if (this._matches(rule, d, fallback)) this._playEffect(kind, cfg, d.pos, d);
     }
   }
 
@@ -952,6 +1030,7 @@ export class DiceScene {
     if (!animating && !camMoved && !this.dirty) return; // idle: nothing to draw
     this.dirty = false;
     if (this.mode === 'roll') {
+      this._steerHeld(dt);
       this.world.step(1 / 120, dt, 8);
       for (const d of this.dice) {
         if (!d.body.world) continue;
@@ -1008,9 +1087,10 @@ export class DiceScene {
       } else all = false;
       if (performance.now() - this.rollStart > 7000) { d.value = readTopValue(d.geo, d.root.quaternion); }
     }
-    if (all || performance.now() - this.rollStart > 7000) {
+    // a die still in the hand holds the results back (the 7 s cut-off restarts when it's thrown)
+    if (!this.held && (all || performance.now() - this.rollStart > 7000)) {
       this.rolling = false;
-      this._resultEffects();
+      this._resultEffects(true);
       this.onResults(this.results());
     }
   }
