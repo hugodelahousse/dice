@@ -51,6 +51,13 @@ const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(
 /** The Foundry module id a single theme exports as (and its release manifest is named after). */
 export const moduleIdFor = (theme) => slug(theme.id || theme.name) + '-dice';
 
+/** What players call an effect: "Crit" on a natural 20, "Max damage" when it fires on the top face of damage dice. */
+export function effectLabel(cfg, kind) {
+  const dice = cfg?.dice || ['d20'], v = cfg?.value ?? (kind === 'crit' ? 'max' : 'min');
+  if (kind === 'crit' && v === 'max' && !(dice.length === 1 && dice[0] === 'd20')) return 'Max damage';
+  return kind === 'crit' ? 'Crit' : 'Fumble';
+}
+
 // toDataURL is synchronous; toBlob can stall while a WebGL loop is running.
 function png(c) {
   return c.toDataURL('image/png').split(',')[1];
@@ -221,7 +228,7 @@ function buildSet(root, base, theme, assets, setId, labelMode, folder) {
   const effects = [];
   for (const [kind, fallback] of [['crit', 'max'], ['fumble', 'min']]) {
     const cfg = theme.effects?.[kind];
-    if (cfg) effects.push({ kind, id: `${setId}-${kind}`, name: `${name}: ${kind === 'crit' ? 'critical' : 'fumble'}`, cfg: JSON.parse(JSON.stringify(cfg)), triggers: triggerResults(cfg, fallback) });
+    if (cfg) effects.push({ kind, id: `${setId}-${kind}`, name: `${name}: ${effectLabel(cfg, kind).toLowerCase()}`, cfg: JSON.parse(JSON.stringify(cfg)), triggers: triggerResults(cfg, fallback) });
   }
   const colorset = {
     name: setId,

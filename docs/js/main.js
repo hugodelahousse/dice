@@ -1,6 +1,6 @@
 import { DiceScene } from './scene.js';
 import { normalizeTheme, loadThemeAssets } from './faces.js';
-import { buildDsnModule, moduleIdFor } from './export-dsn.js';
+import { buildDsnModule, moduleIdFor, effectLabel } from './export-dsn.js';
 import { installFpsMeter } from './fps.js';
 
 const $ = (s) => document.querySelector(s);
@@ -137,18 +137,24 @@ async function loadThemeIndex() {
   renderThemeSelect();
 }
 
+/** "Fenwick — Firebrand" in group "Puck offs": the character is a sub-group, "Puck offs · Fenwick", and the set "Firebrand". */
+function placeOf(group, name) {
+  const m = /^(.+?)\s+[—–]\s+(.+)$/.exec(String(name || ''));
+  const g = group || 'Themes';
+  return m ? { label: `${g} · ${m[1]}`, set: m[2] } : { label: g, set: name };
+}
 function renderThemeSelect() {
   const sel = $('#theme-select');
   sel.innerHTML = '';
   const groups = {};
-  for (const t of state.themes) (groups[t.group || 'Themes'] ||= []).push(t);
+  for (const t of state.themes) (groups[placeOf(t.group, t.name).label] ||= []).push(t);
   for (const [g, list] of Object.entries(groups)) {
     const og = document.createElement('optgroup');
     og.label = g;
     for (const t of list) {
       const o = document.createElement('option');
       o.value = t.id;
-      o.textContent = t.name;
+      o.textContent = placeOf(t.group, t.name).set;
       og.appendChild(o);
     }
     sel.appendChild(og);
@@ -239,10 +245,11 @@ function renderSetCard() {
   const t = state.theme;
   applyPalette(t);
   const entry = state.themes.find((e) => e.id === t.id);
-  $('#set-group').textContent = entry?.group || '';
+  // "Fenwick — Firebrand" in Puck offs: the eyebrow says "Puck offs · Fenwick", the title "Firebrand"
+  const place = placeOf(entry?.group, t.name);
+  $('#set-group').textContent = entry ? place.label : '';
   const name = $('#set-name');
-  // "Fenwick — Firebrand": the character is already the eyebrow
-  name.textContent = (entry?.group && String(t.name || '').startsWith(entry.group) ? t.name.slice(entry.group.length).replace(/^\s*[—–-]\s*/, '') : t.name) || t.id || 'Untitled set';
+  name.textContent = place.set || t.id || 'Untitled set';
   name.style.fontFamily = t.font?.family ? `"${t.font.family}", var(--display)` : '';
   name.style.fontWeight = t.font?.weight || '';
   const desc = $('#set-desc'), more = $('#set-more');
@@ -265,10 +272,10 @@ function renderFxButtons() {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'fx-tile ' + k;
-    const when = triggerText(fx[k], k);
-    b.innerHTML = `<span class="fx-name">${FX_LABELS[k]}</span><span class="fx-when"></span>`;
+    const when = triggerText(fx[k], k), label = effectLabel(fx[k], k);
+    b.innerHTML = `<span class="fx-name">${label}</span><span class="fx-when"></span>`;
     b.querySelector('.fx-when').textContent = when;
-    b.setAttribute('aria-label', `Play the ${FX_LABELS[k].toLowerCase()} (${when})`);
+    b.setAttribute('aria-label', `Play the ${label.toLowerCase()} effect (${when})`);
     b.onclick = () => scene.previewEffect(k);
     host.appendChild(b);
   }
@@ -279,8 +286,8 @@ function triggerText(cfg, kind) {
   const v = cfg?.value ?? (kind === 'crit' ? 'max' : 'min');
   if (dice.length === 1 && dice[0] === 'd20' && (v === 'max' || v === 20)) return 'Natural 20';
   if (dice.length === 1 && dice[0] === 'd20' && (v === 'min' || v === 1)) return 'Natural 1';
-  const word = v === 'max' ? 'Max' : v === 'min' ? 'A 1' : `A ${v}`;
-  return `${word} on ${dice.join(', ')}`;
+  if (v === 'max') return ['d4', 'd6', 'd8', 'd10', 'd12', 'd20'].every((d) => dice.includes(d)) ? 'Top face, any die' : `Top face on ${dice.join(', ')}`;
+  return `${v === 'min' ? 'A 1' : `A ${v}`} on ${dice.join(', ')}`;
 }
 
 // ---------- Dice So Nice packs ----------
