@@ -25,6 +25,8 @@ const RUNTIME_FILES = {
   'scripts/js/fx-dunamancy.js': './fx-dunamancy.js',
   'scripts/js/matter-fireworkglass.js': './matter-fireworkglass.js',
   'scripts/js/fx-fireworkglass.js': './fx-fireworkglass.js',
+  'scripts/js/matter-firebrand.js': './matter-firebrand.js',
+  'scripts/js/fx-firebrand.js': './fx-firebrand.js',
   'scripts/vendor/three.module.js': '../vendor/export-three/three.module.js',
   'scripts/vendor/three.core.js': '../vendor/export-three/three.core.js',
   'scripts/vendor/GLTFLoader.js': '../vendor/export-three/GLTFLoader.js',
