@@ -310,7 +310,23 @@ export function decorate(mesh, sculpt) {
     group.add(piece);
   }
   mesh.add(group);
+  pickOnlyTheDie(mesh, group);
   return group;
+}
+
+/**
+ * Only the die body takes clicks. Dice So Nice (with interactivity on) and the previewer pick dice with a raycast
+ * through the die and all its children, and three's defaults reach far: a Points cloud is hit within 1 world unit of
+ * any point, which at Dice So Nice's scale (dice ~0.04 units) is the whole table, so Starlit's stars grabbed the die
+ * from anywhere. Every decoration opts out of raycasting, including pieces a builder adds later (on add).
+ */
+const noRaycast = () => {};
+function pickOnlyTheDie(mesh, group) {
+  const off = (o) => o.traverse((c) => {
+    c.raycast = noRaycast;
+    if (!c.userData.pickOff) { c.userData.pickOff = true; c.addEventListener('childadded', (e) => off(e.child)); }
+  });
+  off(group);
 }
 
 /** Does this theme need a continuous render (animated pieces)? */

@@ -64,6 +64,38 @@ export function compareParity(preview, pack) {
   return problems;
 }
 
+/** Wait for a few real frames (a fixed delay isn't enough when many pages share the software renderer). */
+export const frames = (page, n = 3) => page.evaluate((n) => new Promise((done) => { let k = 0; const f = () => (++k >= n ? done() : requestAnimationFrame(f)); requestAnimationFrame(f); }), n);
+
+/**
+ * Only the die body takes clicks. Casts rays like Dice So Nice's own picker (a default three.js Raycaster, recursive
+ * through the die's children) on rings 1.5 to 8 die radii around each die on screen: any hit means a decoration
+ * makes the die grabbable from empty table (Starlit's star field did, from anywhere, in Foundry).
+ */
+export async function clickReach(page) {
+  return page.evaluate(() => {
+    const ds = window.diceScene, cam = ds.camera, problems = [];
+    for (const d of ds.dice) {
+      const m = d.mesh, V = m.position.constructor;
+      m.updateMatrixWorld(true);
+      if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
+      const ws = m.getWorldScale(new V()), R = m.geometry.boundingSphere.radius * Math.max(ws.x, ws.y, ws.z);
+      const centre = m.localToWorld(m.geometry.boundingSphere.center.clone());
+      const c = centre.clone().project(cam), e = centre.clone().addScaledVector(new V().setFromMatrixColumn(cam.matrixWorld, 0).normalize(), R).project(cam);
+      const rx = Math.abs(e.x - c.x), ry = rx * cam.aspect;   // the die's radius on screen, in NDC
+      const rc = new ds.raycaster.constructor();               // default params, like Dice So Nice's
+      for (const ring of [1.5, 2, 3, 5, 8]) for (let a = 0; a < 24; a++) {
+        const x = c.x + Math.cos((a / 24) * 2 * Math.PI) * rx * ring, y = c.y + Math.sin((a / 24) * 2 * Math.PI) * ry * ring;
+        if (Math.abs(x) > 1 || Math.abs(y) > 1) continue;
+        rc.setFromCamera({ x, y }, cam);
+        const hit = rc.intersectObject(m, true)[0];
+        if (hit) { problems.push(`${d.type || m.name || 'die'}: a click ${ring} die radii away grabs it (hits ${hit.object.type} ${hit.object.userData.piece || hit.object.name || ''})`.trim()); break; }
+      }
+    }
+    return [...new Set(problems)];
+  });
+}
+
 // ---------- check ----------
 /** Validate, export through the real exporter, load the module back like Dice So Nice would, play the effects. */
 async function checkOne(s, opt, t) {
@@ -83,12 +115,13 @@ async function checkOne(s, opt, t) {
   const errs2 = collectErrors(p2, /GL Driver|favicon|404/);
   await p2.goto(previewUrl(s.base, { ui: '0', spin: '0', dice: 'd20,d6', pack: '/@abs' + zfile }));
   await ready(p2, errs2);
-  await p2.waitForTimeout(300); // a few frames: the module converts glass depth when a die is first drawn
+  await frames(p2); // the module converts glass depth when a die is first drawn
   const pack = await p2.evaluate(() => window.diceScene.materialReport());
   problems.push(...compareParity(preview, pack));
   const sfx = await p2.evaluate(() => Object.keys(window.diceScene.sfx));
   if (t.json.emissive && !(await p2.evaluate(() => window.diceScene.glowPass))) problems.push(glowOff('for the exported module'));
   for (const k of ['crit', 'fumble']) if (await p2.evaluate((x) => window.diceScene.previewEffect(x), k)) { await p2.evaluate(() => window.diceScene.lastSFX); await p2.waitForTimeout(1200); }
+  problems.push(...(await clickReach(p2)));
   await c2.close();
   const fx = Object.keys(t.json.effects || {});
   if (fx.length && sfx.length < fx.length) problems.push(`only ${sfx.length} of ${fx.length} effects registered in Dice So Nice`);
@@ -201,7 +234,7 @@ export async function roundtrip({ jobs = 6, swiftshader = false, outDir = path.j
     try {
       await p.goto(previewUrl(s.base, { ui: '0', spin: '0', dice: 'd20,d12,d6', pack: '/@abs' + zip }));
       await ready(p, errors, 60000);
-      await p.waitForTimeout(300); // a few frames: the module converts glass depth when a die is first drawn
+      await frames(p); // the module converts glass depth when a die is first drawn
       const info = await p.evaluate(() => ({ theme: window.diceScene.theme.name, effects: Object.keys(window.diceScene.sfx), status: document.querySelector('#status').textContent, report: window.diceScene.materialReport() }));
       const screenshots = [];
       for (const kind of ['crit', 'fumble']) {
@@ -214,6 +247,7 @@ export async function roundtrip({ jobs = 6, swiftshader = false, outDir = path.j
         await p.waitForTimeout(2600);
       }
       if (expectFx && !info.effects.length) errors.push('no effects registered in Dice So Nice');
+      errors.push(...(await clickReach(p)));
       return { ...info, errors, screenshots };
     } finally { await ctx.close(); }
   }

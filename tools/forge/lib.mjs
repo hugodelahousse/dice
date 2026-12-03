@@ -104,7 +104,8 @@ export async function startServer({ port = 0, hostname = '127.0.0.1', restrict =
 /**
  * Start the file server and Chromium. gpu: the machine's real GPU (fast; frame times are real) instead of the
  * SwiftShader software renderer (deterministic pixels, runs anywhere; what screenshots use).
- * PW_CHANNEL=chrome uses an installed Google Chrome instead of Playwright's own download (CI does this).
+ * PW_CHANNEL=chrome uses an installed Google Chrome instead of Playwright's own download (CI does this);
+ * PW_EXECUTABLE=/path/to/chromium uses that binary (e.g. a sandbox's preinstalled browser).
  */
 export async function session({ gpu = false } = {}) {
   const pw = await import('playwright').catch(() => import('playwright-core')).catch(() => {
@@ -115,7 +116,7 @@ export async function session({ gpu = false } = {}) {
   const args = gpu ? ['--use-angle=' + (process.platform === 'darwin' ? 'metal' : 'default'), '--enable-gpu', '--ignore-gpu-blocklist'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
   let browser;
   try {
-    browser = await chromium.launch({ channel: process.env.PW_CHANNEL || undefined, args });
+    browser = await chromium.launch({ channel: process.env.PW_CHANNEL || undefined, executablePath: process.env.PW_EXECUTABLE || undefined, args });
   } catch (e) {
     server.stop();
     if (/Executable doesn't exist|playwright install|is not found at|Chromium distribution/i.test(e.message)) {

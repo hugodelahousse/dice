@@ -260,8 +260,11 @@ import cycle with matter.js / fx3d.js: use their helpers (`fxKit`, matter.js exp
   engraving, so drop it on engraved sets.
 - **The crit must not hide the dice.** A full-table backdrop (night sky, flood) must cut out every die on the table
   (see `tableDice` in fx-legoless.js), and dice must never vanish mid-animation.
-- **Dice stay grabbable.** Clicks land on the sculpted pieces too; scene.js walks up to the die, so add pieces as
-  children of the die group, never loose in the scene.
+- **Only the die body takes clicks.** Add pieces as children of the die group (`sculpt.decorate`), never loose in
+  the scene: decorate switches raycasting off on every piece, even ones added later. With Dice So Nice's
+  interactivity on, a click that hits any child grabs the die, and three's defaults reach far (a Points cloud is
+  hit within 1 world unit, which at Foundry's scale is the whole table), so 18 sets were grabbable from empty
+  table. `forge check` / `test` fail if a click 1.5 or more die radii away hits the die.
 
 ### Performance rules
 - Glass (`transmission`) is the most expensive surface: it re-renders the scene into a buffer. Use it only when you
