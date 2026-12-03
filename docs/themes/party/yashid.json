@@ -1,6 +1,6 @@
 {
   "id": "yashid-illumination",
-  "name": "Yashid",
+  "name": "Yashid — Illumination",
   "description": "Pale marble, softly clouded and veined in grey and gold. Gilded numerals; his emblem on the 20.",
   "foreground": "#8a5a12",
   "background": "#f3ecdb",
@@ -38,7 +38,7 @@
   "engrave": {
     "depth": 1.8
   },
-  "category": "Puck offs",
+  "category": "Puck offs · Yashid",
   "edge": "none",
   "labels": {
     "d20": {

@@ -1,6 +1,6 @@
 {
   "id": "elandar-wind",
-  "name": "Elandar",
+  "name": "Elandar — Wind",
   "description": "Polished jade, clouded and veined like the real stone. Bone numerals; his emblem on the 20.",
   "foreground": "#f1ead6",
   "background": "#2f6b4c",
@@ -44,7 +44,7 @@
   "engrave": {
     "depth": 1.8
   },
-  "category": "Puck offs",
+  "category": "Puck offs · Elandar",
   "edge": "none",
   "labels": {
     "d20": {

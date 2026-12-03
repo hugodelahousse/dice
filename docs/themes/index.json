@@ -25,25 +25,25 @@
   },
   {
     "id": "legoless-night-veil",
-    "name": "Legoless",
+    "name": "Legoless — Night Veil",
     "file": "party/legoless.json",
     "group": "Puck offs"
   },
   {
     "id": "yashid-illumination",
-    "name": "Yashid",
+    "name": "Yashid — Illumination",
     "file": "party/yashid.json",
     "group": "Puck offs"
   },
   {
     "id": "marxim-oath",
-    "name": "Marxim",
+    "name": "Marxim — Oath",
     "file": "party/marxim.json",
     "group": "Puck offs"
   },
   {
     "id": "elandar-wind",
-    "name": "Elandar",
+    "name": "Elandar — Wind",
     "file": "party/elandar.json",
     "group": "Puck offs"
   },

@@ -1,6 +1,6 @@
 {
   "id": "legoless-night-veil",
-  "name": "Legoless",
+  "name": "Legoless — Night Veil",
   "description": "Translucent midnight shot through with stars, like her cape. Silver-lavender numerals; her own emblem on the 20.",
   "foreground": "#e2ddff",
   "background": "#1a1636",
@@ -46,7 +46,7 @@
   "engrave": {
     "depth": 1.8
   },
-  "category": "Puck offs",
+  "category": "Puck offs · Legoless",
   "edge": "none",
   "labels": {
     "d20": {
