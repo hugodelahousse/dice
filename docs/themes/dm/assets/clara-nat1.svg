@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- the ward, broken: the circle open at the bottom right -->
+  <g fill="none" stroke="#ece8f4" stroke-linecap="round">
+    <path d="M196 196 A104 104 0 1 1 222 150" stroke-width="9"/>
+    <path d="M185 185 A90 90 0 1 1 212 140" stroke-width="3"/>
+  </g>
+  <!-- the crown, slipped off: tipped on its side, lying low -->
+  <g transform="translate(118 150) rotate(-24)">
+    <path fill="#ece8f4" d="M-60 30 L-70 -26 L-42 0 L-24 -38 L-4 -2 L16 -38 L34 0 L62 -26 L52 30 Z"/>
+    <g fill="#ece8f4"><circle cx="-70" cy="-32" r="7"/><circle cx="-24" cy="-44" r="7"/><circle cx="16" cy="-44" r="7"/><circle cx="62" cy="-32" r="7"/></g>
+    <rect x="-62" y="35" width="116" height="16" rx="4" fill="#ece8f4"/>
+  </g>
+  <!-- a little dust where it landed -->
+  <g fill="#ece8f4" opacity=".8"><circle cx="196" cy="214" r="4"/><circle cx="210" cy="204" r="3"/><circle cx="184" cy="222" r="2.5"/></g>
+</svg>

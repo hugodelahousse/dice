@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- his runic circle, nine keys round it -->
+  <g fill="none" stroke="#e2b85c" stroke-linecap="round">
+    <circle cx="128" cy="128" r="106" stroke-width="8"/>
+    <circle cx="128" cy="128" r="93" stroke-width="2.5"/>
+  </g>
+  <g fill="#e2b85c">
+    <rect x="122" y="15" width="12" height="12" transform="rotate(45 128 21)"/>
+    <rect x="186.2" y="38.4" width="12" height="12" transform="rotate(85 192.2 44.4)"/>
+    <rect x="220.4" y="97.6" width="12" height="12" transform="rotate(125 226.4 103.6)"/>
+    <rect x="208.4" y="164.9" width="12" height="12" transform="rotate(165 214.4 170.9)"/>
+    <rect x="156.1" y="208.8" width="12" height="12" transform="rotate(205 162.1 214.8)"/>
+    <rect x="87.9" y="208.8" width="12" height="12" transform="rotate(245 93.9 214.8)"/>
+    <rect x="35.6" y="164.9" width="12" height="12" transform="rotate(285 41.6 170.9)"/>
+    <rect x="23.6" y="97.6" width="12" height="12" transform="rotate(325 29.6 103.6)"/>
+    <rect x="57.8" y="38.4" width="12" height="12" transform="rotate(365 63.8 44.4)"/>
+  </g>
+  <!-- the double axe: a haft, two crescent blades -->
+  <rect x="122" y="40" width="12" height="178" rx="5" fill="#e2b85c"/>
+  <path fill="#e2b85c" d="M120 66 C96 56 72 58 54 70 C64 92 64 120 54 142 C72 154 96 156 120 146 Z"/>
+  <path fill="#e2b85c" d="M136 66 C160 56 184 58 202 70 C192 92 192 120 202 142 C184 154 160 156 136 146 Z"/>
+  <!-- the gravity well cut into each blade -->
+  <g fill="#000" fill-opacity=".5"><circle cx="86" cy="106" r="11"/><circle cx="170" cy="106" r="11"/></g>
+  <g fill="none" stroke="#000" stroke-opacity=".45" stroke-width="3"><circle cx="86" cy="106" r="19"/><circle cx="170" cy="106" r="19"/></g>
+  <path fill="#e2b85c" d="M128 22 L138 40 L118 40 Z"/>
+  <rect x="116" y="200" width="24" height="10" rx="3" fill="#e2b85c"/>
+</svg>

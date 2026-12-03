@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <g fill="none" stroke="#ece8f4" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="128" cy="128" r="104" stroke-width="9"/>
+    <circle cx="128" cy="128" r="90" stroke-width="3"/>
+  </g>
+  <g fill="#ece8f4">
+    <rect x="125" y="14" width="6" height="16" rx="2"/><rect x="125" y="226" width="6" height="16" rx="2"/>
+    <rect x="14" y="125" width="16" height="6" rx="2"/><rect x="226" y="125" width="16" height="6" rx="2"/>
+  </g>
+  <!-- the crown: five tapering points, an orb on each, a jewelled band -->
+  <path fill="#ece8f4" d="M68 150 L58 84 L90 116 L108 70 L128 112 L148 70 L166 116 L198 84 L188 150 Z"/>
+  <g fill="#ece8f4"><circle cx="58" cy="78" r="8"/><circle cx="108" cy="63" r="8"/><circle cx="148" cy="63" r="8"/><circle cx="198" cy="78" r="8"/><circle cx="128" cy="104" r="6"/></g>
+  <rect x="66" y="156" width="124" height="18" rx="4" fill="#ece8f4"/>
+  <g fill="#000" fill-opacity=".55"><circle cx="92" cy="165" r="4.5"/><path d="M128 158 L135 165 L128 172 L121 165 Z"/><circle cx="164" cy="165" r="4.5"/></g>
+  <!-- her ward rune under the crown -->
+  <g fill="none" stroke="#ece8f4" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M128 182 L144 200 L128 218 L112 200 Z"/>
+    <path d="M128 188 L128 212"/>
+  </g>
+</svg>

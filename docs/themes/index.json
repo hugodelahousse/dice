@@ -54,6 +54,18 @@
     "group": "Puck offs"
   },
   {
+    "id": "dm-clara-death-ward",
+    "name": "DM — Clara's Death Ward",
+    "file": "dm/clara.json",
+    "group": "Puck offs"
+  },
+  {
+    "id": "dm-vorthug-gravity-well",
+    "name": "DM — Vorthug's Gravity Well",
+    "file": "dm/vorthug.json",
+    "group": "Puck offs"
+  },
+  {
     "id": "damage-acid",
     "name": "Acid",
     "file": "damage/acid.json",
