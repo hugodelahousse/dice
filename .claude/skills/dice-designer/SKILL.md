@@ -9,6 +9,21 @@ You design dice themes for **Dice Forge**, render them with its CLI (`bun forge`
 headless Chromium), and iterate with the user until they love them. A theme is one JSON file plus optional SVG
 assets. The exact format is in `docs/themes/SCHEMA.md`, so read it first.
 
+## The bar (read before designing)
+
+Every set the user kept met these; most rejected drafts broke one. The evidence behind each, per element and per
+set, is in [references/lessons.md](references/lessons.md): read it before your first design.
+
+- **Prestige, never cartoon.** Collector's premium dice: a restrained palette, carved serif numerals, real materials,
+  one striking idea per die. Rounded or whimsical fonts, sticker emblems and toy-like effects get rejected.
+- **Made of it, and alive.** A substance with depth (something inside, something moving on the skin, something that
+  reacts), not an image texture on a body.
+- **Organic, not regular.** Vary spacing, scale and timing; flicker. Keep detail off the vertices and light over
+  the numerals.
+- **Engraved numerals, no outline** by default. Don't chase contrast ratios; judge legibility on the render.
+- **Damage dice quiet, character crits huge.** Fumbles are crafted comedy, never slapstick (see "Effects" below).
+- **Show, then ask.** Renders you've read, filmstrips for motion, and always a live preview (step 3).
+
 ## The tool
 
 ```bash
@@ -30,7 +45,7 @@ bun forge serve                                 # the previewer locally (no cach
 `bun forge help <command>` documents every flag, what it prints and an example; `--json` gives machine-readable
 results (check, perf, test, list, and the file paths of render / film / clip). Exit codes: 1 a check failed, 2 bad
 usage (the message says what to fix), 3 missing setup (e.g. `bunx playwright install chromium`).
-```
+
 Films run on a stepped clock: each frame shows exactly the moment on its label, even on the slow software renderer
 (`--realtime` for the old wall-clock behaviour).
 `<theme>` is an id from `docs/themes/index.json` or a path to a theme file. Images go to `./forge-out/` at 2x
@@ -65,8 +80,9 @@ and you refine it.
 
 ### Palette rules (legibility first)
 - Numerals must read, but judge it on the render, not the hex codes: carved (`engrave`), glowing or outlined numerals
-  and see-through bodies read fine at low ratios, and users preferred no outline on the elemental sets. `forge check`
-  only flags numerals that are truly lost (ratio < 1.6 with none of those). On flat, pale, opaque bodies use dark numerals.
+  and see-through bodies read fine at low ratios. The user removed outlines on nearly every set (they render jaggy or
+  haloed in Dice So Nice), so start with engraved numerals and no `outline`. `forge check` only flags numerals that are
+  truly lost (ratio < 1.6 with none of those). On flat, pale, opaque bodies use dark numerals.
 - `edge` is usually a slightly lighter or darker step of the body colour. A metallic accent edge reads as "premium".
 - Keep textures low-contrast against the body (opacity 0.25–0.6, or `multiply`/`soft-light` composite), so they
   never fight the numerals.
@@ -74,9 +90,10 @@ and you refine it.
   `metal`/`chrome` need mid-tone bodies, otherwise they read as black.
 
 ### Fonts (Google Fonts, give the `url`)
-Elegant: Cinzel, Cinzel Decorative, Cormorant Garamond (700), Marcellus. Arcane/medieval: Uncial Antiqua,
-MedievalSharp, IM Fell English SC. Whimsical: Fredoka, Grenze Gotisch, Berkshire Swash. Modern/clean: Inter,
-Oswald, Rajdhani. Check that 6/9 stay distinguishable (`underline69: true`) and that the font has bold digits.
+Kept on shipped sets: Cormorant Garamond (600/700), Cinzel, Cinzel Decorative, Bodoni Moda, Marcellus SC, Gilda
+Display. Arcane/medieval, use sparingly: Uncial Antiqua, IM Fell English SC. Avoid rounded and whimsical faces
+(Fredoka and the like): they read as cartoony. Check that 6/9 stay distinguishable (`underline69: true`) and that
+the font has bold digits.
 
 ## 2. Make the assets (SVG)
 
@@ -103,14 +120,27 @@ docs/themes/<character>/assets/*.svg
 
 ### Edges, transparency and effects
 - `opacity` (0.15–1) makes the body see-through while numerals stay solid, and the far-side numerals show
-  through like resin dice. Keep body colours fairly saturated at low opacity (≤0.5), and give numerals an outline,
-  otherwise the reversed far-side numbers compete with the front ones.
+  through like resin dice. Keep body colours fairly saturated at low opacity (≤0.5) so the reversed far-side numbers
+  don't compete with the front ones; engrave the front numerals rather than outlining them.
 - Leave `edge` as `"none"` (a thin rounded edge in the body colour) unless the design really wants a contrasting
   bevel, for example a gold bezel on a metal die. Most dice shouldn't have edge bands.
 - Give each theme `crit` and `fumble` effects that match the character (see `SCHEMA.md`). There are no trails or impacts,
   because Dice So Nice only triggers effects on results and everything must stay exportable to Foundry.
 - **Crits must feel like an event**, clearly bigger than anything else on the table. Prefer a set piece (`hammer`, `aura`, `flurry`,
   `eclipse`, `coins`) that matches the character's fighting style or magic. Check the sequence with `forge film <theme> --effect crit --times 250,500,900,1500` before showing the user.
+
+### Effects
+- **Scale to the kind of dice.** Damage sets fire on max damage on every die, so keep them quiet (`quiet: true`,
+  intensity ~0.7): noticeable, never obnoxious. A character's d20 crit goes ham: 2–4 s, several beats.
+- **Design for a camera looking straight down** (Dice So Nice's table view). A beat must read from above: spreading
+  across the table, rising toward the lens, or changing the whole die. Film with the default camera, not only closeups.
+- **Size to the die.** Interior bursts sized for a d20 fill a d4: scale by the die's inradius (`poly.inr`).
+- **Fumbles are crafted comedy.** What landed: a fake-out (stokes up like a crit, then "thup", a calm smoke ring),
+  the character acting (a ferret sniffs and sneezes soot), a physical failure that heals (glass cracks, then gold
+  runs the cracks), a long silence before a dull pop. What failed: paper rockets, toy-like duds, slapstick.
+- **Offer choices, ship a rotation.** Build 2–3 candidates and let the user compare them live in one page:
+  `bun forge site <theme> --fumbles a,b,c` (or `--crits`). Ship the keepers as a list, `"preset": ["a", "b"]`,
+  and one is picked at random per roll, in the previewer and in Foundry.
 
 ## 3. Preview
 
@@ -138,7 +168,8 @@ docs/themes/<character>/assets/*.svg
    - `forge link` only when none of those work: it's limited by URL length (big SVGs break it) and runs the public
      site's code, so a theme using a new sculpt kind or new effects from this checkout won't play there.
    `forge site` bundles this checkout's code, so new kinds and effects work in it. Pass several themes
-   (`site a b c`) to compare variants in one page; the first is the one it opens on.
+   (`site a b c`) to compare variants in one page; the first is the one it opens on. `--fumbles a,b` / `--crits a,b`
+   add one entry per effect candidate.
    Also show a turntable: `bun forge clip <theme>` (an animated WebP; Read it to check it, then show it inline).
 
 ## 4. Iterate and ship
@@ -242,3 +273,14 @@ import cycle with matter.js / fx3d.js: use their helpers (`fxKit`, matter.js exp
 - d100 is the tens die (labels 00–90). Percentile rolls use a d100 + d10 pair.
 - `background` may be an array to cycle colours across faces (great for rainbow or gem-mix sets).
 - Keep `emissive.intensity` at 0.3–0.8. Higher values wash the numerals out in Dice So Nice's lighting.
+- Every `fx-<kind>.js` is merged onto one class, so a method named `_dud` in two kinds silently plays the wrong
+  effect. Prefix methods and helpers with the kind (`_firebrandBackfire`); `forge test` fails on duplicates.
+- d10 / d% faces are kites: numerals sit in the wide part. Always look at `forge render <t> --dice d%,d10 --closeup 0.6`
+  after changing fonts or font scale; percentile numerals overflowing was reported three times.
+- Shader vertices that are "off" (unborn sparks, dead ribbon points) must collapse in place with zero size. Parking
+  them at a far point stretches the triangles joining them into bright streaks across the screen.
+- Gold and other metals need the environment map's reflections, or they read as yellow plastic.
+- When the user reports something in Foundry that the preview didn't show, fix it, then find why `check` / `test`
+  missed it and close that gap too.
+- Testing in the user's live Foundry: act as a test player, and restore every flag, setting and module you changed
+  before you finish. Don't commit their world's URL, invite links or tokens.
