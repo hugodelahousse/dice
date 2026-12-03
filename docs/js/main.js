@@ -357,11 +357,6 @@ function init() {
   $('#btn-clear').onclick = () => { state.pool = {}; applyPool(); };
   $('#spin').onchange = (e) => (scene.spin = e.target.checked);
   $('#btn-export').onclick = exportModule;
-  $('#btn-shot').onclick = async () => {
-    const bin = atob(scene.snapshot().split(',')[1]); // a data: URL (no fetch: artifact pages may not fetch data:)
-    const png = new Blob([Uint8Array.from(bin, (c) => c.charCodeAt(0))], { type: 'image/png' });
-    await saveFile(png, `${state.theme.id}.png`);
-  };
   $('#panel-toggle').onclick = () => $('#panel').classList.toggle('collapsed');
   $('#manifest-url').onfocus = (e) => e.target.select();
   $('#set-more').onclick = (e) => {
@@ -382,9 +377,9 @@ function init() {
   }
   // a claude.ai artifact: its frame can't start downloads itself, the viewer's "downloads" capability saves files
   if (site?.artifact) {
-    $('#btn-export').hidden = $('#btn-shot').hidden = true;
+    $('#btn-export').hidden = true;
     artifactDownloads().then((d) => {
-      if (d) { $('#btn-export').hidden = !site.exportable; $('#btn-shot').hidden = false; }
+      if (d) $('#btn-export').hidden = !site.exportable;
       else $('#status').textContent = 'Downloads aren\'t available in this view. Open the page in claude.ai to save the Foundry module.';
     });
   }
