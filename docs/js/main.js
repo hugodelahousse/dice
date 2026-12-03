@@ -69,7 +69,7 @@ function renderPool() {
       g.setAttribute('role', 'group');
       g.setAttribute('aria-label', label);
       g.innerHTML = `<button type="button" class="step minus" aria-label="Remove a ${label}">−</button>`
-        + `<span class="die-name" aria-hidden="true">${label}</span><output class="die-n" aria-live="polite"></output>`
+        + `<span class="die-label"><span class="die-name" aria-hidden="true">${label}</span><output class="die-n" aria-live="polite"></output></span>`
         + `<button type="button" class="step plus" aria-label="Add a ${label}">+</button>`;
       g.querySelector('.minus').onclick = () => step(-1);
       g.querySelector('.plus').onclick = () => step(1);
@@ -79,7 +79,7 @@ function renderPool() {
   for (const g of host.children) {
     const n = state.pool[g.dataset.key] || 0;
     g.classList.toggle('has', n > 0);
-    g.querySelector('.die-n').textContent = n ? `×${n}` : '';
+    g.querySelector('.die-n').textContent = n ? String(n) : '';
     g.querySelector('.die-n').setAttribute('aria-label', `${n} ${g.getAttribute('aria-label')}`);
     g.querySelector('.minus').disabled = n === 0;
     g.querySelector('.plus').disabled = n >= POOL_MAX;
@@ -164,8 +164,10 @@ async function selectTheme(id) {
     const url = new URL(`themes/${entry.file}`, document.baseURI).href;
     const theme = await (await fetch(url, { cache: 'no-cache' })).json();
     await useTheme(theme, url);
-    // registered sets ship in the repo's GitHub releases: Foundry installs (and updates) them from a manifest URL
-    if (entry.released !== false) showManifest(`${RELEASES}${moduleIdFor(state.theme)}.json`);
+    // registered sets ship in the repo's GitHub releases: Foundry installs (and updates) them from a manifest URL.
+    // Only on the public site, which deploys from the same commit as the release: a `forge site` page is built from
+    // a checkout that may be ahead of it, so its own zip is the only module that matches what it shows
+    if (!globalThis.FORGE_SITE) showManifest(`${RELEASES}${moduleIdFor(state.theme)}.json`);
   }
   $('#theme-select').value = entry.id;
   const p = new URLSearchParams(location.search);
@@ -178,6 +180,7 @@ function showManifest(url) {
   $('#manifest').hidden = !url;
   $('#manifest-url').value = url || '';
   $('#btn-export').classList.toggle('primary', !url); // with a manifest, the zip is the secondary way in
+  $('#btn-export').textContent = url ? 'Or download the .zip' : 'Download module (.zip)';
 }
 
 async function useTheme(theme, baseUrl) {
@@ -189,6 +192,65 @@ async function useTheme(theme, baseUrl) {
   if (theme.stageBackground) scene.setBackground(theme.stageBackground);
   else scene.setBackground('#1d1a24');
   renderFxButtons();
+  renderSetCard();
+}
+
+// ---------- the panel wears the set ----------
+// Its accent is the set's most saturated colour, lightened until it reads on the panel; the panel itself is the
+// stage's colour, a little darker, so the whole window is one scene.
+const rgb = (c) => { const m = String(c || '').match(/^#([0-9a-f]{6})/i); return m ? [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16) / 255) : null; };
+const hex = (c) => '#' + c.map((v) => Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16).padStart(2, '0')).join('');
+const mixc = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+const lum = (c) => { const [r, g, b] = c.map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+const saturation = (c) => { const hi = Math.max(...c), lo = Math.min(...c); return hi ? (hi - lo) / hi : 0; };
+function lighten([r, g, b], dl) {
+  const hi = Math.max(r, g, b), lo = Math.min(r, g, b), l = (hi + lo) / 2, d = hi - lo;
+  const s = d ? d / (1 - Math.abs(2 * l - 1)) : 0;
+  const h = !d ? 0 : hi === r ? ((g - b) / d + 6) % 6 : hi === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  const L = Math.min(1, l + dl), c = (1 - Math.abs(2 * L - 1)) * s, x = c * (1 - Math.abs((h % 2) - 1)), m = L - c / 2;
+  const [p, q, t] = [[c, x, 0], [x, c, 0], [0, c, x], [0, x, c], [x, 0, c], [c, 0, x]][Math.floor(h) % 6];
+  return [p + m, q + m, t + m];
+}
+const WHITE = [1, 1, 1], INK = [0.925, 0.91, 0.957], NIGHT = [0.06, 0.055, 0.075];
+
+function applyPalette(theme) {
+  let panel = rgb(theme.stageBackground) || rgb('#1d1a24');
+  panel = mixc(panel, NIGHT, 0.3);
+  while (lum(panel) > 0.025) panel = mixc(panel, NIGHT, 0.25); // keep it a dark ground whatever the stage
+  const bgs = Array.isArray(theme.background) ? theme.background : [theme.background];
+  const candidates = [theme.emissive?.color, theme.foreground, theme.edge, theme.outline, ...bgs].map(rgb).filter(Boolean);
+  let accent = candidates.sort((a, b) => saturation(b) - saturation(a))[0] || rgb('#b79cff');
+  if (saturation(accent) < 0.12) accent = rgb('#b79cff'); // a set with no colour to lend keeps the forge's own
+  // lighten in HSL (mixing in white would wash jade to sage, crimson to pink)
+  for (let i = 0; i < 20 && contrast(accent, panel) < 5; i++) accent = lighten(accent, 0.04);
+  const s = document.documentElement.style;
+  s.setProperty('--panel', hex(panel));
+  s.setProperty('--panel-2', hex(mixc(panel, INK, 0.07)));
+  s.setProperty('--panel-3', hex(mixc(panel, INK, 0.12)));
+  s.setProperty('--border', hex(mixc(mixc(panel, INK, 0.14), accent, 0.18)));
+  s.setProperty('--muted', hex(mixc(INK, panel, 0.36)));
+  s.setProperty('--accent', hex(accent));
+  s.setProperty('--accent-soft', hex(mixc(panel, accent, 0.16)));
+  s.setProperty('--accent-ink', hex(contrast(accent, NIGHT) >= contrast(accent, WHITE) ? NIGHT : WHITE));
+}
+
+function renderSetCard() {
+  const t = state.theme;
+  applyPalette(t);
+  const entry = state.themes.find((e) => e.id === t.id);
+  $('#set-group').textContent = entry?.group || '';
+  const name = $('#set-name');
+  // "Fenwick — Firebrand": the character is already the eyebrow
+  name.textContent = (entry?.group && String(t.name || '').startsWith(entry.group) ? t.name.slice(entry.group.length).replace(/^\s*[—–-]\s*/, '') : t.name) || t.id || 'Untitled set';
+  name.style.fontFamily = t.font?.family ? `"${t.font.family}", var(--display)` : '';
+  name.style.fontWeight = t.font?.weight || '';
+  const desc = $('#set-desc'), more = $('#set-more');
+  desc.textContent = t.description || '';
+  desc.classList.remove('open');
+  more.setAttribute('aria-expanded', 'false');
+  more.textContent = 'More';
+  requestAnimationFrame(() => (more.hidden = desc.scrollHeight <= desc.clientHeight + 1));
 }
 
 // ---------- effects ----------
@@ -201,12 +263,24 @@ function renderFxButtons() {
   host.innerHTML = '';
   for (const k of kinds) {
     const b = document.createElement('button');
-    b.className = 'small';
-    b.textContent = FX_LABELS[k];
-    b.title = `Preview the ${FX_LABELS[k].toLowerCase()} effect`;
+    b.type = 'button';
+    b.className = 'fx-tile ' + k;
+    const when = triggerText(fx[k], k);
+    b.innerHTML = `<span class="fx-name">${FX_LABELS[k]}</span><span class="fx-when"></span>`;
+    b.querySelector('.fx-when').textContent = when;
+    b.setAttribute('aria-label', `Play the ${FX_LABELS[k].toLowerCase()} (${when})`);
     b.onclick = () => scene.previewEffect(k);
     host.appendChild(b);
   }
+}
+/** When an effect fires, in table terms: "Natural 20", "Max on d6, d8". */
+function triggerText(cfg, kind) {
+  const dice = cfg?.dice || ['d20'];
+  const v = cfg?.value ?? (kind === 'crit' ? 'max' : 'min');
+  if (dice.length === 1 && dice[0] === 'd20' && (v === 'max' || v === 20)) return 'Natural 20';
+  if (dice.length === 1 && dice[0] === 'd20' && (v === 'min' || v === 1)) return 'Natural 1';
+  const word = v === 'max' ? 'Max' : v === 'min' ? 'A 1' : `A ${v}`;
+  return `${word} on ${dice.join(', ')}`;
 }
 
 // ---------- Dice So Nice packs ----------
@@ -290,6 +364,11 @@ function init() {
   };
   $('#panel-toggle').onclick = () => $('#panel').classList.toggle('collapsed');
   $('#manifest-url').onfocus = (e) => e.target.select();
+  $('#set-more').onclick = (e) => {
+    const open = $('#set-desc').classList.toggle('open');
+    e.target.setAttribute('aria-expanded', String(open));
+    e.target.textContent = open ? 'Less' : 'More';
+  };
   $('#btn-copy-manifest').onclick = async (e) => {
     const input = $('#manifest-url');
     try { await navigator.clipboard.writeText(input.value); e.target.textContent = 'Copied'; setTimeout(() => (e.target.textContent = 'Copy'), 1500); }

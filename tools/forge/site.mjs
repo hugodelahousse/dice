@@ -155,8 +155,7 @@ export async function site({ pos, opt, log }) {
     const reg = index.find((e) => e.id === t.id);
     const file = `site/${t.id}.json`;
     files[`themes/${file}`] = Buffer.from(JSON.stringify(inlineTheme(t)));
-    // only registered sets are in the GitHub releases, so only they get a manifest URL
-    return { id: t.id, name: t.json.name || t.id, group: reg?.group || 'This page', file, released: !!reg };
+    return { id: t.id, name: t.json.name || t.id, group: reg?.group || t.json.group || 'This page', file };
   });
   files['themes/index.json'] = Buffer.from(JSON.stringify(entries));
   for (const p of ['env/shanghai_bund_1k.hdr', ...fs.readdirSync(path.join(docs, 'models')).filter((f) => f.endsWith('.glb')).map((f) => 'models/' + f)]) files[p] = fs.readFileSync(path.join(docs, p));
@@ -170,14 +169,16 @@ export async function site({ pos, opt, log }) {
   const css = fs.readFileSync(path.join(docs, 'css/style.css'), 'utf8');
   const jszip = withExport ? fs.readFileSync(path.join(docs, 'vendor/jszip.min.js'), 'utf8').replace(/<\/(script)/gi, '<\\/$1') : '';
   const arch = archive(files).toString('base64');
-  const fonts = await inlineFonts([...new Set(themes.map((t) => t.json.font?.url).filter(Boolean))]);
+  // the previewer's own fonts (Google Fonts links in docs/index.html) and every theme's
+  const page = fs.readFileSync(path.join(docs, 'index.html'), 'utf8');
+  const uiFonts = [...page.matchAll(/<link rel="stylesheet" href="(https:\/\/fonts\.googleapis\.com\/[^"]+)"/g)].map((m) => m[1].replace(/&amp;/g, '&'));
+  const fonts = await inlineFonts([...new Set([...uiFonts, ...themes.map((t) => t.json.font?.url).filter(Boolean)])]);
   if (fonts.missed.length) console.warn(`could not embed ${fonts.missed.length} font(s) (offline?): the page loads them from Google Fonts when online\n  ${fonts.missed.join('\n  ')}`);
   const first = themes[0];
   const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
   const title = opt.title || (themes.length === 1 ? `${first.json.name || first.id} dice` : 'Dice Forge sets');
   const config = { theme: first.id, built: new Date().toISOString(), artifact, exportable: withExport };
 
-  const page = fs.readFileSync(path.join(docs, 'index.html'), 'utf8');
   const body = page.slice(page.indexOf('>', page.indexOf('<body')) + 1, page.lastIndexOf('</body>')).replace(/<script type="module" src="js\/main\.js"><\/script>/, '');
   const head = `<title>${esc(title)}</title>
 <meta name="description" content="Dice Forge previewer: ${esc(themes.map((t) => t.json.name || t.id).join(', '))}. Roll the dice and play their crit and fumble." />
