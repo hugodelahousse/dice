@@ -111,10 +111,12 @@ the theme has its own code, or its link is too long. The first theme is the one 
       title: o('string', 'text', 'page title', '"<theme name> — Dice Forge"'),
       artifact: o('bool', null, 'for a claude.ai artifact: no <html>/<body> wrapper (the host adds one); the module saves through the viewer\'s "downloads" capability, so publish it with capabilities { downloads: true }'),
       'no-export': o('bool', null, 'leave out the Foundry export (a smaller page; the button is hidden)'),
+      fumbles: o('list', 'preset,preset…', 'also one entry per fumble preset (the theme with that fumble forced), to compare them in one page'),
+      crits: o('list', 'preset,preset…', 'the same for crit presets'),
       out: VIEW.out, dir: VIEW.dir,
     },
     prints: 'the HTML path, then the theme count and size. --json: { file, bytes, themes, defaultTheme }',
-    examples: ['bun forge site fenwick-firebrand', 'bun forge site docs/themes/aja/aja.json --out aja.html', 'bun forge site --out dist/all-sets.html'],
+    examples: ['bun forge site fenwick-firebrand', 'bun forge site docs/themes/aja/aja.json --out aja.html', 'bun forge site fenwick-firebrand --artifact --fumbles backfire,ferretSneeze,blowOnCoals'],
   },
   new: {
     group: 'design', args: '<id>', min: 1, max: 1, run: themes.newTheme,
