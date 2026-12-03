@@ -18,7 +18,7 @@ export const BUNDLES = [{
   id: 'puck-offs-dice',
   title: 'The Puck offs — party dice',
   description: 'Every Puck off in one module: Fenwick, Legoless, Yashid, Marxim, Elandar and the DM, with their alternate sets. Each player picks their own set and crit / fumble effects in Dice So Nice.',
-  themes: ['fenwick-firebrand', 'fenwick-midnight-glass', 'legoless-night-veil', 'legoless-moonstone', 'yashid-illumination', 'yashid-pearl', 'marxim-oath', 'elandar-wind', 'elandar-gale', 'yashid-codex', 'marxim-oni-bane', 'legoless-starlit', 'fenwick-dunamancy', 'baptiste-gryphons-gold'],
+  themes: ['fenwick-firebrand', 'fenwick-midnight-glass', 'legoless-night-veil', 'legoless-moonstone', 'yashid-illumination', 'yashid-pearl', 'marxim-oath', 'elandar-wind', 'elandar-gale', 'yashid-codex', 'marxim-oni-bane', 'legoless-starlit', 'fenwick-dunamancy', 'baptiste-gryphons-gold', 'dm-clara-death-ward', 'dm-vorthug-gravity-well'],
 }, {
   id: 'forge-damage-dice',
   title: 'Dice Forge — Elemental damage',

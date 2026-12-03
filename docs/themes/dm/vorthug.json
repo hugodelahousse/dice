@@ -1,0 +1,54 @@
+{
+  "id": "dm-vorthug-gravity-well",
+  "name": "DM — Vorthug's Gravity Well",
+  "description": "For the DM: a die made of Vorthug the Fury's gravity well. Dark lapis glass round a tiny collapsed star, space turning faster the closer it gets, a disc of cyan light dragging runes down into the dark; his cipher re-writes itself in a ruled band inside the gold trim, and three of his prestidigitation stones orbit the d20. A nat 20 opens his nine-door circle and crushes the table into the die; a nat 1 is all build-up and a cantrip, or the stones just drop.",
+  "category": "Puck offs · DM",
+  "foreground": "#e2b85c",
+  "background": "#cbd6ee",
+  "outline": "none",
+  "edge": "none",
+  "material": "glass",
+  "surface": {
+    "transmission": 1,
+    "roughness": 0.08,
+    "thickness": 1.4,
+    "ior": 1.5,
+    "attenuationColor": "#5a74c4",
+    "attenuationDistance": 1.8
+  },
+  "engrave": { "depth": 6, "bevel": 0.5 },
+  "gild": { "roughness": 0.24 },
+  "font": {
+    "family": "Cinzel",
+    "weight": 900,
+    "url": "https://fonts.googleapis.com/css2?family=Cinzel:wght@900&display=swap"
+  },
+  "fontScale": { "d20": 0.92 },
+  "underline69": true,
+  "sculpt": [
+    { "kind": "gravitywell" },
+    { "kind": "wire", "color": "#c9a24a", "thickness": 0.011, "roughness": 0.42 }
+  ],
+  "labels": {
+    "d20": {
+      "20": { "src": "assets/vorthug-nat20.svg" },
+      "1": { "src": "assets/vorthug-nat1.svg" }
+    }
+  },
+  "effects": {
+    "crit": {
+      "preset": "vorthugGravityCrush",
+      "dice": ["d20"],
+      "value": "max",
+      "colors": ["#e8fdff", "#4fdcff", "#e2b85c", "#1d3270"]
+    },
+    "fumble": {
+      "preset": ["vorthugCantrip", "vorthugStonesDrop"],
+      "dice": ["d20"],
+      "value": "min",
+      "colors": ["#6f7f9e", "#3c475e"]
+    }
+  },
+  "stageBackground": "#0b0e18",
+  "opacity": 1
+}

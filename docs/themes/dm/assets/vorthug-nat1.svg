@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- the circle, cracked through -->
+  <g fill="none" stroke="#e2b85c" stroke-linecap="round">
+    <path d="M150 23 A106 106 0 1 1 112 23" stroke-width="8"/>
+    <path d="M146 36 A93 93 0 1 1 116 36" stroke-width="2.5"/>
+    <path d="M112 23 L120 34 L114 44" stroke-width="3"/>
+  </g>
+  <!-- the axe, one blade snapped off: the haft leans, the lost blade lies at its foot -->
+  <g transform="rotate(-16 128 128)">
+    <rect x="122" y="44" width="12" height="170" rx="5" fill="#e2b85c"/>
+    <path fill="#e2b85c" d="M136 70 C160 60 184 62 202 74 C192 96 192 124 202 146 C184 158 160 160 136 150 Z"/>
+    <path fill="#e2b85c" d="M120 72 L106 68 L112 84 L102 96 L114 104 L104 118 L120 124 Z"/>
+  </g>
+  <path fill="#e2b85c" transform="rotate(68 74 190)" d="M58 168 C66 160 82 160 92 166 C86 180 86 196 92 210 C82 216 66 216 58 208 L66 196 L58 186 Z"/>
+</svg>
