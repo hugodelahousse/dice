@@ -357,7 +357,14 @@ function init() {
   $('#btn-clear').onclick = () => { state.pool = {}; applyPool(); };
   $('#spin').onchange = (e) => (scene.spin = e.target.checked);
   $('#btn-export').onclick = exportModule;
-  $('#panel-toggle').onclick = () => $('#panel').classList.toggle('collapsed');
+  const setPanel = (open) => {
+    $('#app').classList.toggle('panel-closed', !open);
+    const t = $('#panel-toggle'), label = open ? 'Hide panel' : 'Show panel';
+    t.setAttribute('aria-expanded', String(open)); t.setAttribute('aria-label', label); t.title = label;
+    try { localStorage.setItem('forge.panel', open ? 'open' : 'closed'); } catch {}
+  };
+  $('#panel-toggle').onclick = () => setPanel($('#app').classList.contains('panel-closed'));
+  try { if (localStorage.getItem('forge.panel') === 'closed') setPanel(false); } catch {}
   $('#manifest-url').onfocus = (e) => e.target.select();
   $('#set-more').onclick = (e) => {
     const open = $('#set-desc').classList.toggle('open');
