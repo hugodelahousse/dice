@@ -250,6 +250,22 @@ export function lintEffectSpace() {
   return { label: 'effect coordinate space', ok: !bad.length, theme: null, effects: [], errors: bad.map(([n]) => `fx3d.js:${n} uses a world position; use this.local(object, point)`), screenshots: [] };
 }
 
+/** Every fx-<kind>.js is Object.assign'ed onto SetPieces.prototype (fx3d.js), so two effect methods with the same
+ * name silently replace each other: Firebrand's `_dud` once played its paper rocket on Midnight Glass's nat 1s.
+ * Name effect methods (and their helpers) after their kind. */
+export function lintEffectNames() {
+  const files = fs.readdirSync(path.join(docs, 'js')).filter((f) => f === 'fx3d.js' || /^fx-.+\.js$/.test(f));
+  const seen = new Map();
+  for (const f of files) {
+    fs.readFileSync(path.join(docs, 'js', f), 'utf8').split('\n').forEach((l, i) => {
+      const m = l.match(/^ {2}(?:async )?(_[A-Za-z0-9_]+)\s*\(/);
+      if (m) (seen.get(m[1]) || seen.set(m[1], []).get(m[1])).push(`${f}:${i + 1}`);
+    });
+  }
+  const dupes = [...seen].filter(([, at]) => at.length > 1);
+  return { label: 'effect method names', ok: !dupes.length, theme: null, effects: [], errors: dupes.map(([n, at]) => `${n} is defined in ${at.join(' and ')}: one replaces the other; prefix it with its kind`), screenshots: [] };
+}
+
 export async function test({ pos, opt, log }) {
   const index = readIndex();
   const ids = pos.length ? pos : opt.only ? String(opt.only).split(',') : index.map((t) => t.id);
@@ -260,7 +276,7 @@ export async function test({ pos, opt, log }) {
   try {
     const t0 = Date.now();
     results = await Promise.all([rt.fixture(), ...ids.map((id) => rt.theme(id))]);
-    results.push(lintEffectSpace());
+    results.push(lintEffectSpace(), lintEffectNames());
     for (const r of results) log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.label.padEnd(30)} theme="${r.theme ?? ''}" effects=[${r.effects.join(', ')}]${r.errors.length ? '\n      errors: ' + r.errors.join(' | ') : ''}`);
     const passed = results.filter((r) => r.ok).length;
     log(`\n${passed}/${results.length} passed in ${((Date.now() - t0) / 1000).toFixed(0)} s. Screenshots in ${path.relative(process.cwd(), rt.outDir) || '.'}/`);

@@ -81,8 +81,8 @@ select { width: 100%; min-width: 0; font: inherit; color: var(--text); backgroun
 .switch input:checked::after { transform: translateX(14px); background: var(--accent); }
 
 /* closed by default: how to install, how to make your own */
-.disclosure { border-top: 1px solid var(--border); padding-block: 14px 2px; }
-#panel > .disclosure + .disclosure { margin-top: -22px; }
+.disclosure { padding: 0; }
+#panel > .disclosure + .disclosure { margin-top: -8px; } /* the two read as one group: 14px apart, not the panel's 22 */
 .disclosure summary { cursor: pointer; font: 700 14px/1.3 var(--display); list-style: none; display: flex; align-items: center; gap: 8px; }
 .disclosure summary::-webkit-details-marker { display: none; }
 .disclosure summary::before { content: "+"; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); font-size: 15px; transition: transform .2s; }
