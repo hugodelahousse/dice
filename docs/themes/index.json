@@ -1,5 +1,11 @@
 [
   {
+    "id": "aja-fist-of-the-clouds",
+    "name": "Aja — Fist of the Clouds",
+    "file": "aja/fist-of-the-clouds.json",
+    "group": "Heroes"
+  },
+  {
     "id": "fenwick-firebrand",
     "name": "Fenwick — Firebrand",
     "file": "fenwick/firebrand.json",

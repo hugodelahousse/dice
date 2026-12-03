@@ -12,6 +12,7 @@ import { fxLegoless } from './fx-legoless.js';
 import { fxDunamancy } from './fx-dunamancy.js';
 import { fxFireworkglass } from './fx-fireworkglass.js';
 import { fxFirebrand } from './fx-firebrand.js';
+import { fxAja } from './fx-aja.js';
 
 // ---------- emblem-style art (single colour, recoloured per theme) ----------
 const ART = {
@@ -2254,4 +2255,4 @@ export { buildFist, buildWarhammer };
 export const fxKit = { THREE, rand, ease, clamp01, logDepthShader, glowMat, polyTube, jagged, screenUp, buildWarhammer, buildRapier, buildFist, mergeGeometries, lightBlend, ghostMaterial, setGroupOpacity, addDepthPrepass, artTexture, tintedTexture, waxSealTexture, sunTexture, streakTexture, FX_NOISE,
   flameMaterial, ferretGeometry: () => ferretGeometry };
 // per-set crit / fumble set pieces
-Object.assign(SetPieces.prototype, fxElandar, fxYashid, fxMarxim, fxLegoless, fxDunamancy, fxFireworkglass, fxFirebrand);
+Object.assign(SetPieces.prototype, fxElandar, fxYashid, fxMarxim, fxLegoless, fxDunamancy, fxFireworkglass, fxFirebrand, fxAja);

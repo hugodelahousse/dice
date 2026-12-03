@@ -16,6 +16,7 @@ import { nightveil } from './matter-legoless.js';
 import { dunamancy } from './matter-dunamancy.js';
 import { fireworkglass } from './matter-fireworkglass.js';
 import { firebrand } from './matter-firebrand.js';
+import { aja } from './matter-aja.js';
 
 // ---------- shared ----------
 
@@ -1205,6 +1206,6 @@ function force(poly, o, geometry) {
   return g;
 }
 
-export const MATTER = { acid, frost, necrotic, fire, arc, stormcloud, force, psyche, panels, gale, codex, oath, nightveil, dunamancy, fireworkglass, firebrand };
+export const MATTER = { acid, frost, necrotic, fire, arc, stormcloud, force, psyche, panels, gale, codex, oath, nightveil, dunamancy, fireworkglass, firebrand, aja };
 // the building blocks, for builders that live in their own modules
 export { shapeUniforms, SHAPE, HASH, track, restMeter, levelFrame, inside, floorDepth, volume, skin, cloud, wispTexture, flakeTexture, blobGeometry, shell, bloom, halo, rnd };
