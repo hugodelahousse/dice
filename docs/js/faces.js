@@ -160,6 +160,27 @@ function labelImageFor(assets, type, value) {
 
 /** Widest a text label may be, in units of the face's fit radius (SHAPES imageFit): a little under its diameter. */
 const LABEL_FIT = 1.35;
+/** Share of the face's width (at the label's own height) a text label may fill: the rest is margin to the edges. */
+export const FACE_FILL = 0.76;
+
+/**
+ * How wide a label of height h centred at (x, y) can be and stay inside the face polygon (all in the same units):
+ * the narrowest of the face's widths at its top, middle and bottom, measured both ways from x.
+ */
+export function roomOnFace(poly, x, y, h) {
+  const cx = poly.reduce((a, p) => a + p[0], 0) / poly.length, cy = poly.reduce((a, p) => a + p[1], 0) / poly.length;
+  const pts = [...poly].sort((a, b) => Math.atan2(a[1] - cy, a[0] - cx) - Math.atan2(b[1] - cy, b[0] - cx));
+  let room = Infinity;
+  for (const yy of [y - h / 2, y, y + h / 2]) {
+    const xs = [];
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i], b = pts[(i + 1) % pts.length];
+      if (a[1] !== b[1] && (a[1] - yy) * (b[1] - yy) <= 0) xs.push(a[0] + ((yy - a[1]) / (b[1] - a[1])) * (b[0] - a[0]));
+    }
+    room = Math.min(room, xs.length < 2 ? 0 : 2 * Math.min(x - Math.min(...xs), Math.max(...xs) - x));
+  }
+  return Math.max(0, room);
+}
 
 function fontPx(theme, type, size) {
   const shape = shapeOf(type);
@@ -173,8 +194,9 @@ function fontPx(theme, type, size) {
 /**
  * Draws one label (text or image) centred at (x,y) with rotation, onto ctx.
  * mode: 'color' (normal), 'mask' (white glyph for emissive maps)
+ * face: { poly (0–1 cell units), cell (px) }: the face's outline, so text numerals are fitted inside it
  */
-function drawLabel(ctx, theme, assets, type, value, x, y, rot, px, mode, imagePx = px * 1.6) {
+function drawLabel(ctx, theme, assets, type, value, x, y, rot, px, mode, imagePx = px * 1.6, face = null) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(rot);
@@ -224,9 +246,17 @@ function drawLabel(ctx, theme, assets, type, value, x, y, rot, px, mode, imagePx
   let m = ctx.measureText(text);
   // never wider than the face allows (two-digit d100 labels in a wide font ran off their kite faces): shrink to fit the
   // same circle that custom images fit in
-  const maxW = imagePx * LABEL_FIT;
-  if (m.width > maxW) {
-    px *= maxW / m.width;
+  let maxW = imagePx * LABEL_FIT;
+  // and never closer to the face's edges than its margin, at the numeral's own height: a kite or a triangle narrows
+  // toward its tip, so a wide label high on the face reaches its sloping sides long before the fit circle's edge
+  const outlinePx = theme.outline && theme.outline !== 'none' ? px * (theme.outlineWidth ?? 0.06) * 2 : 0;
+  if (face?.poly) {
+    const h = (m.actualBoundingBoxAscent || px * 0.7) + (m.actualBoundingBoxDescent || 0) + outlinePx;
+    const room = roomOnFace(face.poly.map(([u, v]) => [u * face.cell, v * face.cell]), x, y, h) * FACE_FILL;
+    maxW = Math.min(maxW, room);
+  }
+  if (m.width + outlinePx > maxW) {
+    px *= maxW / (m.width + outlinePx);
     ctx.font = `${theme.font.weight} ${px}px "${theme.font.family}", Georgia, serif`;
     m = ctx.measureText(text);
   }
@@ -314,7 +344,7 @@ function faceLabels(dieGeo, type, faceIndex, assets, theme) {
   // a theme can move the numeral along the face's up axis (e.g. to sit in the middle of a framed panel)
   const off = theme?.labelOffset?.[type] ?? theme?.labelOffset?.[shapeOf(type)];
   const y = centre ? 0.5 : off != null ? 0.5 - off * 0.5 : f.labelCenter.y;
-  return [{ value: f.value, x: f.labelCenter.x, y, rot: 0 }];
+  return [{ value: f.value, x: f.labelCenter.x, y, rot: 0, poly: f.poly || null }];
 }
 
 /**
@@ -337,14 +367,14 @@ export function renderFace(theme, assets, dieGeo, type, faceIndex, size = 512) {
   const px = fontPx(theme, type, size);
   const labels = faceLabels(dieGeo, type, faceIndex, assets, theme);
   const ipx = SHAPES[shapeOf(type)].imageFit * size;
-  for (const l of labels) drawLabel(ctx, theme, assets, type, l.value, l.x * size, l.y * size, l.rot, px, 'color', ipx);
+  for (const l of labels) drawLabel(ctx, theme, assets, type, l.value, l.x * size, l.y * size, l.rot, px, 'color', ipx, { poly: l.poly, cell: size });
   let emissive = null;
   if (theme.emissive) {
     emissive = makeCanvas(size);
     const e = emissive.getContext('2d');
     e.fillStyle = '#000';
     e.fillRect(0, 0, size, size);
-    for (const l of labels) drawLabel(e, theme, assets, type, l.value, l.x * size, l.y * size, l.rot, px, 'mask', ipx);
+    for (const l of labels) drawLabel(e, theme, assets, type, l.value, l.x * size, l.y * size, l.rot, px, 'mask', ipx, { poly: l.poly, cell: size });
   }
   return { map, emissive };
 }
@@ -415,19 +445,19 @@ export function renderAtlas(theme, assets, dieGeo, type, cell = 256) {
       ctx.restore();
     }
     const labels = faceLabels(dieGeo, type, i, assets, theme);
-    for (const l of labels) drawLabel(ctx, theme, assets, type, l.value, l.x * cell, l.y * cell, l.rot, px, 'color', ipx);
+    for (const l of labels) drawLabel(ctx, theme, assets, type, l.value, l.x * cell, l.y * cell, l.rot, px, 'color', ipx, { poly: l.poly, cell });
     ctx.restore();
     if (ectx) {
       ectx.save();
       ectx.translate(x0, y0);
-      for (const l of labels) drawLabel(ectx, theme, assets, type, l.value, l.x * cell, l.y * cell, l.rot, px, 'mask', ipx);
+      for (const l of labels) drawLabel(ectx, theme, assets, type, l.value, l.x * cell, l.y * cell, l.rot, px, 'mask', ipx, { poly: l.poly, cell });
       ectx.restore();
     }
     if (bctx) {
       bctx.save();
       bctx.translate(x0, y0);
       bctx.filter = engraveBevel(theme, px);
-      for (const l of labels) drawLabel(bctx, theme, assets, type, l.value, l.x * cell, l.y * cell, l.rot, px, 'bump', ipx);
+      for (const l of labels) drawLabel(bctx, theme, assets, type, l.value, l.x * cell, l.y * cell, l.rot, px, 'bump', ipx, { poly: l.poly, cell });
       bctx.restore();
     }
   });
@@ -454,7 +484,7 @@ export function renderLabelImage(theme, assets, dieGeo, type, faceIndex, size = 
   const px = fontPx(theme, type, size);
   const ipx = SHAPES[shapeOf(type)].imageFit * size;
   if (mode === 'bump') ctx.filter = engraveBevel(theme, px);
-  for (const l of faceLabels(dieGeo, type, faceIndex, assets, theme)) drawLabel(ctx, theme, assets, type, l.value, l.x * size, l.y * size, l.rot, px, mode, ipx);
+  for (const l of faceLabels(dieGeo, type, faceIndex, assets, theme)) drawLabel(ctx, theme, assets, type, l.value, l.x * size, l.y * size, l.rot, px, mode, ipx, { poly: l.poly, cell: size });
   return c;
 }
 

@@ -1,8 +1,9 @@
 // Export a theme as a Foundry VTT module for Dice So Nice!
 import { getDieGeometry } from './geometry.js';
 import { S as PREVIEW_S } from './scene.js';
-import { renderLabelImage, renderTextureImage, shapeOf, labelText, DIE_TYPES, bodyOpacity } from './faces.js';
+import { renderLabelImage, renderTextureImage, shapeOf, labelText, DIE_TYPES, bodyOpacity, roomOnFace, FACE_FILL } from './faces.js';
 import { MATERIAL_PRESETS } from './materials.js';
+import { DSN_FONT_SCALE } from './dsn/factory.js';
 
 // files copied into the module so effects run inside Dice So Nice (paths relative to docs/js/)
 const RUNTIME_FILES = {
@@ -95,6 +96,44 @@ async function ensureJSZip() {
  * Render one dice set's files into `root` (under `folder`) and return its registration data.
  * setId is the Dice So Nice system / colorset id.
  */
+// A face inside its texture tile on Dice So Nice's own dice (0–1, y down), measured from its published UV layout: the
+// d10 kite has its apex at the top and is widest 77% of the way down; its own numerals sit just above that line.
+const DSN_TILE = {
+  d10: { poly: [[0.508, 0], [0.871, 0.773], [0.508, 0.953], [0.145, 0.773]], labelY: 0.6 },
+};
+
+// A theme's fontScale is relative to Dice Forge's sizes, so it multiplies Dice So Nice's own (DSN_FONT_SCALE) rather
+// than standing in for them. Passed as is, "d100": 0.95 drew d% numerals 27% larger than Dice So Nice's own, and
+// "d6": 0.85 a third smaller.
+
+/**
+ * The colorset's fontScale for text numerals. Dice So Nice draws d10 and d% numerals a third of the face tile tall,
+ * centred 65% of the way down its kite; two-digit d% numerals in a wide font reach the kite's sloping sides there,
+ * so their scale is capped where the widest of them still leaves the same margin as in Dice Forge.
+ */
+function dsnFontScale(theme) {
+  const out = {};
+  for (const t of DIE_TYPES) out[t] = DSN_FONT_SCALE[t] * (theme.fontScale?.[t] ?? 1);
+  const ts = 256, ctx = document.createElement('canvas').getContext('2d');
+  const stroke = theme.outline && theme.outline !== 'none' ? 5 : 0; // its outline is a 5 px stroke
+  const poly = DSN_TILE.d10.poly.map(([u, v]) => [u * ts, v * ts]);
+  for (const type of ['d10', 'd100']) {
+    ctx.font = `${theme.font.weight} ${ts / 3}px "${theme.font.family}", Georgia, serif`;
+    let w = 0, h = 0;
+    for (const v of valuesInOrder(type)) {
+      const m = ctx.measureText(labelText(type, v));
+      w = Math.max(w, m.width);
+      h = Math.max(h, (m.actualBoundingBoxAscent || 0) + (m.actualBoundingBoxDescent || 0));
+    }
+    if (!w) continue;
+    let s = out[type];
+    for (let i = 0; i < 8; i++) s = Math.min(out[type], (roomOnFace(poly, ts / 2, ts * 0.65, s * h + stroke) * FACE_FILL - stroke) / w);
+    out[type] = +Math.max(0.3, s).toFixed(3);
+  }
+  for (const t of DIE_TYPES) out[t] = +out[t].toFixed(3);
+  return out;
+}
+
 function buildSet(root, base, theme, assets, setId, labelMode, folder) {
   labelMode = theme.labelMode || labelMode; // a theme can insist on image labels (lettering effects, special fonts)
   const name = theme.name || setId;
@@ -110,7 +149,10 @@ function buildSet(root, base, theme, assets, setId, labelMode, folder) {
   for (const type of DIE_TYPES) {
     const geo = getDieGeometry(shapeOf(type));
     const preset = { type };
-    const centredFace = (faceIndex) => ({ ...geo, faces: geo.faces.map((f, i) => (i === faceIndex ? { ...f, labelCenter: { x: 0.5, y: 0.5 } } : f)) });
+    // Dice So Nice stretches each label image over the face's whole texture tile, laid out by its own models: so the
+    // label sits where its face is in that tile, fitted inside that face's outline (where we've measured it)
+    const tile = DSN_TILE[shapeOf(type)];
+    const centredFace = (faceIndex) => ({ ...geo, faces: geo.faces.map((f, i) => (i === faceIndex ? { ...f, labelCenter: { x: 0.5, y: tile?.labelY ?? 0.5 }, poly: tile?.poly || null } : f)) });
     if (labelMode === 'image' && type !== 'd4') {
       preset.labels = [];
       if (theme.emissive) preset.emissiveMaps = [];
@@ -191,7 +233,7 @@ function buildSet(root, base, theme, assets, setId, labelMode, folder) {
     texture: texture ? texture.id : 'none',
     material: 'pristine', // base for our material hook (see surface)
     font: theme.font?.family || 'Arial',
-    fontScale: theme.fontScale || {},
+    fontScale: dsnFontScale(theme),
     visibility: 'visible',
   };
   if (theme.texture) colorset.textureComposite = theme.texture.composite || 'source-over';

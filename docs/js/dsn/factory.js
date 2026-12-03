@@ -18,6 +18,11 @@ import { MATERIAL_PRESETS } from '../materials.js';
 
 /** Circumradius of Dice So Nice's dice models per unit of baseScale (measured; d6 edge = 1.042 × baseScale). */
 export const DSN_RADIUS = { d2: 0.909, d4: 1.161, d6: 0.878, d8: 0.978, d10: 0.877, d12: 0.891, d14: 0.873, d16: 0.788, d20: 0.985, d24: 0.936, d30: 1.068 };
+/**
+ * Dice So Nice's own numeral size per die type: its defaults, which a colorset's fontScale replaces (not multiplies).
+ * Dice Forge's fontScale is relative to its own sizes, so the two convert through these.
+ */
+export const DSN_FONT_SCALE = { d4: 1, d6: 1.3, d8: 1.1, d10: 1, d12: 1.1, d20: 1, d100: 0.75 };
 /** Dice So Nice's d6 edge per unit of baseScale. */
 export const DSN_D6_EDGE = 1.042;
 /** Its default (and initial) baseScale, before the board computes one from the screen: a 16 mm d6. */
