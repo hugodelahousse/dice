@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- Vorthug's nat 1: all that build-up for a cantrip. The well gone slack (a broken, dashed ring), a sad little
+       candle flame where the collapsed star should be, and his three prestidigitation stones dropped below it. -->
+  <circle cx="128" cy="112" r="70" fill="none" stroke="#e2b85c" stroke-width="10" stroke-linecap="round" stroke-dasharray="20 18"/>
+  <g fill="#e2b85c">
+    <!-- the flame: small, a little lopsided, with its inner tongue cut out -->
+    <path transform="translate(128 112) scale(1.65) translate(-128 -125)" fill-rule="evenodd" d="M128 98 C122 112 112 120 112 134 C112 145 119 152 128 152 C137 152 144 145 144 134 C144 124 136 118 133 108 C131 114 129 118 126 120 C127 112 128 106 128 98 Z M128 150 C122 150 120 145 120 140 C120 133 126 129 128 122 C131 129 136 133 136 140 C136 145 133 150 128 150 Z"/>
+    <!-- the stones, fallen and lying in a row -->
+    <ellipse cx="88" cy="214" rx="20" ry="12" transform="rotate(-10 88 214)"/>
+    <ellipse cx="129" cy="222" rx="17" ry="11"/>
+    <ellipse cx="170" cy="212" rx="19" ry="12" transform="rotate(14 170 212)"/>
+  </g>
+</svg>

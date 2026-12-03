@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- Vorthug's nat 20: the gravity well. A collapsed star (a ring of light round nothing) with its disc tilted
+       across it, the far side's light bent up over the top, and motes spiralling in. Big and bold: it has to read
+       through the glass and the well inside the die. -->
+  <defs>
+    <!-- the disc: a tilted annulus, thick at the sides and thin front and back -->
+    <path id="disc" fill-rule="evenodd" d="M16 128 A112 27 0 1 0 240 128 A112 27 0 1 0 16 128 Z M60 128 A68 14 0 1 1 196 128 A68 14 0 1 1 60 128 Z"/>
+    <clipPath id="far"><rect x="0" y="0" width="256" height="129"/></clipPath>
+    <clipPath id="near"><rect x="0" y="128" width="256" height="128"/></clipPath>
+    <!-- the far half vanishes behind the well and its bent light -->
+    <mask id="behind"><rect width="256" height="256" fill="#fff"/><circle cx="128" cy="128" r="76" fill="#000"/></mask>
+    <!-- the near half passes in front of the well: cut a gap round it -->
+    <mask id="infront"><rect width="256" height="256" fill="#fff"/>
+      <g transform="rotate(-14 128 128)" clip-path="url(#near)"><use href="#disc" fill="#000" stroke="#000" stroke-width="14"/></g>
+    </mask>
+  </defs>
+  <g fill="#e2b85c">
+    <!-- far half of the disc, hidden behind the well -->
+    <g mask="url(#behind)"><g transform="rotate(-14 128 128)" clip-path="url(#far)"><use href="#disc"/></g></g>
+    <!-- the far side's light bent up over the top of the well -->
+    <path d="M62 120 A66 66 0 0 1 194 120" fill="none" stroke="#e2b85c" stroke-width="10" stroke-linecap="round" transform="rotate(-14 128 128)"/>
+    <!-- the well: a ring of light round nothing -->
+    <circle cx="128" cy="128" r="43" fill="none" stroke="#e2b85c" stroke-width="13" mask="url(#infront)"/>
+    <!-- near half of the disc, across the front -->
+    <g transform="rotate(-14 128 128)" clip-path="url(#near)"><use href="#disc"/></g>
+    <!-- motes falling in -->
+    <circle cx="44" cy="58" r="8"/><circle cx="64" cy="44" r="6"/><circle cx="84" cy="36" r="4"/>
+    <circle cx="212" cy="198" r="8"/><circle cx="192" cy="212" r="6"/><circle cx="172" cy="220" r="4"/>
+  </g>
+</svg>

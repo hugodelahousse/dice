@@ -1,0 +1,53 @@
+{
+  "id": "dm-clara-death-ward",
+  "name": "DM — Clara's Death Ward",
+  "description": "For the DM: a die made of Queen Clara's death ward. Deep royal amethyst holding her abjuration rune at the heart, beating like a pulse inside three turning ward circles of platinum light; ripples of rings run over the skin when the ward is tested, and platinum glints on every edge. A nat 20 is a killing blow turned aside, then a coronation; a nat 1, the crown slips.",
+  "category": "Puck offs · DM",
+  "foreground": "#ece8f4",
+  "background": "#ddd2f2",
+  "outline": "none",
+  "edge": "none",
+  "material": "glass",
+  "surface": {
+    "transmission": 1,
+    "roughness": 0.06,
+    "thickness": 1.4,
+    "ior": 1.5,
+    "attenuationColor": "#b79be8",
+    "attenuationDistance": 2.6
+  },
+  "engrave": { "depth": 6, "bevel": 0.5 },
+  "gild": { "roughness": 0.18 },
+  "font": {
+    "family": "Cinzel Decorative",
+    "weight": 700,
+    "url": "https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700&display=swap"
+  },
+  "fontScale": { "d20": 0.95, "d6": 1.0 },
+  "underline69": true,
+  "sculpt": [
+    { "kind": "deathward", "signet": false }
+  ],
+  "labels": {
+    "d20": {
+      "20": { "src": "assets/clara-nat20.svg" },
+      "1": { "src": "assets/clara-nat1.svg" }
+    }
+  },
+  "effects": {
+    "crit": {
+      "preset": "claraDeathWard",
+      "dice": ["d20"],
+      "value": "max",
+      "colors": ["#ffffff", "#d9c6ff", "#9b6bff", "#e4e7ec"]
+    },
+    "fumble": {
+      "preset": ["claraCrownSlip", "claraWardFizzle"],
+      "dice": ["d20"],
+      "value": "min",
+      "colors": ["#9a8cb8", "#5c4f78"]
+    }
+  },
+  "stageBackground": "#120d1a",
+  "opacity": 1
+}
