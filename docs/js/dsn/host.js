@@ -3,7 +3,7 @@
 // - Foundry-ish globals (Hooks, game, foundry, CONFIG, ui) and a game.dice3d stand-in collect what the pack registers
 // - registrations are converted into Dice Forge themes; special effects (DiceSFX classes) are kept to run in our scene
 import { DiceSystem } from './api.js';
-import { DiceFactoryStandIn } from './factory.js';
+import { DiceFactoryStandIn, DSN_FONT_SCALE } from './factory.js';
 
 const SITE = new URL('../../', import.meta.url); // site root (where index.html and sw.js live)
 const CACHE = 'dsn-packs-v1';
@@ -271,7 +271,8 @@ function toThemes(dice3d, packId, manifest, warnings, only = null) {
       edge: cs.edge && cs.edge !== 'none' ? first(cs.edge) : 'none',
       material: !cs.material || cs.material === 'auto' ? 'plastic' : cs.material,
       font: { family: presets.find((p) => p.font)?.font || cs.font || 'Arial', weight: 'normal' },
-      fontScale: cs.fontScale || {},
+      // Dice So Nice's fontScale replaces its own per-die sizes; ours is relative to Dice Forge's: convert
+      fontScale: Object.fromEntries(Object.entries(cs.fontScale || {}).filter(([t, v]) => DSN_FONT_SCALE[t] && v > 0).map(([t, v]) => [t, v / DSN_FONT_SCALE[t]])),
       labels: {},
       texts: {},
       dsn: { pack: packId, system: system.id },

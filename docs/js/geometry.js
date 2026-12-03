@@ -181,7 +181,9 @@ export const SHAPES = {
   d4: { radius: 1.45, labelScale: 0.25, imageFit: 0.12, chamfer: 0.05 },
   d6: { radius: 1.25, labelScale: 0.44, imageFit: 0.3, chamfer: 0.09 },
   d8: { radius: 1.15, labelScale: 0.36, imageFit: 0.21, labelOffset: -0.08, chamfer: 0.07 },
-  d10: { radius: 1.1, labelScale: 0.31, imageFit: 0.17, labelOffset: 0.2, chamfer: 0.06 },
+  // d10 kites: the numeral sits in the middle of the kite, in its wide part (where Dice So Nice's own d10 has it), not
+  // up toward the apex where two-digit d% labels ran into the sloping sides
+  d10: { radius: 1.1, labelScale: 0.31, imageFit: 0.17, labelOffset: 0, chamfer: 0.06 },
   d12: { radius: 1.2, labelScale: 0.4, imageFit: 0.34, chamfer: 0.07 },
   d20: { radius: 1.25, labelScale: 0.34, imageFit: 0.21, labelOffset: -0.08, chamfer: 0.06 },
 };
@@ -252,6 +254,11 @@ export function getDieGeometry(shape) {
     f.frame = { up: upDir, right, R };
     // label offset from area-ish centroid for kites
     f.labelCenter = { x: 0.5, y: 0.5 - (cfg.labelOffset || 0) * 0.5 };
+    // the face's outline in its label cell (0–1, y down, as faces.js draws): labels are fitted inside it
+    f.poly = f.verts.map((m) => {
+      const d = new THREE.Vector3().subVectors(verts[m], c);
+      return [0.5 + (d.dot(right) / (2 * R)) * CELL_INSET, 0.5 - (d.dot(upDir) / (2 * R)) * CELL_INSET];
+    });
     if (shape === 'd4') {
       // three corner labels: position in uv + rotation
       f.cornerLabels = f.verts.map((m) => {
@@ -277,6 +284,7 @@ export function getDieGeometry(shape) {
       normal: f.normal.clone(),
       up: f.frame.up.clone(),
       labelCenter: f.labelCenter,
+      poly: f.poly,
       cornerLabels: f.cornerLabels,
     })),
     vertexValues,
