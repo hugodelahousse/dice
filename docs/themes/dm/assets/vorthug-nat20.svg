@@ -1,58 +1,30 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
-  <!-- Vorthug's nat 20: Vorthug as the archmage he really was (Ruthov, Varkasel's apprentice). A bald orc in a
-       high robe with pauldrons, eyes like slits of light, his halo of runes behind him and his staff's crystal raised
-       beside him. Gaps are cut (masks), never drawn in a second colour, so it gilds as one metal. -->
+  <!-- Vorthug's nat 20: the gravity well. A collapsed star (a ring of light round nothing) with its disc tilted
+       across it, the far side's light bent up over the top, and motes spiralling in. Big and bold: it has to read
+       through the glass and the well inside the die. -->
   <defs>
-    <path id="head" d="M128 40 C156 40 170 58 171 84 L173 106 C175 128 168 148 156 160 C150 166 146 170 146 176 L146 196 L110 196 L110 176 C110 170 106 166 100 160 C88 148 81 128 83 106 L85 84 C86 58 100 40 128 40 Z"/>
-    <path id="ears" d="M87 86 L44 58 L56 98 L85 116 Z M169 86 L212 58 L200 98 L171 116 Z"/>
-    <path id="robe" d="M26 256 C28 222 54 198 98 188 L128 200 L158 188 C202 198 228 222 230 256 Z"/>
-    <g id="staff"><rect x="214" y="66" width="10" height="190" rx="4"/><path d="M219 14 L236 42 L219 72 L202 42 Z"/></g>
-    <path id="tusks" d="M103 157 C99 147 98 138 101 127 C108 136 111 146 111 157 Z M153 157 C157 147 158 138 155 127 C148 136 145 146 145 157 Z"/>
-    <!-- behind everything: the halo loses a band round the head, ears, robe and staff -->
-    <mask id="m-halo"><rect width="256" height="256" fill="#fff"/>
-      <g fill="#000" stroke="#000" stroke-width="16" stroke-linejoin="round"><use href="#head"/><use href="#ears"/><use href="#robe"/><use href="#staff"/></g>
-    </mask>
-    <!-- the robe gives way round the head and the staff -->
-    <mask id="m-robe"><rect width="256" height="256" fill="#fff"/>
-      <g fill="#000" stroke="#000" stroke-width="10" stroke-linejoin="round"><use href="#head"/><use href="#staff"/></g>
-      <g fill="none" stroke="#000" stroke-width="5" stroke-linecap="round">
-        <path d="M112 196 L128 232 L144 196"/>
-        <path d="M40 222 C58 200 80 194 100 197"/><path d="M216 222 C198 200 176 194 156 197"/>
-        <path d="M60 256 C62 238 70 226 82 218"/><path d="M196 256 C194 238 186 226 174 218"/>
-      </g>
-    </mask>
-    <!-- the face: brows, eyes, nose, mouth, and a gap round the tusks -->
-    <mask id="m-face"><rect width="256" height="256" fill="#fff"/>
-      <g fill="#000"><path d="M97 101 L121 107 L119 114 L99 110 Z"/><path d="M159 101 L135 107 L137 114 L157 110 Z"/></g>
-      <g fill="none" stroke="#000" stroke-linecap="round" stroke-width="5">
-        <path d="M92 92 L123 99"/><path d="M164 92 L133 99"/>
-        <path d="M120 133 L126 136"/><path d="M136 133 L130 136"/>
-        <path d="M116 152 Q128 157 140 152"/>
-        <path d="M110 196 L110 178"/><path d="M146 196 L146 178"/>
-        <path d="M58 72 L82 98"/><path d="M198 72 L174 98"/>
-      </g>
-      <use href="#tusks" fill="#000" stroke="#000" stroke-width="7" stroke-linejoin="round"/>
-    </mask>
-    <mask id="m-crystal"><rect width="256" height="256" fill="#fff"/>
-      <path d="M219 24 L219 62 M207 42 L231 42" stroke="#000" stroke-width="3.5"/>
+    <!-- the disc: a tilted annulus, thick at the sides and thin front and back -->
+    <path id="disc" fill-rule="evenodd" d="M16 128 A112 27 0 1 0 240 128 A112 27 0 1 0 16 128 Z M60 128 A68 14 0 1 1 196 128 A68 14 0 1 1 60 128 Z"/>
+    <clipPath id="far"><rect x="0" y="0" width="256" height="129"/></clipPath>
+    <clipPath id="near"><rect x="0" y="128" width="256" height="128"/></clipPath>
+    <!-- the far half vanishes behind the well and its bent light -->
+    <mask id="behind"><rect width="256" height="256" fill="#fff"/><circle cx="128" cy="128" r="76" fill="#000"/></mask>
+    <!-- the near half passes in front of the well: cut a gap round it -->
+    <mask id="infront"><rect width="256" height="256" fill="#fff"/>
+      <g transform="rotate(-14 128 128)" clip-path="url(#near)"><use href="#disc" fill="#000" stroke="#000" stroke-width="14"/></g>
     </mask>
   </defs>
   <g fill="#e2b85c">
-    <!-- the halo of runes -->
-    <g mask="url(#m-halo)" fill="none" stroke="#e2b85c">
-      <circle cx="128" cy="106" r="88" stroke-width="7"/>
-      <circle cx="128" cy="106" r="99" stroke-width="2.5"/>
-      <g stroke-width="5" stroke-linecap="round">
-        <path d="M128 4 L128 16"/><path d="M57 35 L65 43"/><path d="M199 35 L191 43"/>
-        <path d="M27 106 L39 106"/><path d="M229 106 L217 106"/>
-      </g>
-    </g>
-    <use href="#robe" mask="url(#m-robe)"/>
-    <g mask="url(#m-face)"><use href="#head"/><use href="#ears"/></g>
-    <use href="#tusks"/>
-    <rect x="214" y="66" width="10" height="190" rx="4"/>
-    <path d="M219 14 L236 42 L219 72 L202 42 Z" mask="url(#m-crystal)"/>
-    <!-- light off the crystal -->
-    <g stroke="#e2b85c" stroke-width="4" stroke-linecap="round"><path d="M219 2 L219 6"/><path d="M244 42 L249 42"/><path d="M194 42 L189 42"/><path d="M238 20 L242 16"/><path d="M200 20 L196 16"/></g>
+    <!-- far half of the disc, hidden behind the well -->
+    <g mask="url(#behind)"><g transform="rotate(-14 128 128)" clip-path="url(#far)"><use href="#disc"/></g></g>
+    <!-- the far side's light bent up over the top of the well -->
+    <path d="M62 120 A66 66 0 0 1 194 120" fill="none" stroke="#e2b85c" stroke-width="10" stroke-linecap="round" transform="rotate(-14 128 128)"/>
+    <!-- the well: a ring of light round nothing -->
+    <circle cx="128" cy="128" r="43" fill="none" stroke="#e2b85c" stroke-width="13" mask="url(#infront)"/>
+    <!-- near half of the disc, across the front -->
+    <g transform="rotate(-14 128 128)" clip-path="url(#near)"><use href="#disc"/></g>
+    <!-- motes falling in -->
+    <circle cx="44" cy="58" r="8"/><circle cx="64" cy="44" r="6"/><circle cx="84" cy="36" r="4"/>
+    <circle cx="212" cy="198" r="8"/><circle cx="192" cy="212" r="6"/><circle cx="172" cy="220" r="4"/>
   </g>
 </svg>
