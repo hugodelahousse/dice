@@ -4,6 +4,7 @@ import { S as PREVIEW_S } from './scene.js';
 import { renderLabelImage, renderTextureImage, shapeOf, labelText, DIE_TYPES, bodyOpacity, roomOnFace, FACE_FILL } from './faces.js';
 import { MATERIAL_PRESETS } from './materials.js';
 import { DSN_FONT_SCALE } from './dsn/factory.js';
+import { slug, moduleIdFor, effectLabel } from './naming.js';
 
 // files copied into the module so effects run inside Dice So Nice (paths relative to docs/js/)
 const RUNTIME_FILES = {
@@ -11,7 +12,26 @@ const RUNTIME_FILES = {
   'scripts/js/fx3d.js': './fx3d.js',
   'scripts/js/particles.js': './particles.js',
   'scripts/js/sculpt.js': './sculpt.js',
+  'scripts/js/sculpt-elements.js': './sculpt-elements.js',
   'scripts/js/matter.js': './matter.js',
+  'scripts/js/matter-acid.js': './matter-acid.js',
+  'scripts/js/matter-frost.js': './matter-frost.js',
+  'scripts/js/matter-necrotic.js': './matter-necrotic.js',
+  'scripts/js/matter-fire.js': './matter-fire.js',
+  'scripts/js/matter-arc.js': './matter-arc.js',
+  'scripts/js/matter-stormcloud.js': './matter-stormcloud.js',
+  'scripts/js/matter-force.js': './matter-force.js',
+  'scripts/js/fx-classic.js': './fx-classic.js',
+  'scripts/js/fx-gryphon.js': './fx-gryphon.js',
+  'scripts/js/fx-fire.js': './fx-fire.js',
+  'scripts/js/fx-arc.js': './fx-arc.js',
+  'scripts/js/fx-stormcloud.js': './fx-stormcloud.js',
+  'scripts/js/fx-force.js': './fx-force.js',
+  'scripts/js/fx-panels.js': './fx-panels.js',
+  'scripts/js/fx-acid.js': './fx-acid.js',
+  'scripts/js/fx-frost.js': './fx-frost.js',
+  'scripts/js/fx-necrotic.js': './fx-necrotic.js',
+  'scripts/js/fx-psyche.js': './fx-psyche.js',
   'scripts/js/matter-psyche.js': './matter-psyche.js',
   'scripts/js/matter-panels.js': './matter-panels.js',
   'scripts/js/matter-elandar.js': './matter-elandar.js',
@@ -47,16 +67,7 @@ function triggerResults(cfg, fallback) {
   return dice.map((d) => ({ diceType: d, onResult: (v === 'max' ? [sides[d]] : v === 'min' ? [1] : v).map(String) }));
 }
 
-const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'custom-dice';
-/** The Foundry module id a single theme exports as (and its release manifest is named after). */
-export const moduleIdFor = (theme) => slug(theme.id || theme.name) + '-dice';
-
-/** What players call an effect: "Crit" on a natural 20, "Max damage" when it fires on the top face of damage dice. */
-export function effectLabel(cfg, kind) {
-  const dice = cfg?.dice || ['d20'], v = cfg?.value ?? (kind === 'crit' ? 'max' : 'min');
-  if (kind === 'crit' && v === 'max' && !(dice.length === 1 && dice[0] === 'd20')) return 'Max damage';
-  return kind === 'crit' ? 'Crit' : 'Fumble';
-}
+export { moduleIdFor, effectLabel };
 
 // toDataURL is synchronous; toBlob can stall while a WebGL loop is running.
 function png(c) {

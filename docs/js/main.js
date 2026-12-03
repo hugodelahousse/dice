@@ -1,6 +1,6 @@
 import { DiceScene } from './scene.js';
 import { normalizeTheme, loadThemeAssets } from './faces.js';
-import { buildDsnModule, moduleIdFor, effectLabel } from './export-dsn.js';
+import { moduleIdFor, effectLabel } from './naming.js';
 import { installFpsMeter } from './fps.js';
 
 const $ = (s) => document.querySelector(s);
@@ -344,6 +344,7 @@ async function exportModule() {
   try {
     status.textContent = 'Rendering labels…';
     const assets = await loadThemeAssets(state.theme, state.themeBase);
+    const { buildDsnModule } = await import('./export-dsn.js'); // only when exporting (pages without the export leave it out)
     const { blob, filename } = await buildDsnModule(state.theme, assets, { labelMode: 'text' });
     status.textContent = (await saveFile(blob, filename))
       ? `Saved ${filename}. Unzip it into Foundry's Data/modules folder, then enable it.`

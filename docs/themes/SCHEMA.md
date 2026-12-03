@@ -69,7 +69,7 @@ Dice So Nice! colorset + dice presets when exported.
     { "kind": "waves", "color": "#cfe6ff" },            // thunder: shockwaves booming out, two beats at a time
     { "kind": "vortex", "colors": ["#7dff9b", "#b27dff"] }, // motes spiralling into a dark heart
     { "kind": "rays", "color": "#ffe6a8" },             // holy rays breathing out of a bright heart
-    // dice MADE of an element (docs/js/matter.js); pair with a transmissive body for acid and frost:
+    // dice MADE of an element (docs/js/matter-<kind>.js); pair with a transmissive body for acid and frost:
     { "kind": "acid" },      // caustic ooze: churning sludge and rising bubbles inside, a wobbling liquid skin with drips
                              //   running downhill, fumes, a puddle that spreads while the die rests
                              //   ("colors" [hi, glow, body, deep], "drips" 0–1, "wobble", "bubbles", "fumes")

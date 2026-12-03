@@ -245,12 +245,16 @@ export async function roundtrip({ jobs = 6, swiftshader = false, outDir = path.j
 /** Effects draw inside a scaled group, so three.js world positions are not effect positions: effect code must use
  * SetPieces.local() instead of getWorldPosition / localToWorld (this put sparks in the wrong place once). */
 export function lintEffectSpace() {
-  const src = fs.readFileSync(path.join(docs, 'js/fx3d.js'), 'utf8').split('\n');
-  const bad = src.map((l, i) => [i + 1, l]).filter(([, l]) => /\.(getWorldPosition|localToWorld|getWorldQuaternion)\(/.test(l) && !l.trim().startsWith('*') && !l.trim().startsWith('//'));
-  return { label: 'effect coordinate space', ok: !bad.length, theme: null, effects: [], errors: bad.map(([n]) => `fx3d.js:${n} uses a world position; use this.local(object, point)`), screenshots: [] };
+  // fx3d.js and the set-piece classes split out of it (`export class Fx…`); the per-set fx-<kind>.js objects feed
+  // world positions to their shaders on purpose
+  const js = path.join(docs, 'js');
+  const files = fs.readdirSync(js).filter((f) => f === 'fx3d.js' || (/^fx-.+\.js$/.test(f) && /^export class Fx/m.test(fs.readFileSync(path.join(js, f), 'utf8'))));
+  const bad = files.flatMap((f) => fs.readFileSync(path.join(js, f), 'utf8').split('\n').map((l, i) => [f, i + 1, l]))
+    .filter(([, , l]) => /\.(getWorldPosition|localToWorld|getWorldQuaternion)\(/.test(l) && !l.trim().startsWith('*') && !l.trim().startsWith('//'));
+  return { label: 'effect coordinate space', ok: !bad.length, theme: null, effects: [], errors: bad.map(([f, n]) => `${f}:${n} uses a world position; use this.local(object, point)`), screenshots: [] };
 }
 
-/** Every fx-<kind>.js is Object.assign'ed onto SetPieces.prototype (fx3d.js), so two effect methods with the same
+/** Every fx-<kind>.js is mixed into SetPieces.prototype (fx3d.js), so two effect methods with the same
  * name silently replace each other: Firebrand's `_dud` once played its paper rocket on Midnight Glass's nat 1s.
  * Name effect methods (and their helpers) after their kind. */
 export function lintEffectNames() {

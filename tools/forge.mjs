@@ -109,13 +109,13 @@ fumble, and download the Dice So Nice module. Use it instead of \`link\` wheneve
 the theme has its own code, or its link is too long. The first theme is the one the page opens on.`,
     options: {
       title: o('string', 'text', 'page title', '"<theme name> — Dice Forge"'),
-      artifact: o('bool', null, 'for a claude.ai artifact: no <html>/<body> wrapper (the host adds one); the module saves through the viewer\'s "downloads" capability, so publish it with capabilities { downloads: true }'),
+      artifact: o('bool', null, 'for a claude.ai artifact: a folder of plain files instead (index.html, app.js with only the kind modules these sets use, unminified; three.js from jsDelivr; the themes and their images; no Foundry export). Publish index.html with the other files as `files`; it prints how many lines there are to read first'),
       'no-export': o('bool', null, 'leave out the Foundry export (a smaller page; the button is hidden)'),
       fumbles: o('list', 'preset,preset…', 'also one entry per fumble preset (the theme with that fumble forced), to compare them in one page'),
       crits: o('list', 'preset,preset…', 'the same for crit presets'),
       out: VIEW.out, dir: VIEW.dir,
     },
-    prints: 'the HTML path, then the theme count and size. --json: { file, bytes, themes, defaultTheme }',
+    prints: 'the HTML path, then the theme count and size (--artifact: the folder, its files and the lines to read). --json: { file, bytes, themes, defaultTheme } (--artifact: { dir, files, lines, left, themes, defaultTheme })',
     examples: ['bun forge site fenwick-firebrand', 'bun forge site docs/themes/aja/aja.json --out aja.html', 'bun forge site fenwick-firebrand --artifact --fumbles backfire,ferretSneeze,blowOnCoals'],
   },
   new: {
