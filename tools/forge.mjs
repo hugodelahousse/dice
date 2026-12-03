@@ -8,6 +8,7 @@ import * as checks from './forge/checks.mjs';
 import * as themes from './forge/themes.mjs';
 import { serve } from './forge/serve.mjs';
 import { publish } from './forge/publish.mjs';
+import { site } from './forge/site.mjs';
 
 // ---------- options shared by the image commands ----------
 const o = (type, arg, help, def) => ({ type, arg, help, def });
@@ -97,6 +98,23 @@ effect. Stepped clock, so the timing is exact. Frames are encoded by Chromium an
     options: {},
     prints: 'the URL (warns on stderr when it is over 60 KB). --json: { url, length }',
     examples: ['bun forge link yashid-pearl'],
+  },
+  site: {
+    group: 'design', args: '[<theme> …]', min: 0, run: site,
+    summary: 'the whole previewer as ONE self-contained HTML file (no server): open it, attach it, publish it',
+    about: `Bundles the previewer (with any new sculpt kinds and effects in docs/js), the themes given (all registered ones when
+none) with their images, the models and environment map, and the Foundry export's runtime into one .html file. It
+works from disk (file://), as a claude.ai artifact or on any static host: the user can spin, roll, play the crit and
+fumble, and download the Dice So Nice module. Use it instead of \`link\` whenever the user can't open a local server,
+the theme has its own code, or its link is too long. The first theme is the one the page opens on.`,
+    options: {
+      title: o('string', 'text', 'page title', '"<theme name> — Dice Forge"'),
+      artifact: o('bool', null, 'for a claude.ai artifact: no <html>/<body> wrapper (the host adds one); the module and screenshots save through the viewer\'s "downloads" capability, so publish it with capabilities { downloads: true }'),
+      'no-export': o('bool', null, 'leave out the Foundry export (a smaller page; the button is hidden)'),
+      out: VIEW.out, dir: VIEW.dir,
+    },
+    prints: 'the HTML path, then the theme count and size. --json: { file, bytes, themes, defaultTheme }',
+    examples: ['bun forge site fenwick-firebrand', 'bun forge site docs/themes/aja/aja.json --out aja.html', 'bun forge site --out dist/all-sets.html'],
   },
   new: {
     group: 'design', args: '<id>', min: 1, max: 1, run: themes.newTheme,

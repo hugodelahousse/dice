@@ -81,6 +81,10 @@ bun forge test                                    # every theme exported and loa
 - **Online previewer** (`docs/`, GitHub Pages: https://hugodelahousse.github.io/dice/): spin, roll, play effects,
   download the Foundry module. It opens themes from the picker, from `forge link` URLs, from `?themeUrl=`, or
   dropped onto the page as a `.json`.
+- **Standalone preview** (`bun forge site <theme>`): the same previewer as one self-contained `.html`, with the
+  set, its images, fonts, models and this checkout's code inside. It opens from disk with no server or network and
+  still exports the Foundry module. `--artifact` builds it for a claude.ai artifact (publish with the `downloads`
+  capability).
 - **Theme format**: [`docs/themes/SCHEMA.md`](docs/themes/SCHEMA.md): colours, materials, fonts, textures, custom
   face art, glow, sculpted pieces (frames, inner light, fireworks), crit and fumble effects.
 - **Claude skill**: `.claude/skills/dice-designer` is the design workflow for agents, built on the CLI: from research

@@ -13,7 +13,8 @@ const POOL_TYPES = [
 ];
 const FULL_SET = { d4: 1, d6: 1, d8: 1, d10: 1, d12: 1, d20: 1, 'd%': 1 };
 
-const DEFAULT_THEME_ID = 'fenwick-dunamancy';
+// a page built by `forge site` opens on its own theme
+const DEFAULT_THEME_ID = globalThis.FORGE_SITE?.theme || 'fenwick-dunamancy';
 
 const state = {
   pool: { ...FULL_SET },
@@ -148,16 +149,16 @@ async function selectTheme(id) {
   const entry = state.themes.find((t) => t.id === id) || state.themes[0];
   if (!entry) return;
   if (entry.theme) {
-    await useTheme(entry.theme, location.href); // imported from a Dice So Nice pack
+    await useTheme(entry.theme, document.baseURI); // imported from a Dice So Nice pack
   } else {
-    const url = new URL(`themes/${entry.file}`, location.href).href;
+    const url = new URL(`themes/${entry.file}`, document.baseURI).href;
     const theme = await (await fetch(url, { cache: 'no-cache' })).json();
     await useTheme(theme, url);
   }
   $('#theme-select').value = entry.id;
   const p = new URLSearchParams(location.search);
   p.set('theme', entry.id);
-  history.replaceState(null, '', '?' + p.toString());
+  try { history.replaceState(null, '', '?' + p.toString()); } catch {} // not allowed in some sandboxed frames
 }
 
 async function useTheme(theme, baseUrl) {
@@ -231,7 +232,7 @@ function enableDrop() {
     e.preventDefault();
     const f = [...(e.dataTransfer?.files || [])].find((x) => /\.json$/i.test(x.name));
     if (!f) return;
-    try { await useTheme(JSON.parse(await f.text()), location.href); $('#status').textContent = `Previewing ${f.name}`; }
+    try { await useTheme(JSON.parse(await f.text()), document.baseURI); $('#status').textContent = `Previewing ${f.name}`; }
     catch (err) { $('#status').textContent = 'Could not load theme: ' + err.message; }
   });
 }
@@ -243,12 +244,9 @@ async function exportModule() {
     status.textContent = 'Rendering labels…';
     const assets = await loadThemeAssets(state.theme, state.themeBase);
     const { blob, filename } = await buildDsnModule(state.theme, assets, { labelMode: 'text' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = filename;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-    status.textContent = `Saved ${filename}. Unzip it into Foundry's Data/modules folder, then enable it.`;
+    status.textContent = (await saveFile(blob, filename))
+      ? `Saved ${filename}. Unzip it into Foundry's Data/modules folder, then enable it.`
+      : 'Not saved.';
   } catch (e) {
     console.error(e);
     status.textContent = 'Export failed: ' + e.message;
@@ -265,13 +263,43 @@ function init() {
   $('#btn-clear').onclick = () => { state.pool = {}; applyPool(); };
   $('#spin').onchange = (e) => (scene.spin = e.target.checked);
   $('#btn-export').onclick = exportModule;
-  $('#btn-shot').onclick = () => {
-    const a = document.createElement('a');
-    a.href = scene.snapshot();
-    a.download = `${state.theme.id}.png`;
-    a.click();
+  $('#btn-shot').onclick = async () => {
+    const bin = atob(scene.snapshot().split(',')[1]); // a data: URL (no fetch: artifact pages may not fetch data:)
+    const png = new Blob([Uint8Array.from(bin, (c) => c.charCodeAt(0))], { type: 'image/png' });
+    await saveFile(png, `${state.theme.id}.png`);
   };
   $('#panel-toggle').onclick = () => $('#panel').classList.toggle('collapsed');
+  // a page built by `forge site` without the export runtime: say where the module comes from instead
+  const site = globalThis.FORGE_SITE;
+  if (site && !site.exportable) {
+    $('#btn-export').hidden = true;
+    $('#status').textContent = 'Preview only. To get the Foundry module, ask for this set\'s Dice So Nice zip (bun forge export).';
+  }
+  // a claude.ai artifact: its frame can't start downloads itself, the viewer's "downloads" capability saves files
+  if (site?.artifact) {
+    $('#btn-export').hidden = $('#btn-shot').hidden = true;
+    artifactDownloads().then((d) => {
+      if (d) { $('#btn-export').hidden = !site.exportable; $('#btn-shot').hidden = false; }
+      else $('#status').textContent = 'Downloads aren\'t available in this view. Open the page in claude.ai to save the Foundry module.';
+    });
+  }
+}
+
+let downloadsNs;
+const artifactDownloads = () => (downloadsNs ||= Promise.resolve(globalThis.claude?.use?.('downloads')).catch(() => null).then((d) => d || null));
+/** Hand the viewer a file: a download link, or the artifact viewer's save prompt. Resolves false when not saved. */
+async function saveFile(data, filename) {
+  if (globalThis.FORGE_SITE?.artifact) {
+    const d = await artifactDownloads();
+    if (!d) return false;
+    try { await d.save({ filename, data }); return true; } catch (e) { if (e?.code !== 'declined') console.warn('save failed', e); return false; }
+  }
+  const a = document.createElement('a');
+  a.href = typeof data === 'string' ? data : URL.createObjectURL(data);
+  a.download = filename;
+  a.click();
+  if (typeof data !== 'string') setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  return true;
 }
 
 async function start() {
@@ -287,14 +315,14 @@ async function start() {
   await loadThemeIndex();
   const shared = await themeFromHash().catch((e) => { console.error(e); return null; });
   if (shared) {
-    await useTheme(shared, location.href);
+    await useTheme(shared, document.baseURI);
     const sel = $('#theme-select');
     sel.add(new Option(`Shared: ${shared.name || 'theme'}`, '__shared'), 0);
     sel.value = '__shared';
   } else if (params.get('pack')) {
     await importPack(await (await fetch(params.get('pack'))).blob(), params.get('pack')).catch(() => {});
   } else if (params.get('themeUrl')) {
-    const url = new URL(params.get('themeUrl'), location.href).href;
+    const url = new URL(params.get('themeUrl'), document.baseURI).href;
     await useTheme(await (await fetch(url, { cache: 'no-cache' })).json(), url);
   } else {
     await selectTheme(params.get('theme') || DEFAULT_THEME_ID);

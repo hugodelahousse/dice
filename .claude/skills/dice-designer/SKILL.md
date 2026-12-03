@@ -1,6 +1,6 @@
 ---
 name: dice-designer
-description: Design custom polyhedral dice themes and their animations (crit/fumble set pieces, sculpted pieces like gold frames or fireworks inside the dice) for a character, party or vibe; render them with the Dice Forge CLI (`bun forge`), iterate with the user, share an online preview link, and ship them to Foundry VTT (Dice So Nice!). Use when the user asks to make, design, theme, animate or preview dice, or wants "dice for <character>".
+description: Design custom polyhedral dice themes and their animations (crit/fumble set pieces, sculpted pieces like gold frames or fireworks inside the dice) for a character, party or vibe; render them with the Dice Forge CLI (`bun forge`), iterate with the user, give them a live preview (a self-contained page or artifact, no server needed), and ship them to Foundry VTT (Dice So Nice!). Use when the user asks to make, design, theme, animate or preview dice, or wants "dice for <character>".
 ---
 
 # Dice Designer
@@ -20,7 +20,8 @@ bun forge film <theme> --effect crit|fumble|idle [--times 300,800,1500,2500]  # 
 bun forge clip <theme> [--effect crit] [--transparent]   # looping animated WebP (README media)
 bun forge check <theme> [<theme> …]             # schema + contrast, export, load back in Dice So Nice, play effects
 bun forge perf <theme> … [--profile]            # GPU frame time, idle + crit, vs the 60 fps budget (exits 1 if over)
-bun forge link <theme>                          # online previewer URL with the whole theme inside (for the user)
+bun forge site <theme> [--artifact]             # the previewer as ONE self-contained .html (no server): for the user
+bun forge link <theme>                          # online previewer URL with the theme in it (registered sculpt kinds only)
 bun forge export <theme>                        # the Foundry module zip
 bun forge kind <name>                           # scaffold a new sculpt kind + its effects module, registered everywhere
 bun forge test [<theme> …]                      # every theme: export, load back in Dice So Nice, play effects (~30 s)
@@ -124,8 +125,21 @@ docs/themes/<character>/assets/*.svg
    - effects are big enough, centred on the die, and don't hide the result for long;
    - the palette matches the brief.
    Fix problems and re-render. Don't show the user a render you haven't checked.
-4. Show the user the sheets and filmstrips, each with a one-line rationale, and give them `forge link <theme>`
-   so they can spin and roll it themselves in the online previewer. Ask what they like.
+4. Show the user the sheets and filmstrips, each with a one-line rationale, **and always a live preview they can
+   spin, roll and trigger the crit / fumble in**, without being asked. Ask what they like. Pick the preview by where
+   you are, not by habit:
+   - **You can publish a claude.ai artifact** (an Artifact tool, e.g. in a claude.ai chat or Claude Code):
+     `bun forge site <theme> --artifact`, then publish that file with `capabilities: { downloads: true }` (the
+     Export and Screenshot buttons save through it). Republish the same file after each round so the link stays.
+   - **You can hand over files** but not publish: `bun forge site <theme>` and give them the .html. It opens by
+     double-click, offline, in any modern browser, and its Export button downloads the Foundry module.
+   - **The user can reach a server you run** (their own machine, a tailnet): `bun forge serve`, open
+     `/?themeUrl=/@abs/<absolute path to the theme>`.
+   - `forge link` only when none of those work: it's limited by URL length (big SVGs break it) and runs the public
+     site's code, so a theme using a new sculpt kind or new effects from this checkout won't play there.
+   `forge site` bundles this checkout's code, so new kinds and effects work in it. Pass several themes
+   (`site a b c`) to compare variants in one page; the first is the one it opens on.
+   Also show a turntable: `bun forge clip <theme>` (an animated WebP; Read it to check it, then show it inline).
 
 ## 4. Iterate and ship
 
