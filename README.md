@@ -4,6 +4,13 @@ A tool for designing custom 3D dice (d4, d6, d8, d10, d12, d20 and percentile) a
 an agent can iterate quickly: a CLI that renders with the real renderer, an online previewer to share results,
 and a Foundry VTT (Dice So Nice!) exporter so every design is playable at the table.
 
+**Install in Foundry** (Setup → Add-on Modules → Install Module → paste into Manifest URL; needs Dice So Nice!):
+
+| Module | Manifest URL |
+| --- | --- |
+| Puck offs party pack: every character's sets and the DM's | `https://github.com/hugodelahousse/dice/releases/latest/download/puck-offs-dice.json` |
+| Elemental damage dice: fire, cold, acid, lightning, thunder, necrotic, force, radiant, psychic. dnd5e damage rolls (Fireball…) pick them automatically; `/r 6d6[fire]` by hand | `https://github.com/hugodelahousse/dice/releases/latest/download/forge-damage-dice.json` |
+
 Every set is a die **made of** something, not a printed texture: a watch movement ticking inside violet glass, a
 spellbook with an ember heart, a gust with leaves caught in it, vellum with gold edges, battered holy plate with real
 fissures lit from inside, a slice of night sky. **[See them live in the previewer](https://hugodelahousse.github.io/dice/)**:
