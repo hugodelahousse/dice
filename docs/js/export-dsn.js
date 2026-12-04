@@ -524,12 +524,15 @@ Hooks.once('diceSoNiceReady', async (dice3d) => {
   if (SETS.some((s) => s.sculpt || s.gild || s.surface.transmission)) {
     sculpt = await import(${JSON.stringify(runtime.replace('forge-runtime.js', 'sculpt.js'))});
     // dress our dice as Dice So Nice builds them (board, showcase and settings previews alike)
-    const factory = dice3d.DiceFactory, create = factory?.create;
-    if (create) factory.create = async function (cache, type, appearance, ...rest) {
+    // on the class, not the instance: Dice So Nice 6.4 builds a new DiceFactory after diceSoNiceReady, which would drop
+    // an instance wrapper (and every set's sculpted insides with it). Each Dice Forge module adds its own link.
+    const factory = dice3d.DiceFactory, target = factory && Object.getPrototypeOf(factory), create = target?.create;
+    if (create) target.create = async function (cache, type, appearance, ...rest) {
       const mesh = await create.call(this, cache, type, appearance, ...rest);
       const set = SETS.find((s) => s.id === appearance?.system);
-      if (set?.sculpt) {
+      if (set?.sculpt && mesh && !mesh.userData.forgeSculpted) { // once, even if the same pack is loaded twice
         try {
+          mesh.userData.forgeSculpted = true;
           sculpt.decorate(mesh, set.sculpt);
           if (sculpt.isAnimated(set.sculpt) && game.dice3d?.box?.diceScene) game.dice3d.box.diceScene.animatedDiceDetected = true;
         } catch (e) { console.warn('Dice Forge: could not sculpt', type, e); }

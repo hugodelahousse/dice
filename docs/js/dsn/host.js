@@ -229,6 +229,9 @@ export async function loadPack(source) {
   Hooks.call('diceSoNiceReady', dice3d);
   for (const r of await Promise.allSettled(Hooks.async)) if (r.status === 'rejected') warnings.push(r.reason.message);
   warnings.push(...Hooks.errors);
+  // Dice So Nice 6.4 then builds the DiceFactory that rolls the dice anew (seen in Foundry 14 with Dice So Nice 6.4.5):
+  // anything a pack set on the instance it saw in diceSoNiceReady is gone, only the class (its prototype) carries over
+  dice3d.DiceFactory = new DiceFactoryStandIn(dice3d);
   // then Dice So Nice initialises the effects already on the user's list (here: the packs' defaults)
   await dice3d.initListedSFX().catch((e) => { warnings.push(`special effect init: ${e.message}`); console.error(e); });
 
