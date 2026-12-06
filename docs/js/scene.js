@@ -967,8 +967,31 @@ export class DiceScene {
    * factory. Glass depth is in die radii: thickness is read in the die's object units, attenuationDistance in world
    * units (three.js), so both are divided by the die's radius in those units.
    */
-  materialReport() {
+  materialReport({ foreground, background } = this.theme || {}) {
     const out = {};
+    // how opaque the numerals and the body come out: opacity × the map's alpha × the alphaMap, over the texels that
+    // are clearly numeral or clearly body (the fire dice's numerals faded to 6% in Foundry with nothing flagging it)
+    const alphas = (m) => {
+      const img = m.map?.image;
+      if (!foreground || !background || !img?.width) return {};
+      const c = document.createElement('canvas'), w = (c.width = 128), h = (c.height = 128);
+      const x = c.getContext('2d', { willReadFrequently: true });
+      x.drawImage(img, 0, 0, w, h);
+      const d = x.getImageData(0, 0, w, h).data;
+      let a = null;
+      if (m.alphaMap?.image?.width) { x.clearRect(0, 0, w, h); x.drawImage(m.alphaMap.image, 0, 0, w, h); a = x.getImageData(0, 0, w, h).data; }
+      const rgb = (col) => { const v = new THREE.Color(String([col].flat()[0]).slice(0, 7)).getHex(); return [(v >> 16) & 255, (v >> 8) & 255, v & 255]; };
+      const fg = rgb(foreground), bg = rgb(background), num = [], body = [];
+      if (Math.hypot(fg[0] - bg[0], fg[1] - bg[1], fg[2] - bg[2]) < 60) return {};   // too alike to tell their texels apart
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i + 3] < 3) continue;   // empty atlas cells
+        const df = Math.hypot(d[i] - fg[0], d[i + 1] - fg[1], d[i + 2] - fg[2]), db = Math.hypot(d[i] - bg[0], d[i + 1] - bg[1], d[i + 2] - bg[2]);
+        const al = (m.transparent ? m.opacity : 1) * (d[i + 3] / 255) * (a ? a[i + 1] / 255 : 1);
+        if (df < 30 && df < db * 0.5) num.push(al); else if (db < 30 && db < df * 0.5) body.push(al);
+      }
+      const med = (v) => (v.length ? +v.sort((p, q) => p - q)[v.length >> 1].toFixed(2) : null);
+      return { numeralAlpha: med(num), bodyAlpha: med(body) };
+    };
     for (const d of this.dice) {
       if (out[d.type]) continue;
       const m = [d.mesh.material].flat()[0];
@@ -984,6 +1007,7 @@ export class DiceScene {
         attenuationInRadii: m.transmission && Number.isFinite(m.attenuationDistance) ? n(m.attenuationDistance / (r * ws)) : null,
         transmissionMap: !!m.transmissionMap, sculpted: !!d.mesh.getObjectByName('forge-sculpt'), emissive: m.emissive && (m.emissive.r || m.emissive.g || m.emissive.b) ? m.emissive.getHexString() : null,
         built: d.dsnBuilt ? 'dice-so-nice factory' : 'dice forge',
+        ...alphas(m),
       };
     }
     return out;

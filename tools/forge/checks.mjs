@@ -54,7 +54,7 @@ export function validate(t) {
 export function compareParity(preview, pack) {
   const problems = [];
   const near = (a, b, rel) => a === b || (typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) <= Math.max(0.02, rel * Math.max(Math.abs(a), Math.abs(b))));
-  const KEYS = { roughness: 0.05, metalness: 0.05, clearcoat: 0.05, clearcoatRoughness: 0.05, sheen: 0.05, iridescence: 0.05, transmission: 0.02, ior: 0.02, thicknessInRadii: 0.1, attenuationInRadii: 0.1, transmissionMap: 0, sculpted: 0 };
+  const KEYS = { roughness: 0.05, metalness: 0.05, clearcoat: 0.05, clearcoatRoughness: 0.05, sheen: 0.05, iridescence: 0.05, transmission: 0.02, ior: 0.02, thicknessInRadii: 0.1, attenuationInRadii: 0.1, transmissionMap: 0, sculpted: 0, numeralAlpha: 0.1, bodyAlpha: 0.1 };
   for (const [type, p] of Object.entries(pack || {})) {
     const f = preview?.[type];
     if (!f) continue;
@@ -116,7 +116,7 @@ async function checkOne(s, opt, t) {
   await p2.goto(previewUrl(s.base, { ui: '0', spin: '0', dice: 'd20,d6', pack: '/@abs' + zfile }));
   await ready(p2, errs2);
   await frames(p2); // the module converts glass depth when a die is first drawn
-  const pack = await p2.evaluate(() => window.diceScene.materialReport());
+  const pack = await p2.evaluate((c) => window.diceScene.materialReport(c), { foreground: t.json.foreground, background: t.json.background });
   problems.push(...compareParity(preview, pack));
   const sfx = await p2.evaluate(() => Object.keys(window.diceScene.sfx));
   if (t.json.emissive && !(await p2.evaluate(() => window.diceScene.glowPass))) problems.push(glowOff('for the exported module'));
@@ -229,13 +229,13 @@ export async function roundtrip({ jobs = 6, swiftshader = false, outDir = path.j
     const p = await ctx.newPage();
     return { ctx, p, errors: collectErrors(p, /GL Driver|favicon/) };
   };
-  async function pack(label, zip, expectFx) {
+  async function pack(label, zip, expectFx, colors) {
     const { ctx, p, errors } = await newPage();
     try {
       await p.goto(previewUrl(s.base, { ui: '0', spin: '0', dice: 'd20,d12,d6', pack: '/@abs' + zip }));
       await ready(p, errors, 60000);
       await frames(p); // the module converts glass depth when a die is first drawn
-      const info = await p.evaluate(() => ({ theme: window.diceScene.theme.name, effects: Object.keys(window.diceScene.sfx), status: document.querySelector('#status').textContent, report: window.diceScene.materialReport() }));
+      const info = await p.evaluate((c) => ({ theme: window.diceScene.theme.name, effects: Object.keys(window.diceScene.sfx), status: document.querySelector('#status').textContent, report: window.diceScene.materialReport(c) }), colors);
       const screenshots = [];
       for (const kind of ['crit', 'fumble']) {
         if (!(await p.evaluate((k) => window.diceScene.previewEffect(k), kind))) continue;
@@ -259,17 +259,18 @@ export async function roundtrip({ jobs = 6, swiftshader = false, outDir = path.j
     theme: (id) => guard(id, async () => {
       const { ctx, p, errors } = await newPage();
       const zip = path.join(outDir, `${id}.zip`);
-      let hasFx, preview;
+      let hasFx, preview, colors;
       try {
         await p.goto(previewUrl(s.base, { theme: id, spin: '0' }));
         await ready(p, errors, 60000);
         preview = await p.evaluate(() => window.diceScene.materialReport());
+        colors = await p.evaluate(() => (({ foreground, background }) => ({ foreground, background }))(window.diceScene.theme));
         await p.click('#install summary'); // the button lives in the closed "Install in Foundry" disclosure
         const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 60000 }), p.click('#btn-export')]);
         await dl.saveAs(zip);
         hasFx = await p.evaluate(() => !!(window.diceScene.theme.effects?.crit || window.diceScene.theme.effects?.fumble));
       } finally { await ctx.close(); }
-      const r = await pack(id, zip, hasFx);
+      const r = await pack(id, zip, hasFx, colors);
       return result(id, { ...r, errors: [...errors.map((e) => 'export: ' + e), ...r.errors, ...compareParity(preview, r.report)] });
     }),
     close: s.close,

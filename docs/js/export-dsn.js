@@ -487,7 +487,14 @@ function surfaceCallback(set) {
     }
     // see-through body: also draw the inside faces (2 = DoubleSide; three.js draws back then front), so the far side
     // and its numerals show through like in Dice Forge. Without them the die only looks faded, not transparent.
-    if (set.opacity < 1) { material.transparent = true; material.opacity = set.opacity; material.side = 2; }
+    // The numerals stay solid: Dice So Nice paints them into the body's texture, so material.opacity alone would fade
+    // them with it (an alpha map takes the body to set.opacity instead, as Dice Forge's atlas does).
+    if (set.opacity < 1) {
+      material.transparent = true; material.side = 2;
+      const solid = [set.foreground, set.colorset.outline !== 'none' && set.colorset.outline];
+      const am = sculpt && material.map ? sculpt.opacityMask(material.map, set.background, solid, set.opacity) : null;
+      if (am) { material.alphaMap = am; material.opacity = 1; } else material.opacity = set.opacity;
+    }
     // glass depth: three.js reads thickness in the die's object units and attenuationDistance in world units. Themes
     // are tuned in Dice Forge, where a die is ~1.25 units across, scaled down by PREVIEW_S; Dice So Nice bakes its dice
     // at ~0.04 units with no scale. Taken as is, the glass is ~30x too deep there: refraction samples far outside the
@@ -521,7 +528,7 @@ Hooks.once('diceSoNiceReady', async (dice3d) => {
   // web fonts used by text labels (styles/fonts.css imports them): wait until they're usable before Dice So Nice draws
   await Promise.all(SETS.filter((s) => s.font).map((s) => document.fonts?.load(\`\${s.font.weight || 400} 64px "\${s.font.family}"\`).catch(() => {})));
   const defaults = [];
-  if (SETS.some((s) => s.sculpt || s.gild || s.surface.transmission)) {
+  if (SETS.some((s) => s.sculpt || s.gild || s.surface.transmission || s.opacity < 1)) {
     sculpt = await import(${JSON.stringify(runtime.replace('forge-runtime.js', 'sculpt.js'))});
     // dress our dice as Dice So Nice builds them (board, showcase and settings previews alike)
     // on the class, not the instance: Dice So Nice 6.4 builds a new DiceFactory after diceSoNiceReady, which would drop

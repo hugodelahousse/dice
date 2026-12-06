@@ -357,6 +357,39 @@ export function metalMask(map, background, foreground, bodyRoughness = 0.5, meta
   return mask;
 }
 
+/**
+ * See-through body, solid numerals, for Dice So Nice: an alphaMap (three reads its green) that brings the body's
+ * texels to `opacity` and keeps the numerals (and their outline) opaque, like Dice Forge's own atlas. Dice So Nice
+ * paints the numerals into the same texture as the body, so `material.opacity` alone would fade them with it (the
+ * fire dice's numerals vanished at 0.06). Divides by the map's own alpha, so it is right whether the map is opaque
+ * (Dice So Nice's) or already carries the body's alpha. `solid`: the colours that stay opaque (foreground, outline).
+ */
+export function opacityMask(map, background, solid, opacity) {
+  const img = map?.image;
+  if (!img?.width) return null;
+  const c = document.createElement('canvas');
+  c.width = img.width; c.height = img.height;
+  const x = c.getContext('2d', { willReadFrequently: true });
+  x.drawImage(img, 0, 0);
+  const d = x.getImageData(0, 0, c.width, c.height);
+  const rgb = (col) => { const h = new THREE.Color(String(Array.isArray(col) ? col[0] : col || '#000000').slice(0, 7)).getHex(); return [(h >> 16) & 255, (h >> 8) & 255, h & 255]; }; // sRGB, like the canvas
+  const bg = rgb(background), fgs = [solid].flat().filter(Boolean).map(rgb);
+  for (let i = 0; i < d.data.length; i += 4) {
+    const dist = ([r, g, b]) => Math.hypot(d.data[i] - r, d.data[i + 1] - g, d.data[i + 2] - b);
+    const db = dist(bg), ds = Math.min(...fgs.map(dist));
+    // numeral only where the texel is clearly the numeral colour, not the body's (textures stay see-through)
+    const w = ds < 45 && ds < db * 0.6 ? 1 : ds < 70 && ds < db ? (70 - ds) / 25 : 0;
+    const want = opacity + (1 - opacity) * w, a = d.data[i + 3] / 255;
+    const v = Math.round(255 * (a > 0.01 ? Math.min(1, want / a) : 1));
+    d.data[i] = d.data[i + 1] = d.data[i + 2] = v;
+    d.data[i + 3] = 255;
+  }
+  x.putImageData(d, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.flipY = map.flipY;
+  return t;
+}
+
 export function numeralMask(map, background, foreground) {
   const img = map?.image;
   if (!img?.width) return null;
