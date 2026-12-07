@@ -154,6 +154,7 @@ a{color:#b79cff}
 <li>Paste a link below into <b>Manifest URL</b> at the bottom → <b>Install</b>. The ★ party pack has everyone; the others are single sets.</li>
 <li>In your world: <b>Game Settings → Manage Modules</b> → enable <i>Dice So Nice!</i> and the dice modules.</li>
 <li>Each player: <b>Dice So Nice! settings</b> → pick their dice, turn on <b>bump mapping</b>, and add the crit / fumble effects under <b>Special Effects</b>.</li>
+<li>Optional: <b>Module Settings → Favorite dice</b> saves the dice you have on and swaps between them (or <code>/dice &lt;name&gt;</code> in chat), and gives particular rolls their own dice: an ability check, saving throws, a weapon, spells.</li>
 </ol>
 <ul>
 ${rows}

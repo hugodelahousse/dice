@@ -11,6 +11,11 @@ and a Foundry VTT (Dice So Nice!) exporter so every design is playable at the ta
 | Puck offs party pack: every character's sets and the DM's | `https://github.com/hugodelahousse/dice/releases/latest/download/puck-offs-dice.json` |
 | Elemental damage dice: fire, cold, acid, lightning, thunder, necrotic, force, radiant, psychic. dnd5e damage rolls (Fireball…) pick them automatically; `/r 6d6[fire]` by hand | `https://github.com/hugodelahousse/dice/releases/latest/download/forge-damage-dice.json` |
 
+**Favorite dice** (any Dice Forge module): *Module Settings → Favorite dice* saves the dice you have on in Dice So Nice
+and swaps between them from there, with `/dice <name>` in chat, a key, or a macro (`DiceForge.favorites.use("Spells")`).
+Rules there give particular rolls their own dice: Dexterity checks, saving throws, your Longsword, Fireball, any spell.
+Everyone at the table sees those dice; elemental damage dice keep their element.
+
 Every set is a die **made of** something, not a printed texture: a watch movement ticking inside violet glass, a
 spellbook with an ember heart, a gust with leaves caught in it, vellum with gold edges, battered holy plate with real
 fissures lit from inside, a slice of night sky. **[See them live in the previewer](https://hugodelahousse.github.io/dice/)**:

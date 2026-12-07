@@ -305,6 +305,121 @@ export function lintEffectNames() {
   return { label: 'effect method names', ok: !dupes.length, theme: null, effects: [], errors: dupes.map(([n, at]) => `${n} is defined in ${at.join(' and ')}: one replaces the other; prefix it with its kind`), screenshots: [] };
 }
 
+/**
+ * Favorite dice and dice per roll (docs/js/foundry-favorites.js), in a stand-in Foundry: rules pick the right favorite
+ * for dnd5e's message flags (v3 and v4 shapes), the preCreateChatMessage hook writes the look into the message's rolls
+ * (what Dice So Nice reads on every client), elemental damage dice keep their element, and swapping replaces the
+ * player's Dice So Nice look outright (a merge would keep the old set's per-die tabs).
+ */
+export async function favoritesLogic() {
+  const errors = [];
+  const expect = (cond, msg) => { if (!cond) errors.push(msg); };
+  const saved = Object.fromEntries(['Hooks', 'game', 'ui', 'foundry', 'CONFIG', 'DiceForge', 'fromUuidSync'].map((k) => [k, globalThis[k]]));
+  try {
+    const fav = await import(path.join(docs, 'js/foundry-favorites.js') + '?t=' + Date.now());
+    // ---- stand-in Foundry
+    const hooks = new Map();
+    const flags = {};
+    const clone = (o) => (o === undefined ? undefined : JSON.parse(JSON.stringify(o)));
+    globalThis.Hooks = { on: (n, f) => (hooks.get(n) || hooks.set(n, []).get(n)).push(f), once: (n, f) => globalThis.Hooks.on(n, f) };
+    globalThis.foundry = { utils: { deepClone: clone, randomID: () => Math.random().toString(36).slice(2, 10) } };
+    globalThis.ui = { notifications: { info() {}, warn() {} } };
+    const items = { 'Actor.a.Item.sword': { type: 'weapon', name: 'Longsword +1' }, 'Actor.a.Item.fb': { type: 'spell', name: 'Fireball' } };
+    globalThis.fromUuidSync = (u) => items[u] || null;
+    globalThis.CONFIG = {};
+    globalThis.game = {
+      user: {
+        id: 'me',
+        getFlag: (s, k) => clone(flags[s]?.[k]),
+        setFlag: async (s, k, v) => { flags[s] ||= {}; const cur = flags[s][k]; flags[s][k] = cur && typeof cur === 'object' && v && typeof v === 'object' ? { ...cur, ...clone(v) } : clone(v); },
+        unsetFlag: async (s, k) => { delete flags[s]?.[k]; },
+      },
+      settings: { registerMenu() {} },
+    };
+    const swap = { owner: 'test-dice', names: new Map([['fenwick', 'Fenwick']]), roles: new Set(['fire']) };
+    const api = fav.installFavorites(swap);
+    const fire = async (name, ...args) => { for (const f of hooks.get(name) || []) await f(...args); };
+
+    // ---- favorites: save, swap (replacing per-die tabs), next
+    const lookA = { global: { system: 'fenwick', colorset: 'fenwick' }, d20: { system: 'fenwick', colorset: 'gold' } };
+    const lookB = { global: { system: 'standard', colorset: 'custom', background: '#123456' } };
+    flags['dice-so-nice'] = { appearance: clone(lookA) };
+    await api.save('Fenwick');
+    flags['dice-so-nice'].appearance = clone(lookB);
+    await api.save('Spells');
+    expect(JSON.stringify(api.list()) === '["Fenwick","Spells"]', `favorites saved: ${JSON.stringify(api.list())}`);
+    await api.use('fen');
+    expect(JSON.stringify(flags['dice-so-nice'].appearance) === JSON.stringify(lookA), 'use("fen") puts Fenwick\'s dice on');
+    await api.use('Spells');
+    expect(!flags['dice-so-nice'].appearance.d20, 'swapping keeps no per-die tab from the previous favorite');
+    await api.next();
+    expect(flags['dice-so-nice'].appearance.global.system === 'fenwick', 'next() cycles to the next favorite');
+    expect(await fire('chatMessage', null, '/dice spells', {}) === undefined && flags['dice-so-nice'].appearance.global.colorset === 'custom', '/dice <name> swaps');
+
+    // ---- rules
+    const data = fav.normalize(flags['dice-so-nice'][fav.FLAG_KEY]);
+    const [fen, spells] = data.favorites;
+    data.rules = [
+      { id: 'r1', when: 'spell', detail: '', favorite: spells.id },
+      { id: 'r2', when: 'check', detail: 'dex', favorite: fen.id },
+      { id: 'r3', when: 'weapon', detail: 'longsword', favorite: fen.id },
+      { id: 'r4', when: 'item', detail: '', favorite: spells.id },
+      { id: 'r5', when: 'spell', detail: 'fireball', favorite: fen.id },
+    ];
+    await game.user.setFlag('dice-so-nice', fav.FLAG_KEY, data);
+    const d = (faces, options = {}) => ({ faces, options, results: [{ result: 1 }] });
+    const message = (flagsIn, rolls, flavor = '') => {
+      const m = { flags: flagsIn, flavor, speaker: {}, rolls, updated: null, updateSource(u) { this.updated = u; } };
+      return m;
+    };
+    const lookOf = (m, i = 0, j = 0) => m.updated && JSON.parse(m.updated.rolls[i]).dice[j].options.appearance;
+    const roll = (...dice) => ({ options: {}, dice, toJSON() { return { options: this.options, dice: this.dice }; } });
+    const cases = [
+      ['dnd5e 3 Dexterity check', { dnd5e: { roll: { type: 'ability', abilityId: 'dex' } } }, 'fenwick'],
+      ['dnd5e 4 Dexterity check', { dnd5e: { roll: { type: 'check', ability: 'dex' } } }, 'fenwick'],
+      ['Strength check (no rule)', { dnd5e: { roll: { type: 'check', ability: 'str' } } }, null],
+      ['any spell (v4 item flag)', { dnd5e: { roll: { type: 'attack' }, item: { type: 'spell', uuid: 'x' } } }, 'standard'],
+      ['Fireball wins over any spell', { dnd5e: { roll: { type: 'damage' }, item: { uuid: 'Actor.a.Item.fb' } } }, 'fenwick'],
+      ['Longsword (v3 itemId via uuid)', { dnd5e: { roll: { type: 'attack', itemUuid: 'Actor.a.Item.sword' } } }, 'fenwick'],
+      ['other item: the "any item" rule', { dnd5e: { roll: { type: 'attack' }, item: { type: 'feat', name: 'Second Wind' } } }, 'standard'],
+      ['no flags: weapon named in the label', {}, 'fenwick', 'Longsword - Attack Roll'],
+    ];
+    for (const [label, f, want, flavor] of cases) {
+      const m = message(f, [roll(d(20))], flavor);
+      await fire('preCreateChatMessage', m, {}, {}, 'me');
+      const got = lookOf(m)?.system ?? null;
+      expect(got === want, `${label}: dice ${got ?? 'unchanged'}, wanted ${want ?? 'unchanged'}`);
+    }
+    // per-die tabs, elemental damage, dice that already have a look, other players' messages
+    let m = message({ dnd5e: { roll: { type: 'check', ability: 'dex' } } }, [roll(d(20), d(6))]);
+    await fire('preCreateChatMessage', m, {}, {}, 'me');
+    expect(lookOf(m, 0, 0)?.colorset === 'gold' && lookOf(m, 0, 1)?.colorset === 'fenwick', 'a d20 takes the favorite\'s d20 tab, other dice its global look');
+    m = message({ dnd5e: { roll: { type: 'damage' }, item: { uuid: 'Actor.a.Item.fb' } } }, [roll(d(6, { flavor: 'fire' }), d(6, { flavor: 'cold' }))]);
+    await fire('preCreateChatMessage', m, {}, {}, 'me');
+    expect(!lookOf(m, 0, 0) && lookOf(m, 0, 1)?.system === 'fenwick', 'fire damage dice keep their element; others take the favorite');
+    m = message({ dnd5e: { roll: { type: 'damage' }, item: { uuid: 'Actor.a.Item.fb' } } }, [{ ...roll(d(6)), options: { type: 'fire' } }]);
+    await fire('preCreateChatMessage', m, {}, {}, 'me');
+    expect(!m.updated, 'a fire damage roll (dnd5e roll.options.type) is left elemental');
+    m = message({ dnd5e: { roll: { type: 'check', ability: 'dex' } } }, [roll(d(20, { colorset: 'other' }))]);
+    await fire('preCreateChatMessage', m, {}, {}, 'me');
+    expect(!m.updated, 'dice another module already dressed are left alone');
+    m = message({ dnd5e: { roll: { type: 'check', ability: 'dex' } } }, [roll(d(20))]);
+    await fire('preCreateChatMessage', m, {}, {}, 'someone-else');
+    expect(!m.updated, "other players' messages are not touched");
+    // JSON rolls with nested terms (a pool), as stored in a message's source
+    const json = { options: {}, terms: [{ rolls: [{ terms: [{ faces: 8, options: {}, results: [] }] }] }] };
+    expect(fav.dressRolls([json], fen) === 1 && json.terms[0].rolls[0].terms[0].options.appearance.system === 'fenwick', 'dice nested in pools are dressed');
+    // deleting a favorite drops it from its rules
+    const after = fav.normalize({ ...data, favorites: [spells] });
+    expect(after.rules.every((r) => r.favorite !== fen.id), 'rules forget a deleted favorite');
+  } catch (e) {
+    errors.push(e.stack?.split('\n').slice(0, 2).join(' ') || String(e));
+  } finally {
+    for (const [k, v] of Object.entries(saved)) if (v === undefined) delete globalThis[k]; else globalThis[k] = v;
+  }
+  return { label: 'favorite dice and dice per roll', ok: !errors.length, theme: null, effects: [], errors, screenshots: [] };
+}
+
 export async function test({ pos, opt, log }) {
   const index = readIndex();
   const ids = pos.length ? pos : opt.only ? String(opt.only).split(',') : index.map((t) => t.id);
@@ -315,7 +430,7 @@ export async function test({ pos, opt, log }) {
   try {
     const t0 = Date.now();
     results = await Promise.all([rt.fixture(), ...ids.map((id) => rt.theme(id))]);
-    results.push(lintEffectSpace(), lintEffectNames());
+    results.push(lintEffectSpace(), lintEffectNames(), await favoritesLogic());
     for (const r of results) log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.label.padEnd(30)} theme="${r.theme ?? ''}" effects=[${r.effects.join(', ')}]${r.errors.length ? '\n      errors: ' + r.errors.join(' | ') : ''}`);
     const passed = results.filter((r) => r.ok).length;
     log(`\n${passed}/${results.length} passed in ${((Date.now() - t0) / 1000).toFixed(0)} s. Screenshots in ${path.relative(process.cwd(), rt.outDir) || '.'}/`);
