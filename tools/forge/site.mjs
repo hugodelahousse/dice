@@ -13,7 +13,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { docs, isBun, outFile, readIndex, theme as resolveTheme, usage, EnvError } from './lib.mjs';
-
 const VBASE = 'https://dice-forge.site/';
 const MIME = { '.wav': 'audio/wav', '.json': 'application/json', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.glb': 'model/gltf-binary', '.hdr': 'application/octet-stream' };
 const IMAGE = /\.(svg|png|webp|jpe?g)$/i;
@@ -98,7 +97,7 @@ function unusedKindModules(themes) {
   const isKind = (f) => /^(matter|sculpt|fx)-[\w-]+\.js$/.test(f);
   const all = fs.readdirSync(js).filter((f) => f.endsWith('.js'));
   const kinds = new Set(themes.flatMap((t) => (t.json.sculpt || []).map((s) => s.kind)));
-  const presets = new Set(themes.flatMap((t) => Object.values(t.json.effects || {}).flatMap((e) => [].concat(e?.preset ?? []))));
+  const presets = new Set(themes.flatMap((t) => Object.values(t.json.effects || {})).flatMap((e) => [].concat(e ?? []).flatMap((l) => [].concat(l?.preset ?? []))));
   const pieces = new Map(all.filter((f) => f.startsWith('fx-')).map((f) => [f, [...read(f).matchAll(/^ {2}(?:async )?_(\w+)\s*\(/gm)].map((m) => m[1])]));
   const keep = new Set();
   for (const reg of ['matter.js', 'sculpt.js']) {

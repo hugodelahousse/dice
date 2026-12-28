@@ -35,7 +35,7 @@ By default the whole set, face up, no spin. --effect shows one exact moment of a
 --roll throws the dice with physics and reports the faces they land on. --pack renders a Dice So Nice module zip instead of a theme.`,
     options: {
       ...VIEW,
-      effect: o('enum:crit,fumble', 'kind', 'play this effect and shoot it --at ms in (stepped clock: exact)'),
+      effect: o('enum:crit,fumble,hope,fear', 'kind', 'play this effect and shoot it --at ms in (stepped clock: exact); hope / fear: Daggerheart\'s with Hope / with Fear'),
       at: o('number', 'ms', 'with --effect: ms into the effect (default 900); with --roll: ms into the roll (wall clock) instead of waiting for the dice to settle'),
       roll: o('bool', null, 'roll the dice (physics), wait for them to settle, report the results'),
       pack: o('string', 'zip', 'render this Dice So Nice module zip (as Foundry would load it) instead of <theme>'),
@@ -62,7 +62,7 @@ By default the whole set, face up, no spin. --effect shows one exact moment of a
 Time is stepped (a virtual clock drives the app's own tick), so each frame shows exactly the moment on its label,
 however slow the software renderer is. --realtime uses the wall clock instead (labels then say when a frame was really taken).`,
     options: {
-      effect: o('enum:crit,fumble,idle', 'kind', 'what to play', 'crit'),
+      effect: o('enum:crit,fumble,hope,fear,idle', 'kind', 'what to play (hope / fear: Daggerheart\'s with Hope / with Fear)', 'crit'),
       times: o('list', 'ms,ms…', 'frame times in ms', 'crit/fumble 250,600,1000,1500,2200,3000; idle 500,2000,4000,6000,8000,10000'),
       step: o('number', 'ms', 'clock tick size', '33'),
       realtime: o('bool', null, 'wall-clock frames instead of the stepped clock'),
@@ -86,7 +86,7 @@ stay sharp on retina screens: the sets as tiled --still images, the crits as one
 With cwebp installed (brew install webp) each frame is encoded by it; keep --alpha-quality at 0.8 or more on
 transparent clips: below that cwebp quantizes the alpha channel and soft shadows turn to grain.`,
     options: {
-      effect: o('enum:idle,crit,fumble', 'kind', 'what to play', 'idle'),
+      effect: o('enum:idle,crit,fumble,hope,fear', 'kind', 'what to play', 'idle'),
       fps: o('number', 'n', 'frames per second', '20'),
       duration: o('number', 'ms', 'clip length', 'idle 6000, effects 4000'),
       turn: o('number', 'n', 'full turns of the dice over the clip (0 = hold still)', 'idle 1, effects 0'),

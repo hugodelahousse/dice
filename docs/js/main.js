@@ -1,6 +1,6 @@
 import { DiceScene } from './scene.js';
 import { normalizeTheme, loadThemeAssets } from './faces.js';
-import { moduleIdFor, effectLabel } from './naming.js';
+import { moduleIdFor, effectLabel, dualityOutcome, isDualityCrit } from './naming.js';
 import { installFpsMeter } from './fps.js';
 import { levels, range } from './intensity.js';
 import { hasVoice } from './impacts.js';
@@ -12,9 +12,11 @@ if (params.get('ui') === '0') document.body.classList.add('noui');
 
 const POOL_TYPES = [
   ['d4', 'd4'], ['d6', 'd6'], ['d8', 'd8'], ['d10', 'd10'],
-  ['d12', 'd12'], ['d20', 'd20'], ['d%', 'd%'],
+  ['d12', 'd12'], ['d20', 'd20'], ['d%', 'd%'], ['dual', 'Duality'],
 ];
 const FULL_SET = { d4: 1, d6: 1, d8: 1, d10: 1, d12: 1, d20: 1, 'd%': 1 };
+// pairs of dice read together: d% (tens d100 + units d10) and Daggerheart's duality roll (a Hope and a Fear d12)
+const PAIRS = { 'd%': [['d100'], ['d10']], dual: [['d12', 'hope'], ['d12', 'fear']] };
 
 // a page built by `forge site` opens on its own theme
 const DEFAULT_THEME_ID = globalThis.FORGE_SITE?.theme || 'fenwick-dunamancy';
@@ -32,32 +34,20 @@ if (new URLSearchParams(location.search).get('glow') === 'dsn') scene.glowMode =
 window.diceScene = scene; // for automation / screenshots
 
 // ---------- dice pool ----------
-function poolTypes() {
+/** The pool's dice in order: { type, group (pairs share one), duality ('hope' | 'fear') }. */
+function poolDice() {
   const out = [];
-  for (const [key] of POOL_TYPES) {
-    for (let i = 0; i < (state.pool[key] || 0); i++) {
-      if (key === 'd%') out.push('d100', 'd10');
-      else out.push(key);
-    }
-  }
-  return out;
-}
-function poolGroups() {
-  // group ids for percentile pairs
-  const groups = [];
   let g = 0;
   for (const [key] of POOL_TYPES) for (let i = 0; i < (state.pool[key] || 0); i++) {
-    if (key === 'd%') { groups.push(++g, g); } else groups.push(undefined);
+    if (PAIRS[key]) { g++; for (const [type, duality] of PAIRS[key]) out.push({ type, group: g, duality }); }
+    else out.push({ type: key });
   }
-  return groups;
+  return out;
 }
 let poolReady = false;
 function applyPool() {
   poolReady = true;
-  const types = poolTypes();
-  scene.setDice(types);
-  const groups = poolGroups();
-  scene.dice.forEach((d, i) => (d.group = groups[i]));
+  scene.setDice(poolDice());
   renderPool();
   $('#results').innerHTML = '';
 }
@@ -102,7 +92,7 @@ function showResults(results) {
     if (r.value == null) continue;
     if (r.group) {
       const g = groups.get(r.group) || {};
-      g[r.type] = r.value;
+      g[r.duality || r.type] = r.value;
       groups.set(r.group, g);
       continue;
     }
@@ -110,6 +100,14 @@ function showResults(results) {
     chips.push({ label: r.type, value: r.value, crit: r.value === sides(r.type) && r.type === 'd20', fumble: r.type === 'd20' && r.value === 1 });
   }
   for (const g of groups.values()) {
+    if ('hope' in g) {
+      // Daggerheart: Hope + Fear, "with Hope" / "with Fear" by the higher die, a critical success when they match
+      const outcome = dualityOutcome(g.hope, g.fear);
+      total += g.hope + g.fear;
+      chips.push({ label: 'Hope', value: g.hope, cls: 'hope' }, { label: 'Fear', value: g.fear, cls: 'fear' });
+      chips.push({ label: 'Duality', value: outcome === 'critical' ? 'Critical' : outcome === 'hope' ? 'with Hope' : 'with Fear', cls: 'duality ' + outcome, crit: outcome === 'critical' });
+      continue;
+    }
     const tens = g.d100 === 10 ? 0 : g.d100 * 10;
     const units = g.d10 === 10 ? 0 : g.d10;
     const v = tens + units === 0 ? 100 : tens + units;
@@ -118,7 +116,7 @@ function showResults(results) {
   }
   for (const c of chips) {
     const el = document.createElement('span');
-    el.className = 'chip' + (c.crit ? ' crit' : '');
+    el.className = 'chip' + (c.crit ? ' crit' : '') + (c.cls ? ' ' + c.cls : '');
     el.innerHTML = `<small>${c.label}</small>${c.value}`;
     host.appendChild(el);
   }
@@ -369,7 +367,8 @@ function renderFxButtons() {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'fx-tile ' + k;
-    const when = triggerText(fx[k], k), label = effectLabel(fx[k], k);
+    const when = triggerText(fx[k], k) + (k === 'crit' && isDualityCrit(state.theme) ? ' · Daggerheart critical' : '');
+    const label = effectLabel(fx[k], k);
     b.innerHTML = `<span class="fx-name">${label}</span><span class="fx-when"></span>`;
     b.querySelector('.fx-when').textContent = when;
     b.setAttribute('aria-label', `Play the ${label.toLowerCase()} effect (${when})`);

@@ -155,6 +155,8 @@ omit `animatedInk` and set `foundry.labelInk` to the ink ID.
 | --- | --- | --- |
 | `crit` | when a die in `dice` (default `["d20"]`) lands on `value` (`"max"`, `"min"` or a list) | `firework` |
 | `fumble` | the same, default value `"min"` | `fizzle` |
+| `hope` | Daggerheart: on the higher die of a roll "with Hope" (see below) | none: name one |
+| `fear` | Daggerheart: on the higher die of a roll "with Fear" | none: name one |
 
 **Crit set pieces** (scripted scenes with sprites, lights, camera shake and particles, best for `crit`):
 `hammer` (a warhammer slams the die; `hammerColor`), `aura` (pillar and dome of holy light with a floor sigil; `auraColor`,
@@ -184,6 +186,33 @@ Wisps and built-in inks are available only in Foundry.
 Keep the legacy mesh for sculpts fitted to specific edges until you have checked the new shape in Foundry.
 Selecting an [ink](https://riccisi.gitlab.io/foundryvtt-dice-so-nice/api/inks/) defaults to text labels.
 Custom images and explicit image mode retain their original art, which Dice So Nice cannot ink.
+
+**Daggerheart.** A character crit (a `crit` on the d20 only, in a set without a `role`) also plays on a duality
+critical, when the Hope and Fear d12s match. Daggerheart signals that through its own effect trigger
+(`daggerheart-duality-trigger` = `critical`, on both dice), so in a Daggerheart world the module's Daggerheart effects pack
+puts a line there. It plays the crit of the die's set, once per roll (dice in Daggerheart's own Hope/Fear colours
+play nothing: the player picks the set for the Hope and Fear dice roles). `fumble` has no Daggerheart counterpart. In the previewer, the pool's **Duality** entry rolls
+a Hope and a Fear d12. `forge check` / `test` also load the module in a Daggerheart world (`?system=daggerheart` on
+a pack page) and roll a duality critical, a roll with Hope and a roll with Fear.
+
+Every other duality roll comes up "with Hope" or "with Fear" (Daggerheart marks the higher die `hope` or `fear` on
+the same trigger), so those effects play on nearly every roll: keep them on the die itself (nothing on the table),
+about 1.5 s, quieter than an elemental die's max damage. Only sets made for Daggerheart have them, as `effects.hope` /
+`effects.fear` (any preset, `colors`, `intensity`; no `dice` / `value`: Daggerheart decides when), with set pieces of
+their own; other sets play nothing on those outcomes. In Foundry the module's "<title> · Daggerheart" effects pack
+(registered only in Daggerheart worlds, on by default, which players can turn off in Dice So Nice's Special Effects)
+has one line per outcome, playing the effect of the die's set; dice of other sets play nothing. The lines exist only
+when a set in the module has these effects.
+`forge film <theme> --effect hope|fear --dice d12` shows them.
+
+A Daggerheart set can also give its Hope and/or Fear die a look of its own: `"duality": { "fear": { … } }` holds the
+fields that change on that die (colours, `material`, `surface`, `gild`, `sculpt`, `font`, `name`…; not `id`, `effects`,
+`texture`, `labels`, `texts` or `role`, which stay the set's). It's still one set: in the previewer the Duality pair's
+Fear die wears it. The module registers it as a dice set of its own, `<set>-fear` ("<name> — Fear die" unless the look
+names it), in every die size (features change the duality dice's size). Daggerheart gives Hope and Fear dice their own
+Dice So Nice dice roles, which each player sets in Dice So Nice's settings: the player picks the set for the Hope role
+and its Fear die for the Fear role (the README says so). A set could claim a role by default, but that would apply to
+every player in the world. Both dice play the set's effects.
 
 ## Dice So Nice! mapping
 
