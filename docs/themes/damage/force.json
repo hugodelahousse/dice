@@ -27,6 +27,10 @@
       "kind": "force"
     }
   ],
+  "foundry": {
+    "mesh": "rounded",
+    "impactSounds": "crystal"
+  },
   "effects": {
     "crit": {
       "preset": "forceBurst",

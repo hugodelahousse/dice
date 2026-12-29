@@ -101,7 +101,7 @@ import * as THREE from '../vendor/three.module.js';
 /** poly = { planes, verts, edges, inr, R } of this die (planes.length === 20 on the d20); o = the theme's sculpt options. */
 export function ${k}(poly, o, geometry) {
   const g = new THREE.Group();
-  g.mixer = { update(dt) {} }; // called every frame: animate here
+  // Animate shader uniforms on the rendered mesh in onBeforeRender.
   return g;
 }
 `);

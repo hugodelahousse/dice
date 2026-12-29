@@ -18,7 +18,14 @@
   "emissive": { "color": "#ff9a30", "intensity": 0.65 },
   "engrave": { "depth": 6, "bevel": 0.5 },
   "sculpt": [{ "kind": "firebrand" }],
+  "foundry": {
+    "mesh": "chamfered",
+    "impactSounds": "slate",
+    "animatedInk": { "style": "ember", "color": "#ff7529", "speed": 1.15 }
+  },
   "effects": {
+    "trail": { "style": "embers", "colors": ["#ffda83", "#ff822d", "#ce3511"] },
+    "collision": { "style": "embers", "colors": ["#fff4c8", "#ffa130", "#f24318"] },
     "crit": { "preset": "fireFerret", "dice": ["d20"], "value": "max" },
     "fumble": { "preset": ["backfire", "ferretSneeze"], "dice": ["d20"], "value": "min" }
   },

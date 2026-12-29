@@ -37,6 +37,10 @@
       "reach": 0.2
     }
   ],
+  "foundry": {
+    "mesh": "chamfered",
+    "impactSounds": "crystal"
+  },
   "effects": {
     "crit": {
       "preset": "frostNova",

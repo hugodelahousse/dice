@@ -24,6 +24,10 @@
       "kind": "stormcloud"
     }
   ],
+  "foundry": {
+    "mesh": "rounded",
+    "impactSounds": "brass"
+  },
   "effects": {
     "crit": {
       "preset": "thunderBoom",

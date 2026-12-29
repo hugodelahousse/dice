@@ -21,7 +21,14 @@
     "src": "assets/tex-jade.svg",
     "opacity": 0.75
   },
+  "foundry": {
+    "mesh": "rounded",
+    "impactSounds": "oak",
+    "animatedInk": { "style": "gale", "color": "#c0ffdc", "speed": 0.84 }
+  },
   "effects": {
+    "trail": { "style": "wind", "colors": ["#f1ead6", "#93d6ab", "#52af90"] },
+    "collision": { "style": "wind", "colors": ["#fff0ca", "#e8c070", "#d9822b"] },
     "crit": {
       "preset": "flurry",
       "fistColor": "#f1e6cc",

@@ -48,7 +48,6 @@ function flames(poly, o, geometry) {
     if (i === 0) m.onBeforeRender = () => { const t = clock(); group.children.forEach((c) => (c.material.uniforms.uTime.value = t)); };
     group.add(m);
   }
-  group.mixer = { update() {} };
   return group;
 }
 
@@ -98,7 +97,6 @@ function lightning(poly, o) {
     for (const m of live) m.visible = age < 0.12 || Math.random() < 0.5; // flicker
   };
   flash.frustumCulled = false;
-  group.mixer = { update() {} };
   return group;
 }
 
@@ -130,7 +128,6 @@ function vortex(poly, o) {
     halo.lookAt(camera.position); // the void's rim always faces you
     halo.quaternion.premultiply(group.getWorldQuaternion(new THREE.Quaternion()).invert());
   };
-  group.mixer = { update() {} };
   return group;
 }
 
@@ -158,7 +155,6 @@ function rays(poly, o) {
     }
     beams.instanceMatrix.needsUpdate = true;
   };
-  group.mixer = { update() {} };
   return group;
 }
 
@@ -191,7 +187,6 @@ function waves(poly, o, geometry) {
       m.material.uniforms.uAlpha.value = (1 - a) * (1 - a) * (o.intensity ?? 0.7);
     });
   };
-  group.mixer = { update() {} };
   return group;
 }
 
@@ -299,7 +294,7 @@ function body(poly, o, geometry) {
     mat.uniforms.uTime.value = clock();
   };
   m.frustumCulled = false;
-  const g = new THREE.Group(); g.add(m); g.mixer = { update() {} };
+  const g = new THREE.Group(); g.add(m);
   return g;
 }
 
@@ -318,7 +313,6 @@ function corona(poly, o, geometry) {
     return m;
   });
   shells[0].onBeforeRender = () => { const t = clock(); shells.forEach((m, i) => (m.material.uniforms.uAlpha.value = (o.intensity ?? 0.4) * (0.55 + 0.45 * Math.sin(t * 1.2 - i * 0.9)) / (1 + i * 0.6))); };
-  g.mixer = { update() {} };
   return g;
 }
 
@@ -395,7 +389,6 @@ function thunder(poly, o, geometry) {
     });
     cracks.uniforms.uGlow.value = Math.min(1.2, glow * 1.3) * (o.intensity ?? 1);
   };
-  g.mixer = { update() {} };
   return g;
 }
 
@@ -450,7 +443,6 @@ function eye(poly, o) {
     const want = ball.quaternion.clone(); ball.quaternion.copy(q0).slerp(want, 0.18);
   };
   ball.frustumCulled = false;
-  g.mixer = { update() {} };
   return g;
 }
 
@@ -499,7 +491,6 @@ function storm(poly, o) {
     const s0 = a, u = Math.min(1, s0 / 0.9);
     ring.scale.setScalar(R * (1.1 + 1.8 * Math.pow(u, 0.5))); ring.material.opacity = s0 < 0.9 ? (1 - u) * (1 - u) * 0.9 : 0;
   };
-  g.mixer = { update() {} };
   return g;
 }
 
@@ -538,7 +529,6 @@ function radiance(poly, o) {
     }
     glow.scale.setScalar(R * (3.6 + 0.3 * Math.sin(t * 1.3))); glow.material.opacity = 0.45 + 0.1 * Math.sin(t * 1.3);
   };
-  g.mixer = { update() {} };
   return g;
 }
 
@@ -632,7 +622,6 @@ function plasma(poly, o) {
     const pulse = 0.85 + 0.15 * n1(t * 12);
     halo.scale.setScalar(pulse);
   };
-  g.mixer = { update() {} };
   return g;
 }
 
@@ -665,7 +654,6 @@ function sonic(poly, o) {
     const u = Math.min(1, a / 0.7);
     ring.scale.setScalar(R * (1 + 1.1 * Math.pow(u, 0.6))); ring.material.opacity = a < 0.7 ? (1 - u) * 0.4 : 0;
   };
-  g.mixer = { update() {} };
   return g;
 }
 
@@ -727,7 +715,6 @@ function quake(poly, o) {
       m.material.opacity = 0.38 * d.k * (u < 0.08 ? u / 0.08 : 1 - u);
     }
   };
-  g.mixer = { update() {} };
   return g;
 }
 
@@ -772,6 +759,5 @@ function crackle(poly, o) {
     });
     cores.instanceMatrix.needsUpdate = true; rays.instanceMatrix.needsUpdate = true;
   };
-  g.mixer = { update() {} };
   return g;
 }

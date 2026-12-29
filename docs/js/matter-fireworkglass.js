@@ -1031,7 +1031,6 @@ export function fireworkglass(poly, o, geometry) {
   // the volume draws first (into the glass's transmission buffer): it runs the clock for the frame
   const volTick = vol.onBeforeRender;
   vol.onBeforeRender = (renderer, scene, camera, ...rest) => { volTick(renderer, scene, camera, ...rest); frame(camera); };
-  g.mixer = { update() {} };
   g.userData.restart = () => { nextShell = clock() + 0.2; };
   return g;
 }

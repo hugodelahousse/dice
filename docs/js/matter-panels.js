@@ -275,6 +275,5 @@ export function panels(poly, o, geometry) {
     });
     pts.flush(renderer, camera);
   };
-  g.mixer = { update() {} };
   return g;
 }

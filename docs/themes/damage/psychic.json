@@ -39,6 +39,10 @@
       "period": 3.2
     }
   ],
+  "foundry": {
+    "mesh": "rounded",
+    "impactSounds": "crystal"
+  },
   "effects": {
     "crit": {
       "preset": "psychicPulse",

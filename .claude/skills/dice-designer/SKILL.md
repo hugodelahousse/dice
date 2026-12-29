@@ -55,10 +55,10 @@ Films run on a stepped clock: each frame shows exactly the moment on its label, 
 Each forge call launches a browser (~3 s), so batch: one `check a b c`, one `perf a b c`, one `sheet a b c`, rather
 than a loop of single calls.
 The renderer is Dice Forge's own, matched to Dice So Nice (camera, lighting, bloom, log depth) for speed. `check` and
-`test` load the exported module into a stand-in for Dice So Nice 6.4.5 (`docs/js/dsn/`), written from its behaviour
+`test` load the exported module into a stand-in for Dice So Nice 7 (`docs/js/dsn/`), written from its behaviour
 (no Dice So Nice code is downloaded or run): its DiceFactory builds the pack's dice the way Foundry does (world-size
-geometry at the board's autoscale, no mesh scale, the pack's `processMaterial` callbacks and `DiceFactory.create`
-wrapper, glow-pass material swap, Foundry hook semantics, lazily started effects). They then compare each die's
+geometry at the board's autoscale, no mesh scale, the pack's `processMaterial` callbacks and `SPAWN`
+listener, glow-pass material swap, Foundry hook semantics, lazily started effects). They then compare each die's
 material against Dice Forge's own ("Foundry parity": roughness, clearcoat, glass depth in die radii, sculpted
 pieces…). A parity failure means players would see something different from the preview: fix the exporter, not the
 check. What the stand-in still can't reproduce: Dice So Nice draws the face labels itself (fonts can differ slightly)
@@ -128,8 +128,8 @@ docs/themes/<character>/assets/*.svg
   don't compete with the front ones; engrave the front numerals rather than outlining them.
 - Leave `edge` as `"none"` (a thin rounded edge in the body colour) unless the design really wants a contrasting
   bevel, for example a gold bezel on a metal die. Most dice shouldn't have edge bands.
-- Give each theme `crit` and `fumble` effects that match the character (see `SCHEMA.md`). There are no trails or impacts,
-  because Dice So Nice only triggers effects on results and everything must stay exportable to Foundry.
+- Give each theme `crit` and `fumble` effects that match the character (see `SCHEMA.md`). Use `effects.trail`,
+  `effects.collision` and `foundry.animatedInk` for character sets. Check a throw with `forge render <id> --roll --at 300`.
 - **Crits must feel like an event**, clearly bigger than anything else on the table. Prefer a set piece (`hammer`, `aura`, `flurry`,
   `eclipse`, `coins`) that matches the character's fighting style or magic. Check the sequence with `forge film <theme> --effect crit --times 250,500,900,1500` before showing the user.
 
@@ -240,7 +240,7 @@ The sets users loved most (the Puck offs character sets, the Fenwick sets) were 
 4. **Ship:** `forge check a b`, `forge perf damage-acid a b` (with a baseline), `bun forge test`, then commit and push.
 
 The builder gets `(poly, o, geometry)`: `poly` = `{ planes, verts, edges, inr, R }` of the die (`planes.length === 20`
-is the d20), `o` = the theme's sculpt entry. Return a `THREE.Group` with `mixer.update(dt)` for animation. Effect
+is the d20), `o` = the theme's sculpt entry. Return a `THREE.Group` with animated shaders as needed. Forge calls `setAnimated()` for animated kinds. Effect
 methods `_foo(pos, c)` in `fx-<name>.js` run when a theme sets `effects.crit.preset: "foo"`. Both modules are in an
 import cycle with matter.js / fx3d.js: use their helpers (`fxKit`, matter.js exports) inside functions only.
 

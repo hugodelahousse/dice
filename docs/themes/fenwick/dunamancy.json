@@ -35,7 +35,14 @@
       "1": { "src": "assets/dunamancy-nat1.svg" }
     }
   },
+  "foundry": {
+    "mesh": "chamfered",
+    "impactSounds": "crystal",
+    "animatedInk": { "style": "chrono", "color": "#fff2cd", "speed": 1 }
+  },
   "effects": {
+    "trail": { "style": "clock", "colors": ["#ffedc6", "#e7bb62", "#9462ed"] },
+    "collision": { "style": "clock", "colors": ["#fff3cf", "#b375ed", "#7fa2ff"] },
     "crit": {
       "preset": "timeStop",
       "dice": ["d20"],

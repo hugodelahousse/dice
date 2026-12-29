@@ -29,6 +29,10 @@
       "kind": "arc"
     }
   ],
+  "foundry": {
+    "mesh": "chamfered",
+    "impactSounds": "silver"
+  },
   "effects": {
     "crit": {
       "preset": "stormStrike",

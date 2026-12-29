@@ -230,8 +230,6 @@ function firework(poly, o) {
     pg.attributes.position.needsUpdate = true; pg.attributes.color.needsUpdate = true;
   };
   for (let i = 0; i < N; i++) { trails.setColorAt(i, white); hide(i); }
-  // Dice So Nice keeps rendering only while a die has an animation mixer: present a no-op one
-  group.mixer = { update() {} };
   group.userData.restart = () => { created = null; }; // fire again now (previews, tests)
   return group;
 }
@@ -390,13 +388,16 @@ export function opacityMask(map, background, solid, opacity) {
   return t;
 }
 
-export function numeralMask(map, background, foreground) {
-  const img = map?.image;
-  if (!img?.width) return null;
+export function needsNumeralMask(foreground) {
   // dark numerals need no mask: glass tints what it transmits by the texel colour, so black stays black, with the
   // texture's own smooth anti-aliasing (a mask would cut a hard edge and leave a rim of body colour round them)
   const fg = new THREE.Color(String(Array.isArray(foreground) ? foreground[0] : foreground || '#000000').slice(0, 7));
-  if (0.2126 * fg.r + 0.7152 * fg.g + 0.0722 * fg.b < 0.04) return null;
+  return 0.2126 * fg.r + 0.7152 * fg.g + 0.0722 * fg.b >= 0.04;
+}
+
+export function numeralMask(map, background, foreground) {
+  const img = map?.image;
+  if (!img?.width || !needsNumeralMask(foreground)) return null;
   const c = document.createElement('canvas');
   c.width = img.width; c.height = img.height;
   const x = c.getContext('2d', { willReadFrequently: true });

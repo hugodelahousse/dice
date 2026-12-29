@@ -30,6 +30,10 @@
       "kind": "acid"
     }
   ],
+  "foundry": {
+    "mesh": "rounded",
+    "impactSounds": "crystal"
+  },
   "effects": {
     "crit": {
       "preset": "acidBurst",

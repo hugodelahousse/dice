@@ -38,6 +38,7 @@ export function validate(t) {
     const seeThrough = (j.surface?.transmission ?? 0) > 0 || (j.opacity ?? 1) < 0.8;
     if (ratio < 1.6 && !j.emissive && !j.engrave && !seeThrough && (!j.outline || j.outline === 'none')) p.push(`numerals hard to read: contrast ${ratio.toFixed(1)}:1 (add an outline, a glow or "engrave", or change a colour)`);
   }
+  if (j.foundry?.mesh && !['legacy', 'chamfered', 'rounded'].includes(j.foundry.mesh)) p.push('unknown Foundry mesh');
   const kinds = sculptKinds();
   for (const s of j.sculpt || []) if (!kinds.has(s.kind)) p.push(`unknown sculpt kind "${s.kind}" (known: ${[...kinds].join(', ')}; new ones: forge kind <name>)`);
   return p;
@@ -47,7 +48,7 @@ export function validate(t) {
 /**
  * Compare a theme's dice as Dice Forge draws them with the same dice built from the exported module by the stand-in
  * Dice So Nice factory (docs/js/dsn/factory.js: world-size geometry, Dice So Nice's base material, the module's own
- * processMaterial callbacks and DiceFactory.create wrapper). Both reports come from DiceScene.materialReport(), in
+ * processMaterial callbacks and spawn listener). Both reports come from DiceScene.materialReport(), in
  * size-independent terms (glass depth in die radii), so a unit or conversion slip in the exporter shows up here.
  * Returns a list of problems.
  */
@@ -96,6 +97,136 @@ export async function clickReach(page) {
   });
 }
 
+// Verify registration separately from previewEffect, which can also find a
+// manually selectable effect by name when a pack line is missing.
+async function checkPacks(page, theme) {
+  return page.evaluate(async ({ effects, role, foundry, surface }) => {
+    const { dsn, dice } = window.diceScene;
+    const problems = [];
+    const id = dsn.manifest.id;
+    const system = dsn.systems.get(id);
+    const colorset = dsn.colorsets[id];
+    const material = dsn.materials.get(colorset?.material);
+    if (material?.base.type !== 'physical' || !!surface?.transmission !== !!material?.translucent)
+      problems.push('incorrect native material or translucency');
+    const { hasVoice } = await import('./js/impacts.js');
+    const sound = hasVoice(foundry?.impactSounds) ? id + '.' + foundry.impactSounds : foundry?.impactSounds;
+    if (system?.mesh !== foundry?.mesh || system?.impactSounds !== sound || (!foundry?.animatedInk && colorset?.labelInk !== foundry?.labelInk))
+      problems.push('incorrect Foundry mesh, sound or ink');
+    const picture = new Image();
+    picture.src = system.picture;
+    await picture.decode();
+    if (picture.width < 128 || picture.height !== picture.width) problems.push('invalid pack thumbnail');
+    if (hasVoice(foundry?.impactSounds)) {
+      const samples = dsn.impactSounds.get(sound)?.dice || [];
+      if (samples.length !== 3 || new Set(samples.map(s => s.start)).size !== 3) problems.push('missing impact variants');
+      const ctx = new OfflineAudioContext(1, 1, 24000);
+      const audio = await ctx.decodeAudioData(await (await fetch(samples[0].src)).arrayBuffer());
+      for (const sample of samples) {
+        if (sample.src !== samples[0].src || !(sample.start >= 0 && sample.end <= audio.duration)) problems.push('invalid impact range');
+        const clip = audio.getChannelData(0).subarray(Math.round(sample.start*audio.sampleRate), Math.round(sample.end*audio.sampleRate));
+        if (!clip.some(x => Math.abs(x) > .05)) problems.push('silent impact');
+      }
+    }
+    const ink = dsn.labelInks.get(colorset.labelInk);
+    if (foundry?.animatedInk && (!ink?.animated || !ink.settings?.some(s => s.uniform === 'forgeInkPercent'))) problems.push('missing animated ink control');
+    const defaults = system.getSettingsByDiceType('d20');
+    if (effects?.crit || effects?.trail) {
+      const mesh = dice.find(d => d.type === 'd20').mesh;
+      const event = { dice: mesh, type: 'd20', role: mesh.die.role };
+      const skin = () => mesh.getObjectByName('forge-energy');
+      if (defaults.forge_energy !== 100) problems.push('missing die reactions control');
+      mesh.die.appearance.systemSettings.forge_energy = 0;
+      system.fire('click', event);
+      if (skin()) problems.push('zero intensity did not mute reactions');
+      delete mesh.die.appearance.systemSettings.forge_energy;
+      system.fire('result', { ...event, result: null });
+      if (skin()) problems.push('a secret result lit up');
+      system.fire('click', event);
+      system.fire('frame', { ...event, delta: .25 });
+      if (!skin() || dice.some(d => d.mesh !== mesh && d.mesh.getObjectByName('forge-energy'))) problems.push('tap was not isolated');
+      window.diceScene._render();
+      system.fire('frame', { ...event, delta: 1 });
+      if (skin()) problems.push('tap did not finish');
+      const crit = [].concat(effects.crit || [])[0];
+      if (crit && (crit.dice || ['d20']).includes('d20') && (crit.value ?? 'max') === 'max') {
+        system.fire('result', { ...event, result: 20 });
+        system.fire('frame', { ...event, delta: 3 });
+        const retained = skin()?.material.uniforms.charge.value;
+        system.fire('click', event);
+        system.fire('frame', { ...event, delta: 2 });
+        const faded = skin()?.material.uniforms.charge.value;
+        if (!(retained > faded && faded > 0)) problems.push('critical energy did not cool gradually');
+        system.fire('frame', { ...event, delta: 3 });
+        if (skin()) problems.push('critical energy did not expire');
+      }
+      system.fire('click', event);
+      system.fire('despawn', event);
+      if (skin()) problems.push('reaction survived despawn');
+    }
+    const motion = dsn.sfxPacks.get(id + '.motion');
+    for (const [kind, moment] of [['trail', 'throw'], ['collision', 'collide']]) {
+      if (!effects?.[kind]) continue;
+      const line = motion?.lines.find(l => l.id === kind);
+      const Mode = dsn.sfxModes[line?.specialEffect];
+      if (!motion?.enabledByDefault || !Mode?.moments.includes(moment) || line.diceType !== '*' || line.onResult[0] !== '*') {
+        problems.push('missing ' + kind + ' mode');
+        continue;
+      }
+      const mesh = dice[0].mesh;
+      const key = 'forge_' + kind;
+      if (defaults[key] !== 100) problems.push('incorrect default ' + kind);
+      const muted = new Mode(dsn.box, mesh, {});
+      muted.hit = { strength: .8 };
+      const appearance = mesh.die.appearance;
+      appearance.systemSettings[key] = 0;
+      if (await muted.play() !== false) problems.push(kind + ' ignored zero intensity');
+      delete appearance.systemSettings[key];
+      const inst = new Mode(dsn.box, mesh, {});
+      inst.moment = moment;
+      inst.hit = { strength: 0.8, position: mesh.parent.position.clone() };
+      mesh.die.rolling = true;
+      if (await inst.play() === false) { problems.push(kind + ' failed to start'); continue; }
+      const x = mesh.parent.position.x;
+      mesh.parent.position.x += mesh.geometry.boundingSphere.radius * 2;
+      inst.render();
+      mesh.parent.position.x = x;
+      if (!inst.fx?.batch.visible) problems.push('empty ' + kind);
+      window.diceScene._render();
+      mesh.die.rolling = false;
+      for (let i = 0; i < 20 && !inst.destroyed; i++) { inst.last -= 60; inst.render(); }
+      if (!inst.destroyed || inst.fx) problems.push(kind + ' did not finish');
+    }
+    const trails = dsn.sfxPacks.get(id + '.trails');
+    const trail = trails?.lines.find(l => l.specialEffect === 'PlayAnimationParticleWisps');
+    if (!trail || trails.enabledByDefault || trail.diceType !== '*' || trail.onResult[0] !== '*')
+      problems.push('missing or incorrectly enabled Wisps trail pack');
+    const results = dsn.sfxPacks.get(id + '.results');
+    for (const [kind, fallback] of [['crit', 'max'], ['fumble', 'min']]) {
+      const cfg = [].concat(effects?.[kind] || [])[0];
+      if (!cfg) continue;
+      const line = results?.lines.find(l => l.id.startsWith(kind + '-'));
+      const Mode = dsn.sfxModes[line?.specialEffect];
+      if (!Mode || !results.enabledByDefault || [].concat(line.diceType).join() !== (cfg.dice || ['d20']).join() ||
+          line.onResult.join() !== [].concat(cfg.value ?? fallback).join() ||
+          (line.roles || []).join() !== [].concat(role || []).join()) {
+        problems.push('incorrect result pack line for ' + kind);
+        continue;
+      }
+      const other = { options: {}, die: { appearance: { system: 'unrelated' } } };
+      const muted = { options: {}, die: { appearance: { system: id, systemSettings: { forge_result: 0 } } } };
+      if (defaults.forge_result !== 100 || await new Mode(dsn.box, muted, {}).play() !== false) problems.push('incorrect result intensity');
+      if (await new Mode(dsn.box, other, {}).play() !== false) problems.push(kind + ' fired on another system');
+    }
+    for (const { mesh } of dice) {
+      const sys = dsn.systems.get(mesh.die.appearance.system);
+      sys.fire('spawn', { dice: mesh, type: mesh.die.type });
+      if (mesh.children.filter(c => c.name === 'forge-sculpt').length > 1) problems.push('duplicate sculpt on respawn');
+    }
+    return problems;
+  }, theme);
+}
+
 // ---------- check ----------
 /** Validate, export through the real exporter, load the module back like Dice So Nice would, play the effects. */
 async function checkOne(s, opt, t) {
@@ -117,7 +248,7 @@ async function checkOne(s, opt, t) {
   await ready(p2, errs2);
   await frames(p2); // the module converts glass depth when a die is first drawn
   const pack = await p2.evaluate((c) => window.diceScene.materialReport(c), { foreground: t.json.foreground, background: t.json.background });
-  problems.push(...compareParity(preview, pack));
+  problems.push(...compareParity(preview, pack), ...await checkPacks(p2, t.json));
   const sfx = await p2.evaluate(() => Object.keys(window.diceScene.sfx));
   if (t.json.emissive && !(await p2.evaluate(() => window.diceScene.glowPass))) problems.push(glowOff('for the exported module'));
   for (const k of ['crit', 'fumble']) if (await p2.evaluate((x) => window.diceScene.previewEffect(x), k)) { await p2.evaluate(() => window.diceScene.lastSFX); await p2.waitForTimeout(1200); }
@@ -236,6 +367,7 @@ export async function roundtrip({ jobs = 6, swiftshader = false, outDir = path.j
       await ready(p, errors, 60000);
       await frames(p); // the module converts glass depth when a die is first drawn
       const info = await p.evaluate((c) => ({ theme: window.diceScene.theme.name, effects: Object.keys(window.diceScene.sfx), status: document.querySelector('#status').textContent, report: window.diceScene.materialReport(c) }), colors);
+      if (colors) errors.push(...await checkPacks(p, colors));
       const screenshots = [];
       for (const kind of ['crit', 'fumble']) {
         if (!(await p.evaluate((k) => window.diceScene.previewEffect(k), kind))) continue;
@@ -264,7 +396,7 @@ export async function roundtrip({ jobs = 6, swiftshader = false, outDir = path.j
         await p.goto(previewUrl(s.base, { theme: id, spin: '0' }));
         await ready(p, errors, 60000);
         preview = await p.evaluate(() => window.diceScene.materialReport());
-        colors = await p.evaluate(() => (({ foreground, background }) => ({ foreground, background }))(window.diceScene.theme));
+        colors = await p.evaluate(() => (({ foreground, background, effects, role, foundry, surface }) => ({ foreground, background, effects, role, foundry, surface }))(window.diceScene.theme));
         await p.click('#install summary'); // the button lives in the closed "Install in Foundry" disclosure
         const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 60000 }), p.click('#btn-export')]);
         await dl.saveAs(zip);

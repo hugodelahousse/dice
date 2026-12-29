@@ -17,7 +17,7 @@ const LATEST = `https://github.com/${REPO}/releases/latest/download/`;
 export const BUNDLES = [{
   id: 'puck-offs-dice',
   title: 'The Puck offs — party dice',
-  description: 'Every Puck off in one module: Fenwick, Legoless, Yashid, Marxim, Elandar and the DM, with their alternate sets. Each player picks their own set and crit / fumble effects in Dice So Nice.',
+  description: 'Every Puck off in one module: Fenwick, Legoless, Yashid, Marxim, Elandar and the DM, with their alternate sets. Crit and fumble effects follow each player’s dice.',
   themes: ['fenwick-firebrand', 'fenwick-midnight-glass', 'legoless-night-veil', 'legoless-moonstone', 'yashid-illumination', 'yashid-pearl', 'marxim-oath', 'elandar-wind', 'elandar-gale', 'yashid-codex', 'marxim-oni-bane', 'legoless-starlit', 'fenwick-dunamancy', 'baptiste-gryphons-gold', 'dm-clara-death-ward', 'dm-vorthug-gravity-well'],
 }, {
   id: 'forge-damage-dice',
@@ -152,8 +152,8 @@ a{color:#b79cff}
 <ol class="steps">
 <li>Open Foundry's <b>Setup</b> screen (needs the server's admin key) → <b>Add-on Modules</b> → <b>Install Module</b>.</li>
 <li>Paste a link below into <b>Manifest URL</b> at the bottom → <b>Install</b>. The ★ party pack has everyone; the others are single sets.</li>
-<li>In your world: <b>Game Settings → Manage Modules</b> → enable <i>Dice So Nice!</i> and the dice modules.</li>
-<li>Each player: <b>Dice So Nice! settings</b> → pick their dice, turn on <b>bump mapping</b>, and add the crit / fumble effects under <b>Special Effects</b>.</li>
+<li>In your world: <b>Game Settings → Manage Modules</b> → enable <i>Dice So Nice! 7</i> on Foundry 14 and the dice modules.</li>
+<li>Each player: <b>Dice So Nice! settings</b> → pick their dice, turn on <b>bump mapping</b>, and manage automatic results, trails and impacts under <b>Special Effects</b>.</li>
 </ol>
 <ul>
 ${rows}

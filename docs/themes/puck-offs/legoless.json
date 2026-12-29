@@ -35,7 +35,14 @@
       "1": { "src": "assets/legoless-poof.svg" }
     }
   },
+  "foundry": {
+    "mesh": "rounded",
+    "impactSounds": "crystal",
+    "animatedInk": { "style": "astral", "color": "#accfff", "speed": 0.95 }
+  },
   "effects": {
+    "trail": { "style": "stars", "colors": ["#ecf8ff", "#a8baff", "#8a5cd6"] },
+    "collision": { "style": "stars", "colors": ["#fff8db", "#f1d68a", "#b98bff"] },
     "crit": {
       "preset": "moonpiercer",
       "dice": ["d20"],

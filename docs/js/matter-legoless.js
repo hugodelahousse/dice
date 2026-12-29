@@ -322,6 +322,5 @@ export function nightveil(poly, o, geometry) {
     while (n < NC + ND + NT) pts.fill(n++, 0, 0, 0, 0, 0, 0, 0, 0);
     pts.flush(renderer, camera);
   };
-  g.mixer = { update() {} };
   return g;
 }

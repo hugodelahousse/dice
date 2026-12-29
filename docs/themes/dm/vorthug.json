@@ -35,7 +35,14 @@
       "1": { "src": "assets/vorthug-nat1.svg", "scale": 1.15 }
     }
   },
+  "foundry": {
+    "mesh": "rounded",
+    "impactSounds": "slate",
+    "animatedInk": { "style": "chrono", "color": "#ffeb9f", "speed": 0.86 }
+  },
   "effects": {
+    "trail": { "style": "vortex", "colors": ["#d9f8ff", "#4fdcff", "#4262c4"] },
+    "collision": { "style": "vortex", "colors": ["#fff1b9", "#e2b85c", "#42ccff"] },
     "crit": {
       "preset": "vorthugGravityCrush",
       "dice": ["d20"],

@@ -166,6 +166,5 @@ export function psyche(poly, o, geometry) {
     motes.flush(renderer, camera);
   };
   g.userData.psycheSurge = surge;
-  g.mixer = { update() {} };
   return g;
 }

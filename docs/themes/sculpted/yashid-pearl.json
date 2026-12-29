@@ -42,7 +42,14 @@
       "color": "#c9a866"
     }
   ],
+  "foundry": {
+    "mesh": "rounded",
+    "impactSounds": "silver",
+    "animatedInk": { "style": "pearl", "color": "#bf844d", "speed": 0.63 }
+  },
   "effects": {
+    "trail": { "style": "runes", "colors": ["#fff7df", "#eec990", "#e6acbc"] },
+    "collision": { "style": "runes", "colors": ["#fffeef", "#ffd98a", "#a6e3df"] },
     "crit": {
       "preset": "aura",
       "auraColor": "#ffd98a",

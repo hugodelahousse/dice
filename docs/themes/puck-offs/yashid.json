@@ -24,7 +24,14 @@
       "1": { "src": "assets/yashid-codex-nat1.svg" }
     }
   },
+  "foundry": {
+    "mesh": "chamfered",
+    "impactSounds": "slate",
+    "animatedInk": { "style": "rune", "color": "#3268b2", "speed": 1 }
+  },
   "effects": {
+    "trail": { "style": "runes", "colors": ["#fff3bc", "#e8ac46", "#496cde"] },
+    "collision": { "style": "runes", "colors": ["#fff8e0", "#93d3ff", "#4466e0"] },
     "crit": { "preset": "yashidIlluminate", "dice": ["d20"], "value": "max", "colors": ["#fff8e0", "#ffd36b", "#f0a33a"] },
     "fumble": { "preset": "yashidInk", "dice": ["d20"], "value": "min", "colors": ["#10142a", "#5d6fa8", "#d9a83e"] }
   },

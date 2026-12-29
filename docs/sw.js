@@ -10,6 +10,11 @@ self.addEventListener('fetch', (event) => {
   const base = new URL(self.registration.scope);
   if (url.origin !== base.origin || !url.pathname.startsWith(base.pathname + 'modules/')) return;
   const rel = url.pathname.slice(base.pathname.length); // modules/<id>/...
+  if (rel === 'modules/dice-so-nice/libs/three.module.min.js') {
+    const three = new URL('vendor/three.module.js', base);
+    event.respondWith(new Response(`export * from ${JSON.stringify(three.href)};`, { headers: { 'Content-Type': 'text/javascript' } }));
+    return;
+  }
   if (rel === 'modules/dice-so-nice/api.js') {
     event.respondWith(fetch(new URL('js/dsn/api.js', base)));
     return;

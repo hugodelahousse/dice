@@ -15,7 +15,7 @@ import zlib from 'node:zlib';
 import { docs, isBun, outFile, readIndex, theme as resolveTheme, usage, EnvError } from './lib.mjs';
 
 const VBASE = 'https://dice-forge.site/';
-const MIME = { '.json': 'application/json', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.glb': 'model/gltf-binary', '.hdr': 'application/octet-stream' };
+const MIME = { '.wav': 'audio/wav', '.json': 'application/json', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.glb': 'model/gltf-binary', '.hdr': 'application/octet-stream' };
 const IMAGE = /\.(svg|png|webp|jpe?g)$/i;
 const rel = (f) => path.relative(docs, f).split(path.sep).join('/');
 
@@ -264,7 +264,7 @@ export async function site({ pos, opt, log }) {
     return { id: t.id, name: t.json.name || t.id, group: reg?.group || t.json.group || 'This page', file };
   });
   files['themes/index.json'] = Buffer.from(JSON.stringify(entries));
-  for (const p of ['env/shanghai_bund_1k.hdr', ...fs.readdirSync(path.join(docs, 'models')).filter((f) => f.endsWith('.glb')).map((f) => 'models/' + f)]) files[p] = fs.readFileSync(path.join(docs, p));
+  for (const p of ['audio/dice.wav', 'env/shanghai_bund_1k.hdr', ...fs.readdirSync(path.join(docs, 'models')).filter((f) => f.endsWith('.glb')).map((f) => 'models/' + f)]) files[p] = fs.readFileSync(path.join(docs, p));
   const withExport = !opt['no-export'];
   if (withExport) for (const p of runtimeFiles()) files[p] = fs.readFileSync(path.join(docs, p));
 
@@ -357,6 +357,7 @@ async function artifactFolder({ themes, index, opt, log }) {
   const stub = unusedKindModules(themes);
   const code = await bundle({ artifact: true, stub });
   files['app.js'] = Buffer.from(code);
+  files['audio/dice.wav'] = fs.readFileSync(path.join(docs, 'audio/dice.wav'));
   files['env/shanghai_bund_1k.hdr'] = fs.readFileSync(path.join(docs, 'env/shanghai_bund_1k.hdr'));
   // the models the code loads (SetPieces preloads them all)
   for (const m of new Set([...code.matchAll(/['"]\.\.\/models\/([\w-]+\.glb)['"]/g)].map((x) => x[1]))) files[`models/${m}`] = fs.readFileSync(path.join(docs, 'models', m));

@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
+import { gzipSync } from 'node:zlib';
 import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 
@@ -41,11 +42,11 @@ export function outFile(opt, name, ext) {
 }
 
 // ---------- local file server ----------
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.glb': 'model/gltf-binary', '.zip': 'application/zip', '.hdr': 'application/octet-stream', '.woff2': 'font/woff2', '.txt': 'text/plain', '.xml': 'application/xml' };
+const MIME = { '.wav': 'audio/wav', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.glb': 'model/gltf-binary', '.zip': 'application/zip', '.hdr': 'application/octet-stream', '.woff2': 'font/woff2', '.txt': 'text/plain', '.xml': 'application/xml' };
 const LIVE = `<script>new EventSource('/@live').onmessage = () => location.reload();</script>`;
 
 /**
- * Serve docs/ (the previewer), uncached. `/@abs/<absolute path>` serves any file: themes and modules outside docs/.
+ * Serve docs/ (the previewer). `/@abs/<absolute path>` serves any file: themes and modules outside docs/.
  * restrict: only files inside the repo (for `forge serve`, which may be reachable from other machines).
  * live: HTML pages reload when anything under docs/ changes (server-sent events on /@live).
  * Returns { url, port, stop }.
@@ -77,7 +78,21 @@ export async function startServer({ port = 0, hostname = '127.0.0.1', restrict =
     const type = MIME[path.extname(f).toLowerCase()] || 'application/octet-stream';
     // CORS on: a live Foundry page can load a freshly built module from here
     const headers = { 'content-type': type, 'cache-control': 'no-store', 'access-control-allow-origin': '*' };
-    if (live && type.startsWith('text/html')) return new Response(fs.readFileSync(f, 'utf8').replace(/<\/body>/i, LIVE + '</body>'), { headers });
+    if (live && !abs) {
+      const { size, mtimeMs } = fs.statSync(f);
+      headers['cache-control'] = 'no-cache';
+      headers.vary = 'Accept-Encoding';
+      headers.etag = `W/"${size}-${mtimeMs}"`;
+      if (req.headers.get('if-none-match') === headers.etag) return new Response(null, { status: 304, headers });
+      const html = type.startsWith('text/html');
+      const gzip = size > 1024 && /^(text\/|application\/json|image\/svg)/.test(type)
+        && /(?:^|,)\s*gzip\s*(?:,|$)/i.test(req.headers.get('accept-encoding') || '');
+      if (html || gzip) {
+        const body = html ? fs.readFileSync(f, 'utf8').replace(/<\/body>/i, LIVE + '</body>') : fs.readFileSync(f);
+        if (gzip) headers['content-encoding'] = 'gzip';
+        return new Response(gzip ? gzipSync(body, { level: 4 }) : body, { headers });
+      }
+    }
     return new Response(isBun ? Bun.file(f) : fs.readFileSync(f), { headers });
   };
   const stopLive = () => { watcher?.close(); for (const c of clients) try { c.close(); } catch {} };
@@ -87,7 +102,7 @@ export async function startServer({ port = 0, hostname = '127.0.0.1', restrict =
       return { url: `http://${hostname.includes(':') ? `[${hostname}]` : hostname}:${s.port}`, port: s.port, stop: () => { stopLive(); s.stop(true); } };
     }
     const s = http.createServer(async (req, res) => {
-      const r = await respond(new Request(`http://x${req.url}`));
+      const r = await respond(new Request(`http://x${req.url}`, { headers: req.headers }));
       res.writeHead(r.status, Object.fromEntries(r.headers));
       if (r.body) Readable.fromWeb(r.body).pipe(res); else res.end();
     });

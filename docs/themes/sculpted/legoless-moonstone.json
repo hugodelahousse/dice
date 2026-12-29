@@ -58,7 +58,14 @@
       "intensity": 1.5
     }
   ],
+  "foundry": {
+    "mesh": "rounded",
+    "impactSounds": "crystal",
+    "animatedInk": { "style": "pearl", "color": "#6351a3", "speed": 0.67 }
+  },
   "effects": {
+    "trail": { "style": "stars", "colors": ["#e8f5ff", "#89bcff", "#a484eb"] },
+    "collision": { "style": "stars", "colors": ["#f8f5ff", "#c9bcff", "#7aa6e2"] },
     "crit": {
       "preset": "eclipse",
       "moonColor": "#e2ddff",

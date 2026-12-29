@@ -160,6 +160,5 @@ function frost(poly, o, geometry) {
     });
     dust.flush(renderer, camera);
   };
-  g.mixer = { update() {} };
   return g;
 }

@@ -313,6 +313,5 @@ export function gale(poly, o, geometry) {
       m.position.y = u.y + surge * R * 0.4;
     });
   };
-  g.mixer = { update() {} };
   return g;
 }

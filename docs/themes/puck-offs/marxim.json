@@ -37,7 +37,14 @@
       "1": "assets/marxim-nat1.svg"
     }
   },
+  "foundry": {
+    "mesh": "chamfered",
+    "impactSounds": "brass",
+    "animatedInk": { "style": "sun", "color": "#ffda76", "speed": 1.1 }
+  },
   "effects": {
+    "trail": { "style": "sun", "colors": ["#ffe7ae", "#d9a942", "#dd4c2d"] },
+    "collision": { "style": "sun", "colors": ["#fffad7", "#ffd36b", "#ff8247"] },
     "crit": {
       "preset": "dawnHammer",
       "dice": [

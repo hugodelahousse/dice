@@ -10,6 +10,11 @@ Dice So Nice! colorset + dice presets when exported.
   "description": "One sentence.",
   "category": "Puck offs · Fenwick",     // Dice So Nice colorset category: match the picker's "<group> · Character"
   "author": "optional",
+  "foundry": {                            // optional Dice So Nice 7 settings
+    "mesh": "chamfered",                  // legacy (default), chamfered or rounded
+    "impactSounds": "slate",              // Forge voice or registered Dice So Nice sound set ID
+    "animatedInk": { "style": "chrono", "color": "#ffcd67", "speed": 0.9 }
+  },
 
   "foreground": "#ffffff",               // numeral colour
   "background": "#cdb8f0",               // die body colour; an array cycles colours per face value
@@ -54,6 +59,8 @@ Dice So Nice! colorset + dice presets when exported.
                                          //   colour (reflections, not paint); the body keeps its own material
 
   "effects": {                           // optional particle effects (see below)
+    "trail": { "style": "clock", "colors": ["#ffda83", "#bb892d"] },
+    "collision": { "style": "clock", "colors": ["#fff6c4", "#e4ad52"] },
     "crit":   { "preset": "firework", "dice": ["d20"], "value": "max", "colors": ["#ffcf5c", "#cdb8ff"] },
     "fumble": { "preset": "fizzle", "dice": ["d20"], "value": "min", "colors": ["#b3abc9", "#857c9e"] }
   },
@@ -105,6 +112,43 @@ Dice So Nice! colorset + dice presets when exported.
   Avoid one central motif, because it ends up behind every numeral.
 - For glowing (`emissive`) themes, the glow comes from the numeral/label silhouette and is tinted by `emissive.color`.
 
+## Mesh, thumbnail and sound
+
+Choose `chamfered` for a narrow cut edge or `rounded` for a softer silhouette. Leaving
+`foundry.mesh` out keeps the legacy appearance. The preview approximates these profiles
+on its own polyhedra. The physics hull stays the same. Each export renders a transparent
+d20 picture for each dice pack, including the set’s artwork, finish and sculpt.
+
+Choose `slate`, `oak`, `crystal`, `silver` or `brass` for three short impacts edited from
+Joseph Sardin’s [Two dice on wooden table](https://bigsoundbank.com/2-des-sur-table-en-bois-s0581.html) (CC0).
+The exporter shares one recording across sets in the same module. Dice So Nice plays
+these on die-to-die hits and keeps the player's table surface, volume and mute settings.
+The preview uses six separate, softer knocks for table hits. Other IDs pass through to
+Dice So Nice, including its built-in `metal`, `wood`, `plastic` and `coin` sets.
+
+## Trails, collisions and animated ink
+
+Press **Roll** to see the motion effects. Each slot takes a style and a palette of hex colors.
+Choose `embers`, `fireworks`, `stars`, `wind`, `runes`, `sun`, `gold`, `ward`, `vortex` or `clock`.
+The trail samples the die’s path. The collision burst uses the contact point and impact strength.
+Glancing hits below 0.4 and repeated hits within 225 ms on one die are skipped.
+The exported **Trails and impacts** pack lets players disable either line.
+
+Sets with a trail or critical effect automatically get tap reactions. The ripple uses
+the trail palette, falling back to the crit palette or foreground. The first crit and
+fumble rules and the set's role determine which visible results leave a glow (seven
+seconds) or dim the die (three seconds). Taps preserve the remaining time.
+
+The dice pack exposes sliders for trail opacity, impact opacity, die reactions and result effect size
+when present. The ink has its own shimmer slider. All sliders default to 100% of the
+authored look. At 0% the corresponding effect is off. These settings apply to Forge
+effects only. The preview's **Effects & sound** preferences stay on that device.
+
+Use `foundry.animatedInk` to sweep color and polish over the text. Choose `ember`, `pearl`, `astral`,
+`rune`, `gale`, `sun` or `chrono` and a six-digit hex color. Speed defaults to 1 and ranges from 0 to 4.
+The browser and Foundry share these patterns. To use a built-in or previously registered ink instead,
+omit `animatedInk` and set `foundry.labelInk` to the ink ID.
+
 ## Particle effects
 
 | Slot | When it plays | Default preset |
@@ -130,19 +174,23 @@ These take `intensity` (size, 1 = full) and `quiet: true`
 Particle presets: `sparks`, `burst`, `firework` (rockets + shells; `shells`, `height`), `fizzle` (smoke puff + dying sparks;
 `sparkColors`), `ripple` (expanding ring on the floor), `motes` (slowly rising glitter).
 Shared knobs: `colors`, `size` (world units, a die is ~2.4 across), `life` (s), `speed`, `count`, `rate`, `gravity`.
-Only `crit` and `fumble` exist: Dice So Nice can only trigger effects on a die's final result, so there are no
-mid-roll trails or impacts (everything here must be exportable to Foundry). Any slot can use any preset. For example, a `ripple` crit suits a time mage, and `motes` suit a cleric.
+The result slots are `crit` and `fumble`. Any slot can use any preset. For example, a `ripple` crit suits a time mage, and `motes` suit a cleric.
 `preset` can also be a list, e.g. `"preset": ["backfire", "ferretSneeze"]`: each time the slot fires, one is picked
 at random (in the previewer and in Foundry), so a set's nat 1s don't always play the same joke.
 
-Opacity is exported as the closest Dice So Nice look: the body colour plus its own glass/frosted/resin materials.
-Crit and fumble effects are exported too, as Dice So Nice special effects.
+Forge exports result lines in an enabled [Dice So Nice 7 effect pack](https://riccisi.gitlab.io/foundryvtt-dice-so-nice/api/sfx/).
+Damage sets use the theme’s role filter. A separate optional Wisps pack adds native trails during throws.
+Wisps and built-in inks are available only in Foundry.
+Keep the legacy mesh for sculpts fitted to specific edges until you have checked the new shape in Foundry.
+Selecting an [ink](https://riccisi.gitlab.io/foundryvtt-dice-so-nice/api/inks/) defaults to text labels.
+Custom images and explicit image mode retain their original art, which Dice So Nice cannot ink.
 
 ## Dice So Nice! mapping
 
 | Theme field | Dice So Nice |
 | --- | --- |
-| foreground, background, outline, edge, material, font, fontScale | `addColorset({...})` |
+| material, surface | `DiceMaterial.setBase` and `setTranslucent` for transmission |
+| foreground, background, outline, edge, font, fontScale | `addColorset({...})` |
 | texture | `addTexture(id, {source, composite})`, exported as a 256 px PNG |
 | numerals + labels | `addDicePreset({labels: [png…]})`, one PNG per face (image mode) |
 | emissive | `emissiveMaps` + `emissive` + `emissiveIntensity` on each preset |

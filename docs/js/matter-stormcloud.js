@@ -102,6 +102,5 @@ function stormcloud(poly, o, geometry) {
       m.material.uniforms.uAlpha.value = (i ? 0.22 : 0.35) * Math.pow(1 - u, 2) * (o.intensity ?? 1);
     });
   };
-  g.mixer = { update() {} };
   return g;
 }

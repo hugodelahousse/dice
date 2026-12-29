@@ -36,6 +36,10 @@
       "reach": 0.11
     }
   ],
+  "foundry": {
+    "mesh": "chamfered",
+    "impactSounds": "slate"
+  },
   "effects": {
     "crit": {
       "preset": "wither",

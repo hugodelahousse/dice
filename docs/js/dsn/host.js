@@ -52,17 +52,21 @@ class HooksImpl {
 class Dice3DStandIn {
   constructor() {
     this.systems = new Map();
+    this.materials = new Map();
+    this.labelInks = new Map();
+    this.impactSounds = new Map();
     this.colorsets = {};
     this.textures = {};
     this.presets = [];
     this.shapes = {};
     this.sfxModes = {};
     this.sfxDefaults = [];
+    this.sfxPacks = new Map();
     this.sfxTriggers = {};
     this.pending = [];
     // Dice So Nice's shared uniforms (the scene points globalBloom at its own glow-pass flag, see DiceScene.attachDsn)
     this.uniforms = { time: { value: 0 }, globalBloom: { value: 0 }, bloomStrength: { value: 1.1 }, bloomRadius: { value: 0.2 }, bloomThreshold: { value: 0 } };
-    // builds the dice the way Dice So Nice does, so the pack's DiceFactory.create wrapper runs on them
+    // builds the dice the way Dice So Nice does, including material and system callbacks
     this.DiceFactory = new DiceFactoryStandIn(this);
     this.box = null; // set by the scene: { scene, camera, renderer, dicefactory, diceScene, volume, … }
     this.packId = null;
@@ -79,6 +83,9 @@ class Dice3DStandIn {
     const s = system instanceof DiceSystem || system?.processMaterial ? system : new DiceSystem(system.id, system.name, 'default', system.group);
     this.systems.set(s.id, s);
   }
+  async addMaterial(material) { this.materials.set(material.id, material); }
+  addLabelInk(ink) { this.labelInks.set(ink.id, ink); }
+  addImpactSounds(set) { this.impactSounds.set(set.id, set); }
   addColorset(colorset) { this.colorsets[colorset.name] = { ...colorset }; return Promise.resolve(); }
   addTexture(id, data) { this.textures[id] = { ...data }; return Promise.resolve(); }
   addDicePreset(preset, shape) {
@@ -100,6 +107,11 @@ class Dice3DStandIn {
   initListedSFX() {
     const ids = new Set(this.sfxDefaults.map((l) => l.specialEffect));
     return Promise.all([...ids].filter((id) => this.sfxModes[id]).map((id) => this.initSFX(this.sfxModes[id])));
+  }
+  getQuality() { return { bumpMapping: this.DiceFactory.realisticLighting }; }
+  addSFXPack(pack) {
+    this.sfxPacks.set(pack.id, pack);
+    if (pack.enabledByDefault) this.sfxDefaults.push(...pack.lines);
   }
   addSFXDefaults(lines) { this.sfxDefaults.push(...(lines || [])); }
   addSFXTrigger(id, name, results) { this.sfxTriggers[id] = { name, results }; }
@@ -263,6 +275,8 @@ function toThemes(dice3d, packId, manifest, warnings, only = null) {
     if (!presets.length) continue;
     const csName = presets.find((p) => p.colorset)?.colorset;
     const cs = dice3d.colorsets[csName] || colorsets[0] || {};
+    const ink = dice3d.labelInks.get(cs.labelInk);
+    if (ink?.animated) system.setAnimated();
     const theme = {
       id: `${packId}--${system.id}`,
       name: game.i18n.localize(system.name || system.id),
@@ -278,7 +292,8 @@ function toThemes(dice3d, packId, manifest, warnings, only = null) {
       fontScale: Object.fromEntries(Object.entries(cs.fontScale || {}).filter(([t, v]) => DSN_FONT_SCALE[t] && v > 0).map(([t, v]) => [t, v / DSN_FONT_SCALE[t]])),
       labels: {},
       texts: {},
-      dsn: { pack: packId, system: system.id },
+      dsn: { pack: packId, system: system.id, inkShader: ink?.shader, energy: system.getSettingsByDiceType?.('d20')?.forge_energy != null },
+      foundry: { mesh: system.mesh, impactSounds: system.impactSounds?.replace(packId + '.', '') },
     };
     const tex = dice3d.textures[first(cs.texture)];
     if (tex?.source) theme.texture = { src: asset(tex.source), composite: tex.composite || 'source-over' };
@@ -296,15 +311,24 @@ function toThemes(dice3d, packId, manifest, warnings, only = null) {
       if (p.bumpMaps?.length) theme.engrave = { depth: 1.5 };
     }
     if (theme.otherDice) warnings.push(`${theme.name}: ${theme.otherDice.join(', ')} show in Foundry only`);
-    // default special effects for nat 20 / nat 1 on a d20
-    const line = (r) => dice3d.sfxDefaults.find((l) => l.diceType === 'd20' && (l.onResult || []).map(String).includes(r) && dice3d.sfxModes[l.specialEffect]);
-    // no default line? pair effects named after the system (e.g. <system>-crit / <system>-fumble)
-    const named = (re) => Object.keys(dice3d.sfxModes).find((k) => k.startsWith(system.id) && re.test(k.slice(system.id.length)));
-    const crit = line('20') || (named(/crit/i) && { specialEffect: named(/crit/i) });
-    const fumble = line('1') || (named(/fumble|fail/i) && { specialEffect: named(/fumble|fail/i) });
-    if (crit || fumble) theme.effects = {};
-    if (crit) theme.effects.crit = { preset: 'dsn-sfx', id: crit.specialEffect, options: crit.options || {} };
-    if (fumble) theme.effects.fumble = { preset: 'dsn-sfx', id: fumble.specialEffect, options: fumble.options || {} };
+    // Read the enabled pack for this system, including elemental role restrictions.
+    const roles = Object.keys(system.roleDefaults || {});
+    const line = (result, bound) => dice3d.sfxDefaults.find(l =>
+      (!l.roles || l.roles.some(r => roles.includes(r))) &&
+      (l.diceType === '*' || [].concat(l.diceType).includes('d20')) &&
+      (l.onResult || []).map(String).some(v => v === result || v === bound) && dice3d.sfxModes[l.specialEffect]);
+    const named = (re) => Object.keys(dice3d.sfxModes).find(k => k.startsWith(system.id) && re.test(k.slice(system.id.length)));
+    for (const [kind, rule, re] of [['crit', line('20', 'max'), /crit/i], ['fumble', line('1', 'min'), /fumble|fail/i]]) {
+      const id = rule?.specialEffect || named(re);
+      if (!id) continue;
+      const dice = rule && rule.diceType !== '*' ? [].concat(rule.diceType) : undefined;
+      (theme.effects ||= {})[kind] = { preset: 'dsn-sfx', id, options: rule?.options || {}, dice };
+    }
+    for (const [kind, moment] of [['trail', 'throw'], ['collision', 'collide']]) {
+      const rule = dice3d.sfxDefaults.find(l => (!l.roles || l.roles.some(r => roles.includes(r))) &&
+        dice3d.sfxModes[l.specialEffect]?.moments?.includes(moment));
+      if (rule) (theme.effects ||= {})[kind] = { preset: 'dsn-sfx', id: rule.specialEffect };
+    }
     themes.push(theme);
   }
   return themes;

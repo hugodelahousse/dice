@@ -4,12 +4,36 @@ A tool for designing custom 3D dice (d4, d6, d8, d10, d12, d20 and percentile) a
 an agent can iterate quickly: a CLI that renders with the real renderer, an online previewer to share results,
 and a Foundry VTT (Dice So Nice!) exporter so every design is playable at the table.
 
-**Install in Foundry** (Setup → Add-on Modules → Install Module → paste into Manifest URL; needs Dice So Nice!):
+**Install in Foundry** (Setup → Add-on Modules → Install Module → paste into Manifest URL; new exports require Foundry 14 and Dice So Nice! 7):
 
 | Module | Manifest URL |
 | --- | --- |
 | Puck offs party pack: every character's sets and the DM's | `https://github.com/hugodelahousse/dice/releases/latest/download/puck-offs-dice.json` |
 | Elemental damage dice: fire, cold, acid, lightning, thunder, necrotic, force, radiant, psychic. dnd5e damage rolls (Fireball…) pick them automatically; `/r 6d6[fire]` by hand | `https://github.com/hugodelahousse/dice/releases/latest/download/forge-damage-dice.json` |
+
+In **Dice So Nice → Special Effects**, the result pack follows the set on each die. Disable individual lines or
+remove the pack there. When upgrading, check for older crit and fumble lines that would play twice. Forge leaves
+your saved lines alone. Remove any obsolete `dice-forge-max-damage` entry.
+
+On a phone, open the HTTPS preview, turn on **Dice → Shake to roll** and allow motion access
+if prompted. Shake back and forth twice to start. Shake harder for more speed and spin,
+or shake perpendicular to the screen for more bounce. Let the phone rest to settle the roll.
+Motion stays on the device, and the switch starts off each time you open the page.
+
+Press **Roll** in the previewer to see each character’s trails and impacts. Firebrand scatters embers,
+Gale sheds leaves, and Dunamancy marks impacts with a clock dial. Animated inks sweep across text while
+custom face art stays intact. In Foundry, use **Special Effects → Trails and impacts** to disable either
+effect. The optional **Wisps** pack adds a separate Dice So Nice trail.
+
+Tap or click a resting die to send a ripple across it. Drag to pick it up. A critical
+result leaves a glow that fades over seven seconds. A fumble darkens the die for three.
+Use **Crit** and **Fumble** with a d20 in the preview to try both.
+
+Open **Effects & sound** in the preview to adjust trail and impact brightness, result size,
+die reactions, ink shimmer and roll volume. These choices stay on your device. In Foundry, look for the
+matching controls in the dice pack and label ink settings. Each pack has a rendered d20
+thumbnail, rounded or chamfered edges and material-specific collision sounds. Dice So Nice
+handles volume and keeps your chosen table surface.
 
 Every set is a die **made of** something, not a printed texture: a watch movement ticking inside violet glass, a
 spellbook with an ember heart, a gust with leaves caught in it, vellum with gold edges, battered holy plate with real

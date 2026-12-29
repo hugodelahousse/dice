@@ -66,6 +66,5 @@ function force(poly, o, geometry) {
   g.add(bloom(skin(poly, geometry, FORCE_SKIN, {
     uLine: { value: new THREE.Color(cols[1]) }, uHot: { value: new THREE.Color(cols[0]) }, uScale: { value: o.cells ?? 7 }, uPeriod: { value: o.period ?? 6 },
   }, { scale: 1.004, blend: 'light' })));
-  g.mixer = { update() {} };
   return g;
 }

@@ -2,6 +2,9 @@ import { DiceScene } from './scene.js';
 import { normalizeTheme, loadThemeAssets } from './faces.js';
 import { moduleIdFor, effectLabel } from './naming.js';
 import { installFpsMeter } from './fps.js';
+import { levels, range } from './intensity.js';
+import { hasVoice } from './impacts.js';
+import { installShake } from './shake.js';
 
 const $ = (s) => document.querySelector(s);
 const params = new URLSearchParams(location.search);
@@ -48,7 +51,9 @@ function poolGroups() {
   }
   return groups;
 }
+let poolReady = false;
 function applyPool() {
+  poolReady = true;
   const types = poolTypes();
   scene.setDice(types);
   const groups = poolGroups();
@@ -161,15 +166,43 @@ function renderThemeSelect() {
   }
 }
 
+function definition(entry) {
+  if (entry.theme) return entry.theme;
+  entry.definition ??= fetch(`themes/${entry.file}`, { cache: 'no-cache' })
+    .then(res => res.json())
+    .catch(err => { delete entry.definition; throw err; });
+  return entry.definition;
+}
+
+let selection = 0;
 async function selectTheme(id) {
   const entry = state.themes.find((t) => t.id === id) || state.themes[0];
-  if (!entry) return;
-  if (entry.theme) {
-    await useTheme(entry.theme, document.baseURI); // imported from a Dice So Nice pack
-  } else {
-    const url = new URL(`themes/${entry.file}`, document.baseURI).href;
-    const theme = await (await fetch(url, { cache: 'no-cache' })).json();
-    await useTheme(theme, url);
+  if (!entry) throw new Error('No sets available');
+  const request = ++selection;
+  $('#theme-select').value = entry.id;
+  $('#btn-export').disabled = true;
+  $('#loading').textContent = `Loading ${entry.name}…`;
+  try {
+    await loadSelection(entry, request);
+  } catch (error) {
+    if (request !== selection) return;
+    loadFailed(error, () => selectTheme(entry.id));
+  }
+}
+
+function loadFailed(error, retry) {
+  console.warn(error);
+  const button = document.createElement('button');
+  button.textContent = 'Retry';
+  button.onclick = retry;
+  $('#loading').replaceChildren('Couldn’t load dice. ', button);
+}
+
+async function loadSelection(entry, request) {
+  const url = entry.theme ? document.baseURI : new URL(`themes/${entry.file}`, document.baseURI).href;
+  const theme = await definition(entry);
+  if (request !== selection || !(await useTheme(theme, url, request))) return;
+  if (!entry.theme) {
     // registered sets ship in the repo's GitHub releases: Foundry installs (and updates) them from a manifest URL.
     // Only on the public site, which deploys from the same commit as the release: a `forge site` page is built from
     // a checkout that may be ahead of it, so its own zip is the only module that matches what it shows
@@ -189,16 +222,51 @@ function showManifest(url) {
   $('#zip-title').textContent = url ? 'Or with the .zip' : 'With the .zip';
 }
 
-async function useTheme(theme, baseUrl) {
+async function useTheme(theme, baseUrl, request = ++selection) {
+  const next = normalizeTheme(theme);
+  const pending = loadThemeAssets(next, baseUrl);
+  // Skip the extra material build on fast connections and cache hits.
+  if (!next.dsn && !document.body.classList.contains('noui')) {
+    let timer;
+    const delay = new Promise(resolve => { timer = setTimeout(resolve, 300); });
+    let loaded;
+    try { loaded = await Promise.race([pending, delay]); }
+    finally { clearTimeout(timer); }
+    if (!loaded) {
+      if (scene.compiling) await scene.compiling;
+      if (request !== selection) return false;
+      $('#loading').textContent = `Adding artwork and lettering for ${next.name}…`;
+      $('#btn-export').disabled = true;
+      showManifest(null);
+      $('#fx-section').hidden = true;
+      renderSetCard(next);
+      scene.setBackground(next.stageBackground || '#1d1a24');
+      const { background, name } = next;
+      const bg = rgb(Array.isArray(background) ? background[0] : background);
+      const foreground = bg && lum(bg) > 0.18 ? '#17151d' : '#ffffff';
+      await scene.setTheme({ background, foreground, name }, baseUrl, { texture: null, labels: {} });
+      if (request !== selection) return false;
+      if (!poolReady) applyPool();
+    }
+  }
+  const assets = await pending;
+  // Never dispose a material while Three.js is polling its shader program.
+  if (scene.compiling) await scene.compiling;
+  if (request !== selection) return false;
+  await scene.setTheme(next, baseUrl, assets);
+  if (request !== selection) return false;
   showManifest(null);
-  state.theme = normalizeTheme(theme);
+  $('#loading').textContent = '';
+  $('#btn-export').disabled = false;
+  state.theme = next;
   state.themeBase = baseUrl;
   window.__themeBase = baseUrl; // for automation (forge publish, tools/forge/)
-  await scene.setTheme(state.theme, baseUrl);
   if (theme.stageBackground) scene.setBackground(theme.stageBackground);
   else scene.setBackground('#1d1a24');
   renderFxButtons();
-  renderSetCard();
+  renderLevels(next);
+  renderSetCard(next);
+  return true;
 }
 
 // ---------- the panel wears the set ----------
@@ -241,8 +309,7 @@ function applyPalette(theme) {
   s.setProperty('--accent-ink', hex(contrast(accent, NIGHT) >= contrast(accent, WHITE) ? NIGHT : WHITE));
 }
 
-function renderSetCard() {
-  const t = state.theme;
+function renderSetCard(t) {
   applyPalette(t);
   const entry = state.themes.find((e) => e.id === t.id);
   // "Fenwick — Firebrand" in Puck offs: the eyebrow says "Puck offs · Fenwick", the title "Firebrand"
@@ -261,6 +328,36 @@ function renderSetCard() {
 }
 
 // ---------- effects ----------
+function renderLevels(theme) {
+  const host = $('#level-controls');
+  host.replaceChildren();
+  const fx = theme.effects || {};
+  const enabled = { trail: fx.trail, collision: fx.collision, result: fx.crit || fx.fumble,
+    energy: theme.dsn ? theme.dsn.energy : fx.crit || fx.trail,
+    ink: theme.foundry?.animatedInk || theme.dsn?.inkShader, sound: hasVoice(theme.foundry?.impactSounds) };
+  for (const [kind, name] of Object.entries({ ...levels, sound: 'Roll volume' })) {
+    if (!enabled[kind]) continue;
+    const { id, min, max, step, defaultValue } = range(kind);
+    const label = document.createElement('label');
+    const slider = document.createElement('input'), value = document.createElement('output');
+    Object.assign(slider, { type: 'range', id, min, max, step, value: kind === 'sound' ? 35 : defaultValue });
+    try { slider.value = localStorage.getItem(id) ?? slider.value; } catch {}
+    const update = () => {
+      value.value = slider.value + '%';
+      if (kind === 'sound') scene.sounds.volume = slider.valueAsNumber / 100;
+      else scene.settings[id] = slider.valueAsNumber;
+      scene.dirty = true;
+    };
+    slider.oninput = update;
+    slider.onchange = () => { try { localStorage.setItem(id, slider.value); } catch {} };
+    update();
+    label.append(name, slider, value);
+    host.append(label);
+  }
+  $('#levels').hidden = !host.childElementCount;
+  $('#reaction-hint').hidden = !enabled.energy;
+}
+
 const FX_LABELS = { crit: 'Crit', fumble: 'Fumble' };
 function renderFxButtons() {
   const fx = state.theme.effects || {};
@@ -358,8 +455,12 @@ async function exportModule() {
 // ---------- wire up ----------
 function init() {
   enableDrop();
+  $('#btn-export').disabled = true;
   $('#theme-select').onchange = (e) => selectTheme(e.target.value);
-  $('#btn-roll').onclick = () => { $('#results').innerHTML = ''; scene.roll(); };
+  const roll = stroke => { $('#results').innerHTML = ''; scene.sounds.enable(); scene.roll(stroke); };
+  $('#btn-roll').onclick = () => roll();
+  installShake(scene, roll);
+  $('#canvas-host').addEventListener('pointerdown', () => scene.sounds.enable());
   $('#btn-preview').onclick = () => { scene.layoutPreview(); $('#results').innerHTML = ''; };
   $('#btn-set').onclick = () => { state.pool = { ...FULL_SET }; applyPool(); };
   $('#btn-clear').onclick = () => { state.pool = {}; applyPool(); };
@@ -442,9 +543,9 @@ async function start() {
   } else {
     await selectTheme(params.get('theme') || DEFAULT_THEME_ID);
   }
-  applyPool();
+  if (!poolReady) applyPool();
   await scene.looksReady().catch((e) => console.error('could not build the dice', e));
   if (params.get('mode') === 'roll') setTimeout(() => scene.roll(), 300);
   document.body.dataset.ready = '1';
 }
-start();
+start().catch(error => loadFailed(error, () => location.reload()));

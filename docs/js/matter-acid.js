@@ -212,6 +212,5 @@ function acid(poly, o, geometry) {
     puddleMat.uniforms.uTime.value = t;
     puddle.visible = still > 0.02;
   };
-  g.mixer = { update() {} };
   return g;
 }

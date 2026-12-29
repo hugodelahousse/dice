@@ -1,6 +1,6 @@
 // Dice Forge's stand-in for Dice So Nice's public API module (modules/dice-so-nice/api.js).
 // Packs import { DiceSystem, DiceSFX } from '../../dice-so-nice/api.js'; the service worker serves this file there.
-// Only what packs use is implemented; behaviour mirrors Dice So Nice 6.x.
+// Only what packs use is implemented; behaviour covers Dice So Nice 6 and 7.
 
 class DiceMap extends Map {
   constructor(system) {
@@ -9,7 +9,26 @@ class DiceMap extends Map {
   }
 }
 
+export class DiceLabelInk {
+  addSettingRange(setting) { (this.settings ||= []).push(setting); return this; }
+  constructor(id, name, group) { Object.assign(this, { id, name, group }); }
+  setAnimated() { this.animated = true; return this; }
+  setShader(glsl) { this.shader = glsl; return this; }
+}
+
+export class DiceMaterial {
+  constructor(id, name, group) { Object.assign(this, { id, name, group, fallback: 'plastic' }); }
+  setBase(type, options) { this.base = { type, options }; return this; }
+  setTranslucent() { this.translucent = true; return this; }
+  setFallback(id) { this.fallback = id; return this; }
+}
+
 export class DiceSystem {
+  static DICE_EVENT_TYPE = { SPAWN: 'spawn', CLICK: 'click', RESULT: 'result', FRAME: 'frame', DESPAWN: 'despawn' };
+  setMesh(name) { this.mesh = name; return this; }
+  setPicture(path) { this.picture = path; return this; }
+  setImpactSounds(id) { this.impactSounds = id; return this; }
+  setAnimated() { this.animated = true; return this; }
   static SETTING_SCOPE = { LOCAL: 'local', SHARED: 'shared' };
   static SETTING_TYPE = { BOOLEAN: 'boolean', COLOR: 'color', RANGE: 'range', FILE: 'file', SELECT: 'select', STRING: 'string', HTML: 'html', SEPARATOR: 'separator' };
 

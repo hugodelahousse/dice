@@ -20,7 +20,14 @@
   "engrave": {
     "depth": 2.5
   },
+  "foundry": {
+    "mesh": "chamfered",
+    "impactSounds": "brass",
+    "animatedInk": { "style": "sun", "color": "#8e5413", "speed": 0.75 }
+  },
   "effects": {
+    "trail": { "style": "gold", "colors": ["#fff0b9", "#f3c95a", "#b87618"] },
+    "collision": { "style": "gold", "colors": ["#fffae0", "#ffd362", "#e69424"] },
     "crit": {
       "preset": "ledger",
       "color": "#f3c95a",

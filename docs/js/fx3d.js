@@ -352,6 +352,7 @@ export function loadFistGeometry(url = new URL('../models/fist.glb', import.meta
     gltf.scene.traverse((o) => { if (o.isMesh && !geo) { geo = o.geometry.clone(); geo.applyMatrix4(o.matrixWorld); } });
     geo.computeVertexNormals();
     geo.computeBoundingBox();
+    fistGeometry = geo;
     return geo;
   }).catch((e) => { console.warn('fist model unavailable, using the procedural fist', e); return null; });
   return fistGeometryPromise;
@@ -568,8 +569,6 @@ export class SetPieces {
     this.shakeAmp = 0;
     this.shakeLeft = 0;
     this._offset = new THREE.Vector3();
-    loadFistGeometry().then((g) => { fistGeometry = g; });
-    loadFerretGeometry();
   }
 
   /**

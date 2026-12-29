@@ -95,6 +95,5 @@ function arc(poly, o, geometry) {
     }
     holder.children.forEach((c) => (c.renderOrder = 17));
   };
-  g.mixer = { update() {} };
   return g;
 }

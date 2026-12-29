@@ -1,6 +1,8 @@
 // Export a theme as a Foundry VTT module for Dice So Nice!
-import { getDieGeometry } from './geometry.js';
-import { S as PREVIEW_S } from './scene.js';
+import { getDieGeometry, getRenderGeometry, bevelFor } from './geometry.js';
+import { hasVoice, impactAudio, impactClips } from './impacts.js';
+import { energyProfile } from './energy.js';
+import { S as PREVIEW_S, packPictures } from './scene.js';
 import { renderLabelImage, renderTextureImage, shapeOf, labelText, DIE_TYPES, bodyOpacity, roomOnFace, FACE_FILL } from './faces.js';
 import { MATERIAL_PRESETS } from './materials.js';
 import { DSN_FONT_SCALE } from './dsn/factory.js';
@@ -8,6 +10,11 @@ import { slug, moduleIdFor, effectLabel } from './naming.js';
 
 // files copied into the module so effects run inside Dice So Nice (paths relative to docs/js/)
 const RUNTIME_FILES = {
+  'scripts/js/energy.js': './energy.js',
+  'scripts/js/intensity.js': './intensity.js',
+  'scripts/js/animated-ink.js': './animated-ink.js',
+  'scripts/js/roll-player.js': './roll-player.js',
+  'scripts/js/roll-fx.js': './roll-fx.js',
   'scripts/js/forge-runtime.js': './forge-runtime.js',
   'scripts/js/fx3d.js': './fx3d.js',
   'scripts/js/particles.js': './particles.js',
@@ -52,8 +59,6 @@ const RUNTIME_FILES = {
   'scripts/js/fx-deathward.js': './fx-deathward.js',
   'scripts/js/matter-gravitywell.js': './matter-gravitywell.js',
   'scripts/js/fx-gravitywell.js': './fx-gravitywell.js',
-  'scripts/vendor/three.module.js': '../vendor/export-three/three.module.js',
-  'scripts/vendor/three.core.js': '../vendor/export-three/three.core.js',
   'scripts/vendor/GLTFLoader.js': '../vendor/export-three/GLTFLoader.js',
   'scripts/vendor/utils/BufferGeometryUtils.js': '../vendor/export-three/utils/BufferGeometryUtils.js',
   'scripts/vendor/utils/SkeletonUtils.js': '../vendor/export-three/utils/SkeletonUtils.js',
@@ -62,13 +67,11 @@ const RUNTIME_FILES = {
   'scripts/models/ferret.glb': '../models/ferret.glb',
 };
 
-/** Which d20 results trigger a slot ('max' -> 20, 'min' -> 1, or a list). */
 function triggerResults(cfg, fallback) {
   const rule = Array.isArray(cfg) ? cfg[0] : cfg;
   const dice = rule.dice || ['d20'];
   const v = rule.value ?? fallback;
-  const sides = { d4: 4, d6: 6, d8: 8, d10: 10, d12: 12, d20: 20, d100: 100 };
-  return dice.map((d) => ({ diceType: d, onResult: (v === 'max' ? [sides[d]] : v === 'min' ? [1] : v).map(String) }));
+  return { diceType: dice.length === 1 ? dice[0] : dice, onResult: [].concat(v).map(String) };
 }
 
 export { moduleIdFor, effectLabel };
@@ -159,7 +162,7 @@ function dsnFontScale(theme) {
 }
 
 function buildSet(root, base, theme, assets, setId, labelMode, folder) {
-  labelMode = theme.labelMode || labelMode; // a theme can insist on image labels (lettering effects, special fonts)
+  labelMode = theme.labelMode || (theme.foundry?.labelInk || theme.foundry?.animatedInk ? 'text' : labelMode); // a theme can insist on image labels (lettering effects, special fonts)
   const name = theme.name || setId;
   const dir = folder ? `${folder}/` : '';
   let texture = null;
@@ -234,20 +237,17 @@ function buildSet(root, base, theme, assets, setId, labelMode, folder) {
     presets.push(preset);
   }
   for (const x of EXTRA_DICE) presets.push({ type: x.type, shape: x.shape, labels: x.labels, ...(x.fontScale ? { fontScale: x.fontScale } : {}) });
-  // materials: Dice So Nice's "pristine" is a physical material, so our hook can set everything we use
-  // Every value Dice So Nice's pristine base sets is written out, so nothing of that base survives that Dice Forge's
-  // own material doesn't have: pristine is clear-coated (clearcoat 1, roughness 0.1), so a preset without a clear coat
-  // (wood, metal, frosted…) came out glossy in Foundry. `forge check` compares the two (Foundry parity).
-  const surface = { clearcoat: 0, clearcoatRoughness: 0, ...(MATERIAL_PRESETS[theme.material] || MATERIAL_PRESETS.plastic), ...(theme.surface || {}) };
+  const surface = { ...(MATERIAL_PRESETS[theme.material] || MATERIAL_PRESETS.plastic), ...(theme.surface || {}) };
   // effects: crit / fumble become Dice So Nice special effects
   const effects = [];
   for (const [kind, fallback] of [['crit', 'max'], ['fumble', 'min']]) {
     const cfg = theme.effects?.[kind];
-    if (cfg) effects.push({ kind, id: `${setId}-${kind}`, name: `${name}: ${effectLabel(cfg, kind).toLowerCase()}`, cfg: JSON.parse(JSON.stringify(cfg)), triggers: triggerResults(cfg, fallback) });
+    if (cfg) effects.push({ kind, id: `${setId}-${kind}`, name: `${name}: ${effectLabel(cfg, kind).toLowerCase()}`, cfg: JSON.parse(JSON.stringify(cfg)), trigger: triggerResults(cfg, fallback) });
   }
   const colorset = {
     name: setId,
     description: name,
+    ...(theme.foundry?.labelInk && { labelInk: theme.foundry.labelInk }),
     category: theme.category || 'Custom',
     foreground: theme.foreground,
     background: theme.background,
@@ -255,183 +255,62 @@ function buildSet(root, base, theme, assets, setId, labelMode, folder) {
     // 'none' draws dark edge lines in Dice So Nice: use the body colour for a seamless edge
     edge: theme.edge && theme.edge !== 'none' ? theme.edge : (Array.isArray(theme.background) ? theme.background[0] : theme.background),
     texture: texture ? texture.id : 'none',
-    material: 'pristine', // base for our material hook (see surface)
+    material: `${base.slice('modules/'.length)}.${setId}.surface`,
     font: theme.font?.family || 'Arial',
     fontScale: dsnFontScale(theme),
     visibility: 'visible',
   };
   if (theme.texture) colorset.textureComposite = theme.texture.composite || 'source-over';
-  // Dice So Nice 6 dice roles (damage types…) this set claims by default: the GM's Dice Roles table can still override
+  // Dice So Nice dice roles (damage types…) this set claims by default: the GM's Dice Roles table can still override
   const roles = [].concat(theme.role || []);
-  return { id: setId, name, roles, textGlow: labelMode !== 'image' && !!theme.emissive, texture, colorset, presets, surface, opacity: bodyOpacity(theme), sculpt: theme.sculpt || null, gild: theme.gild || null, foreground: theme.foreground, background: Array.isArray(theme.background) ? theme.background[0] : theme.background, effects, font: theme.font?.url ? { family: theme.font.family, weight: theme.font.weight, url: theme.font.url } : null };
+  const { trail, collision } = theme.effects || {};
+  // Glass is authored in units of the visible die, which varies with bevel.
+  const radii = surface.transmission && Object.fromEntries(DIE_TYPES.map(type =>
+    [type, getRenderGeometry(shapeOf(type), bevelFor(theme)).boundingSphere.radius]));
+  return { id: setId, name, roles, radii, trail, collision, animatedInk: theme.foundry?.animatedInk, mesh: theme.foundry?.mesh, impactSounds: theme.foundry?.impactSounds, textGlow: labelMode !== 'image' && !!theme.emissive, texture, colorset, presets, surface, opacity: bodyOpacity(theme), sculpt: theme.sculpt || null, gild: theme.gild || null, foreground: theme.foreground, background: Array.isArray(theme.background) ? theme.background[0] : theme.background, effects, font: theme.font?.url ? { family: theme.font.family, weight: theme.font.weight, url: theme.font.url } : null };
 }
 
-function diceScript(title, sets, { defaults, runtime = './js/forge-runtime.js', version = '', moduleId = '' }) {
+function diceScript(title, sets, { runtime = './js/forge-runtime.js', version = '', moduleId = '' }) {
   return `// Generated by Dice Forge — Dice So Nice! dice: ${title.replace(/[\r\n]/g, ' ')}
-import { DiceSystem, DiceSFX } from '../../../dice-so-nice/api.js';
+import { intensity, range } from './js/intensity.js';
+import { DiceSystem, DiceSFX, DiceMaterial, DiceLabelInk } from '../../../dice-so-nice/api.js';
 
 // One entry per dice set: system + colorset + presets, material settings and special effects.
 const SETS = ${JSON.stringify(sets, null, 1)};
 // Effects play this much larger than their size relative to the die in Dice Forge (they read small at the table).
 const FX_SCALE = 1.3;
-// Register effects as Dice So Nice defaults (d20 = 20 / 1)? Off for multi-set packs: each player picks their own.
-const SET_DEFAULTS = ${defaults};
-
+const MODULE = ${JSON.stringify(moduleId)};
+const TITLE = ${JSON.stringify(title)};
 console.info(${JSON.stringify(`%c${title} — Dice Forge build ${version}`)}, 'color:#b79cff');
-
-// ---------- effects follow the dice set ----------
-// When a player switches their d20 to one of our character sets and saves Dice So Nice's settings, the set they were
-// following loses its crit and fumble lines, and the new set's take their place. Overrides always win: a crit or fumble
-// slot the player filled with anything else (another set's effect, another module's) is left alone, and nothing changes
-// until they switch sets again (also across reloads: the set being followed is kept in a user flag). Each player can
-// turn it off ("Effects follow my dice set"). Every Dice Forge module shares one coordinator (the first one loaded
-// owns the setting and the hooks), so packs and single sets agree.
-const SWAP = (globalThis.__diceForgeSwap ||= { owner: ${JSON.stringify(moduleId)}, sets: new Map(), effects: new Set() });
-SWAP.roleFx ||= new Map(); // elemental sets' crits, by dice set id (see makeMaxDamage)
-if (SWAP.owner === ${JSON.stringify(moduleId)}) {
-  const SETTING = 'followSet';
-  const enabled = () => { try { return game.settings.get(SWAP.owner, SETTING) !== false; } catch { return true; } };
-  const flag = (k) => game.user.getFlag('dice-so-nice', k);
-  // the dice set on the player's d20 (its own tab, else the global one)
-  const d20System = () => { const a = flag('appearance') || {}; return a.d20?.system || a.global?.system || null; };
-  let lastSystem;
-  // Dice So Nice keeps the packages' default lines private (bundled), so record them as they are registered: modules
-  // add them from diceSoNiceReady, which comes after diceSoNiceInit. Cleaned the way Dice So Nice cleans them.
-  const defaults = [];
-  Hooks.once('diceSoNiceInit', (dice3d) => {
-    const add = dice3d?.addSFXDefaults;
-    if (typeof add !== 'function') return;
-    dice3d.addSFXDefaults = function (lines) {
-      for (const line of lines || []) {
-        const clean = foundry.utils.deepClone(line);
-        clean.options = { ...(clean.options ?? {}) };
-        delete clean.options.isGlobal;
-        defaults.push(clean);
-      }
-      return add.call(this, lines);
-    };
-  });
-  async function currentList() {
-    if (flag('saved')?.sfx) return foundry.utils.deepClone(flag('sfxList') || []);
-    // never saved: they're on the packages' default lines, so start from those
-    return foundry.utils.deepClone(defaults);
-  }
-  // two lines fire on the same roll (same die type, a shared result)
-  const sameSlot = (a, b) => a.mode !== 'advanced' && a.diceType === b.diceType && [].concat(a.onResult).some((r) => [].concat(b.onResult).map(String).includes(String(r)));
-  // the list as it was before the latest save: a line that wasn't in it was just picked by the player
-  // (Dice So Nice's form saves basic lines with mode 'basic', packages register them without a mode: the same line)
-  const lineKey = (l) => l.mode === 'advanced' ? ['advanced', l.formula, l.specialEffect].join('/') : [l.diceType, [].concat(l.onResult).join('|'), l.specialEffect].join('/');
-  let known = null;
-  async function follow() {
-    if (typeof game.user?.getFlag !== 'function') return; // not in Foundry (Dice Forge's previewer)
-    const system = d20System();
-    let list = await currentList();
-    if (!Array.isArray(list)) list = Object.values(list);
-    const before = known;
-    known = new Set(list.map(lineKey));
-    if (system === lastSystem) return;           // only a change of dice set does anything
-    lastSystem = system;
-    if (!enabled()) return;
-    const set = SWAP.sets.get(system);
-    if (!set?.effects.length) return;            // not one of our character sets: leave everything as it is
-    const followed = game.user.getFlag(SWAP.owner, 'followed');
-    if (followed === system) return;             // already following it: whatever they changed since is theirs
-    // drop the lines the set we were following put there (only those, and not ones re-picked in this very save)
-    const prevIds = new Set((SWAP.sets.get(followed)?.effects || []).map((e) => e.id));
-    const next = list.filter((l) => !(prevIds.has(l.specialEffect) && (!before || before.has(lineKey(l)))));
-    // the new set fills its slots (nat 20, nat 1) unless the player already put something there
-    let added = 0;
-    for (const e of set.effects) for (const t of e.triggers) {
-      // (the max-damage line shares the d20 = 20 slot without competing: it only plays on elemental dice)
-      if (next.some((l) => l.specialEffect !== MAX_ID && sameSlot(l, t))) continue;
-      next.push({ mode: 'basic', ...t, specialEffect: e.id, options: {} });
-      added++;
-    }
-    await game.user.setFlag(SWAP.owner, 'followed', system);
-    known = new Set(next.map(lineKey));
-    if (JSON.stringify(next) === JSON.stringify(list)) return;
-    await game.user.unsetFlag('dice-so-nice', 'sfxList');
-    await game.user.setFlag('dice-so-nice', 'sfxList', next);
-    await game.user.setFlag('dice-so-nice', 'saved', { ...(flag('saved') || {}), sfx: true });
-    if (added) ui.notifications?.info(set.name + ': its ' + (added > 1 ? 'critical and fumble effects are' : 'effect is') + ' now on your d20 (change it any time in Dice So Nice\\'s settings).');
-  }
-  // Max damage on elemental dice: on by default. The lines are added once (a user flag remembers it), so a player who
-  // deletes them in Dice So Nice's settings keeps them deleted; the setting adds or removes them on demand.
-  const MAX_SETTING = 'maxDamage';
-  const maxEnabled = () => { try { return game.settings.get(SWAP.owner, MAX_SETTING) !== false; } catch { return true; } };
-  async function maxDamage(changed) {
-    if (typeof game.user?.getFlag !== 'function' || !SWAP.roleFx.size) return;
-    const on = maxEnabled();
-    if (!changed && game.user.getFlag(SWAP.owner, 'maxDamage') === on) return; // already applied: their list is theirs
-    let list = await currentList();
-    if (!Array.isArray(list)) list = Object.values(list);
-    const next = list.filter((l) => l.specialEffect !== MAX_ID);
-    if (on) {
-      // the max of every die type an elemental set covers (d4…d20)
-      const lines = new Map();
-      for (const { effect } of SWAP.roleFx.values()) for (const t of effect.triggers) lines.set(t.diceType + '/' + t.onResult, t);
-      for (const t of lines.values()) next.push({ mode: 'basic', ...t, specialEffect: MAX_ID, options: {} });
-    }
-    await game.user.setFlag(SWAP.owner, 'maxDamage', on);
-    if (JSON.stringify(next) === JSON.stringify(list)) return;
-    await game.user.unsetFlag('dice-so-nice', 'sfxList');
-    await game.user.setFlag('dice-so-nice', 'sfxList', next);
-    await game.user.setFlag('dice-so-nice', 'saved', { ...(flag('saved') || {}), sfx: true });
-    if (on && !changed) ui.notifications?.info("Elemental dice: rolling max damage now sets off the element (turn it off in Dice Forge's module settings).");
-  }
-  Hooks.once('init', () => {
-    game.settings?.register?.(SWAP.owner, SETTING, {
-      name: 'Effects follow my dice set',
-      hint: "When you switch your d20 to one of these character dice sets, its critical and fumble effects replace the previous set's. Effects you picked yourself are never changed.",
-      scope: 'client', config: true, type: Boolean, default: true,
-    });
-    game.settings?.register?.(SWAP.owner, MAX_SETTING, {
-      name: 'Max damage effects on elemental dice',
-      hint: "When an elemental damage die (fire, acid, frost…) rolls its highest face, it sets off its element. Only elemental dice: your other dice and effects are untouched. Adds or removes the lines in Dice So Nice's special effects.",
-      scope: 'client', config: true, type: Boolean, default: true,
-      onChange: () => maxDamage(true).catch((e) => console.warn('Dice Forge: max damage', e)),
-    });
-  });
-  // Dice So Nice saves the look first and the effects list after it: act once its save has settled
-  let timer = null;
-  Hooks.on('updateUser', (user, changes) => {
-    if (user.id !== game.user?.id || !changes.flags?.['dice-so-nice']) return;
-    clearTimeout(timer);
-    timer = setTimeout(() => follow().catch((e) => console.warn('Dice Forge: effects swap', e)), 800);
-  });
-  // each module calls kick() once its sets are registered; the first check runs after the last of them
-  let kickTimer = null;
-  SWAP.kick = () => { clearTimeout(kickTimer); kickTimer = setTimeout(() => follow().catch((e) => console.warn('Dice Forge: effects swap', e)).then(() => maxDamage(false)).catch((e) => console.warn('Dice Forge: max damage', e)), 500); };
-}
 
 let runtime = null;
 const loadRuntime = () => (runtime ||= import(${JSON.stringify(runtime)}));
 // sculpted pieces (gold frames, glowing cores, fireworks inside the dice); loaded up front when a set uses them
 let sculpt = null;
 
-/** Start one of our effects on a Dice So Nice special effect instance (load: the runtime of the module that owns it). */
-async function startStage(sfx, effect, load) {
-  const rt = await load();
-  await rt.preload();
-  await rt.warmUp(sfx.box); // first time only: compile shaders before animating
-  sfx.stage = new rt.ForgeStage(sfx.box, sfx.dicemesh, effect.cfg, effect.kind, FX_SCALE);
-  sfx.renderReady = true;
-}
-
-/** One Dice So Nice special effect per crit/fumble; the animation itself is Dice Forge's effect code. */
-function makeEffect(effect) {
+// Keep individually selectable effects for manual lines. Automatic lines follow the
+// actual die (including actor overrides), without editing a player's settings.
+function makeEffect(id, name, resolve) {
   return class extends DiceSFX {
-    static id = effect.id;
-    static specialEffectName = effect.name;
+    static id = id;
+    static group = TITLE;
+    static specialEffectName = name;
     static async init() {
       const rt = await loadRuntime();
       await rt.preload();
       return true;
     }
-    async play() { await startStage(this, effect, loadRuntime); }
+    async play() {
+      const effect = resolve(this.dicemesh.die.appearance.system);
+      const level = intensity(this.dicemesh, 'result');
+      if (!effect || !level) return false;
+      const rt = await loadRuntime();
+      await rt.warmUp(this.box);
+      this.stage = new rt.ForgeStage(this.box, this.dicemesh, effect.cfg, effect.kind, FX_SCALE * level);
+      this.renderReady = true;
+    }
     render() {
-      if (!this.renderReady) return;
-      if (this.stage.update()) this.destroy();
+      if (this.stage?.update()) this.destroy();
     }
     destroy() {
       this.stage?.dispose();
@@ -440,46 +319,46 @@ function makeEffect(effect) {
   };
 }
 
-// ---------- max damage on elemental dice ----------
-// Dice So Nice's effect lines only know a die type and a result ("d6 shows 6"), not the die's damage type, so one line
-// per element would fire on every 6. Instead one shared effect sits on each die type's max: it looks up the set of the
-// die that rolled it (Dice So Nice tags each die with its dice set) and plays that element's crit, or nothing at all
-// for a die that isn't elemental. Sets register their crit in SWAP.roleFx; the first module to need it adds the effect.
-const MAX_ID = 'dice-forge-max-damage';
-function makeMaxDamage() {
-  return class extends DiceSFX {
-    static id = MAX_ID;
-    static specialEffectName = 'Dice Forge: elemental dice, max damage (only plays on elemental dice)';
-    static async init() { return true; }
-    async play() {
-      const fx = SWAP.roleFx.get(this.dicemesh?.userData?.system);
-      if (!fx) return false; // not an elemental die: Dice So Nice drops an effect whose play() returns false
-      await startStage(this, fx.effect, fx.load);
-    }
-    render() {
-      if (!this.renderReady) return;
-      if (this.stage.update()) this.destroy();
-    }
-    destroy() {
-      this.stage?.dispose();
-      this.destroyed = true;
-    }
-  };
+async function registerEffects(dice3d) {
+  const groups = new Map();
+  for (const set of SETS) for (const effect of set.effects) {
+    await dice3d.addSFXMode(makeEffect(effect.id, effect.name, () => effect));
+    const rule = { ...effect.trigger };
+    if (set.roles.length) rule.roles = set.roles;
+    const key = [effect.kind, [].concat(rule.diceType).join('-'), rule.onResult.join('-'), ...set.roles].join('-');
+    if (!groups.has(key)) groups.set(key, { rule, effects: new Map() });
+    groups.get(key).effects.set(set.id, effect);
+  }
+  const lines = [];
+  for (const [id, { rule, effects }] of groups) {
+    const mode = MODULE + '.auto.' + id;
+    await dice3d.addSFXMode(makeEffect(mode, TITLE + ' · ' + (rule.roles?.join(', ') || 'Set') + ' ' + id.split('-')[0], system => effects.get(system)));
+    lines.push({ id, ...rule, specialEffect: mode });
+  }
+  const pack = { package: MODULE, picture: SETS[0].picture };
+  if (lines.length) dice3d.addSFXPack({ ...pack, id: MODULE + '.results', name: TITLE, enabledByDefault: true, lines });
+  const motion = [];
+  for (const kind of ['trail', 'collision']) {
+    const configs = new Map(SETS.filter(set => set[kind]).map(set => [set.id, set[kind]]));
+    if (!configs.size) continue;
+    const { rollMode } = await import('./js/roll-player.js');
+    const id = MODULE + '.motion.' + kind;
+    await dice3d.addSFXMode(rollMode(DiceSFX, id, TITLE, kind, configs));
+    motion.push({ id: kind, diceType: '*', onResult: ['*'], specialEffect: id });
+  }
+  if (motion.length) dice3d.addSFXPack({ ...pack, id: MODULE + '.motion', name: TITLE + ' · Trails and impacts', enabledByDefault: true, lines: motion });
+  // Dice So Nice owns the particle emitter, throw timing and cleanup. Leave
+  // this pack off until a player chooses it and selects dice in the SFX UI.
+  const roles = [...new Set(SETS.flatMap(s => s.roles))];
+  dice3d.addSFXPack({
+    ...pack, id: MODULE + '.trails', name: TITLE + ' · Wisps',
+    lines: [{ id: 'wisps', diceType: '*', onResult: ['*'], specialEffect: 'PlayAnimationParticleWisps',
+      ...(SETS.every(s => s.roles.length) ? { roles } : {}) }],
+  });
 }
 
 function surfaceCallback(set) {
   return (diceType, material) => {
-    for (const [k, v] of Object.entries(set.surface)) {
-      if (!(k in material) || material[k] === undefined) continue;
-      if (Array.isArray(v) && Array.isArray(material[k])) material[k] = [...v];
-      else if (typeof v === 'number' || typeof v === 'boolean') material[k] = v;
-      else if (typeof v === 'string' && material[k]?.isColor) material[k].set(v);
-    }
-    // glass bodies (transmission): keep the numerals solid
-    if (set.surface.transmission && sculpt && material.map) material.transmissionMap = sculpt.numeralMask(material.map, set.background, set.foreground) || null;
-    // our values replace Dice So Nice's own roughness/metalness textures
-    if ('roughness' in set.surface && 'roughnessMap' in material) material.roughnessMap = null;
-    if ('metalness' in set.surface && 'metalnessMap' in material) material.metalnessMap = null;
     // gilded numerals: polished metal on a body that keeps its own finish (same map as Dice Forge)
     if (set.gild && sculpt?.metalMask && material.map && 'metalnessMap' in material) {
       const mm = sculpt.metalMask(material.map, set.background, set.foreground, set.surface.roughness ?? 0.5, set.gild.roughness ?? 0.22);
@@ -501,7 +380,7 @@ function surfaceCallback(set) {
     // die (the inside vanishes from every face not facing the camera) and the tint floods the body. Convert them per
     // die from its real size, the first time it is drawn.
     if (material.transmission > 0 && ('thickness' in set.surface || 'attenuationDistance' in set.surface)) {
-      const base = PREVIEW_R[diceType] || 1.25, th = set.surface.thickness, ad = set.surface.attenuationDistance;
+      const base = set.radii?.[diceType] || 1.25, th = set.surface.thickness, ad = set.surface.attenuationDistance;
       let done = false;
       const prev = material.onBeforeRender;
       material.onBeforeRender = function (renderer, scene, camera, geometry, object, group) {
@@ -519,37 +398,50 @@ function surfaceCallback(set) {
     material.needsUpdate = true;
   };
 }
-// Dice Forge's die sizes (geometry.js) and its world scale (scene.js S), for the conversion above
-const PREVIEW_R = ${JSON.stringify(Object.fromEntries(DIE_TYPES.map((t) => [t, getDieGeometry(shapeOf(t)).radius])))};
 const PREVIEW_S = ${PREVIEW_S};
 
 Hooks.once('diceSoNiceReady', async (dice3d) => {
   const SHAPES = { d4: 'd4', d6: 'd6', d8: 'd8', d10: 'd10', d12: 'd12', d20: 'd20', d100: 'd10' };
   // web fonts used by text labels (styles/fonts.css imports them): wait until they're usable before Dice So Nice draws
   await Promise.all(SETS.filter((s) => s.font).map((s) => document.fonts?.load(\`\${s.font.weight || 400} 64px "\${s.font.family}"\`).catch(() => {})));
-  const defaults = [];
-  if (SETS.some((s) => s.sculpt || s.gild || s.surface.transmission || s.opacity < 1)) {
-    sculpt = await import(${JSON.stringify(runtime.replace('forge-runtime.js', 'sculpt.js'))});
-    // dress our dice as Dice So Nice builds them (board, showcase and settings previews alike)
-    // on the class, not the instance: Dice So Nice 6.4 builds a new DiceFactory after diceSoNiceReady, which would drop
-    // an instance wrapper (and every set's sculpted insides with it). Each Dice Forge module adds its own link.
-    const factory = dice3d.DiceFactory, target = factory && Object.getPrototypeOf(factory), create = target?.create;
-    if (create) target.create = async function (cache, type, appearance, ...rest) {
-      const mesh = await create.call(this, cache, type, appearance, ...rest);
-      const set = SETS.find((s) => s.id === appearance?.system);
-      if (set?.sculpt && mesh && !mesh.userData.forgeSculpted) { // once, even if the same pack is loaded twice
-        try {
-          mesh.userData.forgeSculpted = true;
-          sculpt.decorate(mesh, set.sculpt);
-          if (sculpt.isAnimated(set.sculpt) && game.dice3d?.box?.diceScene) game.dice3d.box.diceScene.animatedDiceDetected = true;
-        } catch (e) { console.warn('Dice Forge: could not sculpt', type, e); }
-      }
-      return mesh;
-    };
-  }
+  if (SETS.some(s => s.sculpt || s.gild || s.opacity < 1)) sculpt = await import(${JSON.stringify(runtime.replace('forge-runtime.js', 'sculpt.js'))});
+  const registered = new Set();
   for (const set of SETS) {
     const system = new DiceSystem(set.id, set.name, 'default', 'Dice Forge');
-    system.registerProcessMaterialCallback(surfaceCallback(set));
+    if (set.animatedInk) {
+      const { registerInk } = await import('./js/animated-ink.js');
+      set.colorset.labelInk = registerInk(dice3d, DiceLabelInk, MODULE + '.' + set.id + '.ink', set.name, set.animatedInk);
+    }
+    if (set.mesh) system.setMesh(set.mesh);
+    system.setPicture(set.picture);
+    if (set.samples && !registered.has(set.impactSounds)) {
+      await dice3d.addImpactSounds({ id: set.impactSounds, dice: set.samples });
+      registered.add(set.impactSounds);
+    }
+    if (set.impactSounds) system.setImpactSounds(set.impactSounds);
+    if (set.energy) {
+      const { bindEnergy } = await import('./js/energy.js');
+      bindEnergy(system, DiceSystem.DICE_EVENT_TYPE, set.energy);
+    }
+    const channels = [set.trail && 'trail', set.collision && 'collision', set.effects.length && 'result', set.energy && 'energy'].filter(Boolean);
+    for (const kind of channels) system.addSettingRange(range(kind));
+    if (channels.length) system.registerProcessMaterialCallback((type, material, appearance) => {
+      material.userData.forgeLevels = appearance?.systemSettings;
+    });
+    if (set.sculpt) {
+      if (sculpt.isAnimated(set.sculpt)) system.setAnimated();
+      const dressed = new WeakSet();
+      system.on(DiceSystem.DICE_EVENT_TYPE.SPAWN, ({ dice }) => {
+        if (dressed.has(dice)) return;
+        sculpt.decorate(dice, set.sculpt);
+        dressed.add(dice);
+      });
+    }
+    const surface = new DiceMaterial(set.colorset.material, set.name, TITLE)
+      .setBase('physical', set.surface);
+    if (set.surface.transmission) surface.setTranslucent().setFallback('glass');
+    await dice3d.addMaterial(surface);
+    if (set.gild || set.opacity < 1 || set.surface.transmission) system.registerProcessMaterialCallback(surfaceCallback(set));
     // the roles it claims (e.g. the "fire" damage type): dice of that role use this set unless the GM picks another
     // (the scope is per die slot, { global: {...}, d20: {...} }: Dice So Nice writes the system into each slot)
     for (const role of set.roles || []) system.setRoleDefaults?.(role, { global: { colorset: set.colorset.name } });
@@ -561,30 +453,15 @@ Hooks.once('diceSoNiceReady', async (dice3d) => {
       if (preset.emissive) preset.emissive = parseInt(String(preset.emissive).replace('#', ''), 16);
       // Text numerals reach the glow map at 60% grey (and darker still under "Realistic lighting", which reads the map
       // as sRGB): raise the intensity so they glow as brightly as our full-white image numerals did.
-      if (set.textGlow && preset.emissiveIntensity) preset.emissiveIntensity *= dice3d.DiceFactory?.realisticLighting ? 3.1 : 1.67;
+      if (set.textGlow && preset.emissiveIntensity) preset.emissiveIntensity *= dice3d.getQuality().bumpMapping ? 3.1 : 1.67;
       const shape = p.shape || SHAPES[p.type];
       delete preset.shape;
       dice3d.addDicePreset(preset, shape);
     }
-    for (const effect of set.effects) {
-      await dice3d.addSFXMode(makeEffect(effect));
-      // an elemental set's crit goes through the shared max-damage effect instead: as a plain line ("d6 shows 6") it
-      // would fire on every die. It stays on the list for players who want to pick it by hand.
-      if (set.roles?.length && effect.kind === 'crit') { SWAP.roleFx.set(set.id, { effect, load: loadRuntime }); continue; }
-      for (const t of effect.triggers) defaults.push({ ...t, specialEffect: effect.id });
-    }
-    // character sets (no damage role) take part in "effects follow my dice set"
-    if (!set.roles?.length && set.effects.length) {
-      SWAP.sets.set(set.id, { name: set.name, effects: set.effects.map((e) => ({ id: e.id, triggers: e.triggers })) });
-      for (const e of set.effects) SWAP.effects.add(e.id);
-    }
   }
-  if (SWAP.roleFx.size && !SWAP.maxDamage) { SWAP.maxDamage = makeMaxDamage(); await dice3d.addSFXMode(SWAP.maxDamage); }
-  // players who already customised their effects pick them in Dice So Nice's settings
-  if (SET_DEFAULTS && defaults.length) dice3d.addSFXDefaults(defaults);
+  await registerEffects(dice3d);
   // recommended by Dice So Nice: load the images now so the first roll with a set doesn't stall
   for (const set of SETS) await dice3d.preloadPresets?.(set.id);
-  SWAP.kick?.();
 });
 `;
 }
@@ -592,7 +469,7 @@ Hooks.once('diceSoNiceReady', async (dice3d) => {
 /**
  * Build a Foundry module holding one or more dice sets.
  * sets: [{ theme, assets }]. options: moduleId, title, description, version, hostBase, labelMode.
- * A single set keeps the classic layout and registers its effects as defaults.
+ * A single set keeps the classic layout and uses the same effect packs as bundles.
  */
 export async function buildDsnBundle(sets, options = {}) {
   const JSZip = await ensureJSZip();
@@ -605,16 +482,22 @@ export async function buildDsnBundle(sets, options = {}) {
   const base = `modules/${id}`;
   const built = sets.map(({ theme, assets }) => {
     const setId = single ? id : slug(theme.id || theme.name) + '-dice';
-    return buildSet(root, base, theme, assets, setId, labelMode, single ? '' : `sets/${setId}`);
+    const set = buildSet(root, base, theme, assets, setId, labelMode, single ? '' : `sets/${setId}`);
+    set.energy = energyProfile(theme);
+    return set;
   });
   // runtime lives in a version-named folder: browsers cache module scripts by URL, so updates must change the URL
   const rtDir = `scripts/rt-${String(options.version || '1.0.0').replace(/[^0-9a-z]+/gi, '-')}`;
-  if (built.some((b) => b.effects.length || b.sculpt || b.surface?.transmission)) {
-    for (const [dest, src] of Object.entries(RUNTIME_FILES)) {
-      const res = await fetch(new URL(src, import.meta.url));
-      if (!res.ok) throw new Error('Missing runtime file ' + src);
-      root.file(dest.replace(/^scripts\//, rtDir + '/'), await res.arrayBuffer());
-    }
+  const fullRuntime = built.some(b => b.effects.length || b.trail || b.collision || b.animatedInk || b.sculpt || b.gild || b.opacity < 1);
+  if (fullRuntime) {
+    // Share the renderer's Three.js classes. The adapter lives at modules/<id>/scripts/<version>/vendor/.
+    root.file(`${rtDir}/vendor/three.module.js`, "export * from '../../../../dice-so-nice/libs/three.module.min.js';\n");
+  }
+  for (const [dest, src] of Object.entries(RUNTIME_FILES)) {
+    if (!fullRuntime && src !== './intensity.js') continue;
+    const res = await fetch(new URL(src, import.meta.url));
+    if (!res.ok) throw new Error('Missing runtime file ' + src);
+    root.file(dest.replace(/^scripts\//, rtDir + '/'), await res.arrayBuffer());
   }
   // images referenced by effects (e.g. the DM's coin emblem) travel with the module
   for (const b of built) for (const e of b.effects) {
@@ -629,7 +512,20 @@ export async function buildDsnBundle(sets, options = {}) {
   }
   // the entry script is versioned too: Foundry re-reads module.json, so a new file name defeats browser caches
   const entry = `${rtDir}/dice.js`;
-  root.file(entry, diceScript(title, built, { defaults: single, runtime: './js/forge-runtime.js', version: options.version || '1.0.0', moduleId: id }));
+  const pictures = packPictures(sets);
+  const audio = 'sounds/dice.wav';
+  if (built.some(set => hasVoice(set.impactSounds))) root.file(audio, await impactAudio());
+  for (const [i, set] of built.entries()) {
+    const ext = pictures[i].startsWith('data:image/webp') ? 'webp' : 'png';
+    const path = (single ? '' : 'sets/' + set.id + '/') + 'picture.' + ext;
+    root.file(path, pictures[i].split(',')[1], B64);
+    set.picture = base + '/' + path;
+    const voice = set.impactSounds;
+    if (!hasVoice(voice)) continue;
+    set.samples = impactClips(voice, base + '/' + audio);
+    set.impactSounds = id + '.' + voice;
+  }
+  root.file(entry, diceScript(title, built, { runtime: './js/forge-runtime.js', version: options.version || '1.0.0', moduleId: id }));
   const fonts = [...new Set(built.filter((b) => b.font).map((b) => b.font.url))];
   if (fonts.length) root.file('styles/fonts.css', fonts.map((u) => `@import url("${u}");`).join('\n') + '\n');
   const manifest = {
@@ -638,10 +534,10 @@ export async function buildDsnBundle(sets, options = {}) {
     description: options.description || (single ? sets[0].theme.description : '') || `Custom dice for Dice So Nice!, made with Dice Forge.`,
     version: options.version || '1.0.0',
     authors: [{ name: sets[0].theme.author || 'Dice Forge' }],
-    compatibility: { minimum: '12', verified: '14' },
+    compatibility: { minimum: '14', verified: '14' },
     esmodules: [entry],
     ...(built.some((b) => b.font) ? { styles: ['styles/fonts.css'] } : {}),
-    relationships: { requires: [{ id: 'dice-so-nice', type: 'module' }] },
+    relationships: { requires: [{ id: 'dice-so-nice', type: 'module', compatibility: { minimum: '7.0.0' } }] },
   };
   // hosted modules: Foundry installs/updates from these links
   if (options.hostBase) {
@@ -653,9 +549,7 @@ export async function buildDsnBundle(sets, options = {}) {
   if (single) root.file('theme.json', JSON.stringify(sets[0].theme, null, 2));
   else for (const { theme } of sets) root.file(`sets/${slug(theme.id || theme.name)}-dice/theme.json`, JSON.stringify(theme, null, 2));
   const list = built.map((b) => `- **${b.name}**` + (b.effects.length ? ` — effects: ${b.effects.map((e) => e.name).join(', ')}` : '')).join('\n');
-  const fxNote = single
-    ? (built[0].effects.length ? '\n\nIts special effects are set as defaults for a d20 rolling 20 / 1; if you already customised your Dice So Nice special effects, add them in *Dice So Nice! settings → Special Effects*.' : '')
-    : '\n\nEach player picks their dice in *Dice So Nice! settings → Appearance* and adds their crit / fumble under *Special Effects* (d20 = 20 / d20 = 1).';
+  const fxNote = '\n\nRequires Dice So Nice! 7. In Special Effects, manage automatic results or add the optional Wisps trail pack. Disable overlapping old manual lines if effects play twice.';
   root.file('README.md', `# ${title}\n\n${manifest.description}\n\n${list}${fxNote}\n\nInstall: Foundry Setup → Add-on Modules → Install Module (manifest URL), or unzip into \`Data/modules/\`; then enable **${manifest.title}** in your world.\n`);
   const blob = await zip.generateAsync({ type: 'blob' });
   return { blob, filename: `${id}.zip`, id };

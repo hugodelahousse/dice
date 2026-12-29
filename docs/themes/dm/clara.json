@@ -34,7 +34,14 @@
       "1": { "src": "assets/clara-nat1.svg" }
     }
   },
+  "foundry": {
+    "mesh": "chamfered",
+    "impactSounds": "crystal",
+    "animatedInk": { "style": "rune", "color": "#d6afff", "speed": 0.74 }
+  },
   "effects": {
+    "trail": { "style": "ward", "colors": ["#f1eafe", "#c6acff", "#8847dc"] },
+    "collision": { "style": "ward", "colors": ["#ffffff", "#d9c6ff", "#9b6bff"] },
     "crit": {
       "preset": "claraDeathWard",
       "dice": ["d20"],

@@ -15,7 +15,14 @@
     "src": "assets/tex-marble.svg",
     "opacity": 0.9
   },
+  "foundry": {
+    "mesh": "rounded",
+    "impactSounds": "oak",
+    "animatedInk": { "style": "rune", "color": "#bc7a20", "speed": 0.75 }
+  },
   "effects": {
+    "trail": { "style": "runes", "colors": ["#fff2cc", "#e1b459", "#a86a1b"] },
+    "collision": { "style": "runes", "colors": ["#fff8de", "#ffd98a", "#dda533"] },
     "crit": {
       "preset": "aura",
       "auraColor": "#ffd98a",

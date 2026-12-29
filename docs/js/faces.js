@@ -79,7 +79,10 @@ export function loadImage(spec, baseUrl) {
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error('Could not load image ' + (spec.src || 'svg')));
+    img.onerror = () => {
+      imgCache.delete(url);
+      reject(new Error('Could not load image ' + (spec.src || 'svg')));
+    };
     img.src = url;
   });
   imgCache.set(url, p);
@@ -88,43 +91,54 @@ export function loadImage(spec, baseUrl) {
 
 /** Load every image a theme references; returns {texture, labels:{type:{value:img}}}. */
 export async function loadThemeAssets(theme, baseUrl) {
-  const assets = { texture: null, labels: {} };
-  if (theme.texture) assets.texture = await loadImage(theme.texture, baseUrl);
+  const labels = {};
+  const jobs = [];
   for (const [type, map] of Object.entries(theme.labels || {})) {
-    assets.labels[type] = {};
+    labels[type] = {};
     for (const [val, spec] of Object.entries(map)) {
-      const img = await loadImage(spec, baseUrl);
-      assets.labels[type][val] = { img, scale: spec.scale || 1, behind: !!spec.behindNumeral, pocket: spec.pocket || null, glow: spec.glow ?? 1, tint: spec.tint || null, reach: artworkReach(img) };
+      jobs.push(loadImage(spec, baseUrl).then(img => {
+        labels[type][val] = { img, scale: spec.scale || 1, behind: !!spec.behindNumeral, pocket: spec.pocket || null, glow: spec.glow ?? 1, tint: spec.tint || null, reach: artworkReach(img) };
+      }));
     }
   }
+  const [texture] = await Promise.all([loadImage(theme.texture, baseUrl), loadFont(theme), ...jobs]);
+  return { texture, labels };
+}
+
+const stylesheets = new Map();
+async function loadFont(theme) {
   if (theme.font?.url && typeof document !== 'undefined') {
     // style[data-font]: embedded in the page by `forge site`
-    if (!document.querySelector(`link[href="${CSS.escape(theme.font.url)}"], style[data-font="${CSS.escape(theme.font.url)}"]`)) {
+    if (!stylesheets.has(theme.font.url) && !document.querySelector(`link[href="${CSS.escape(theme.font.url)}"], style[data-font="${CSS.escape(theme.font.url)}"]`)) {
       const l = document.createElement('link');
       l.rel = 'stylesheet';
       l.href = theme.font.url;
+      stylesheets.set(theme.font.url, new Promise(resolve => { l.onload = l.onerror = resolve; }));
       document.head.appendChild(l);
-      await new Promise((r) => { l.onload = r; l.onerror = r; });
     }
+    await stylesheets.get(theme.font.url);
   }
   if (typeof document !== 'undefined' && document.fonts) {
     try { await document.fonts.load(`${theme.font.weight} 64px "${theme.font.family}"`, '0123456789'); } catch {}
   }
-  return assets;
 }
 
 /**
  * How far the drawn pixels reach from the image centre, as a fraction of the image side
  * (0.5 = touches the middle of an edge, ~0.7 = fills the corners). Used to fit artwork to a face.
  */
+const artworkExtents = new WeakMap();
 function artworkReach(img) {
   if (!img || typeof document === 'undefined') return 0.5;
-  const n = 128, c = makeCanvas(n), x = c.getContext('2d');
+  if (artworkExtents.has(img)) return artworkExtents.get(img);
+  const n = 128, c = makeCanvas(n), x = c.getContext('2d', { willReadFrequently: true });
   x.drawImage(img, 0, 0, n, n);
   const d = x.getImageData(0, 0, n, n).data;
   let r = 0;
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (d[(j * n + i) * 4 + 3] > 40) r = Math.max(r, Math.hypot(i + 0.5 - n / 2, j + 0.5 - n / 2));
-  return Math.max(0.15, r / n);
+  const reach = Math.max(0.15, r / n);
+  artworkExtents.set(img, reach);
+  return reach;
 }
 
 /** The image's shape filled with one colour. */
@@ -209,7 +223,7 @@ function drawLabel(ctx, theme, assets, type, value, x, y, rot, px, mode, imagePx
   } else if (img && img.img && !img.behind) {
     const s = (imagePx / img.reach) * img.scale; // artwork radius = imagePx (the face's fit radius) × scale
     const pocketR = imagePx * img.scale * 1.12;
-    if (img.pocket) {
+    if (img.pocket && mode !== 'finish') {
       // a recessed medallion: the pocket floor sits low, the artwork stands back up in relief
       const p = typeof img.pocket === 'object' ? img.pocket : {};
       ctx.beginPath();
@@ -229,6 +243,8 @@ function drawLabel(ctx, theme, assets, type, value, x, y, rot, px, mode, imagePx
       ctx.drawImage(silhouette(img.img, s, '#fff'), -s / 2, -s / 2, s, s);
     } else if (mode === 'bump') {
       ctx.drawImage(silhouette(img.img, s, img.pocket ? '#ffffff' : '#000000'), -s / 2, -s / 2, s, s);
+    } else if (mode === 'finish') {
+      ctx.drawImage(silhouette(img.img, s, face.color), -s / 2, -s / 2, s, s);
     } else if (img.tint) {
       // one-colour emblem in the numerals' colour ("tint": true) or a given one
       ctx.drawImage(silhouette(img.img, s, img.tint === true ? theme.foreground : img.tint), -s / 2, -s / 2, s, s);
@@ -267,13 +283,13 @@ function drawLabel(ctx, theme, assets, type, value, x, y, rot, px, mode, imagePx
   const underline = theme.underline69 && (text === '6' || text === '9') && type !== 'd4';
   // with an underline, centre the digit+bar group a little (bar sits below the digit)
   const baseY = (asc - desc) / 2 - (underline ? px * 0.06 : 0);
-  const fg = mode === 'mask' ? '#fff' : mode === 'bump' ? '#000' : theme.foreground;
+  const fg = mode === 'finish' ? face.color : mode === 'mask' ? '#fff' : mode === 'bump' ? '#000' : theme.foreground;
   const hasOutline = theme.outline && theme.outline !== 'none';
   if (mode === 'color' && theme.numeralStyle) numeralEffect(ctx, theme.numeralStyle, text, baseY, px);
-  if (hasOutline && mode === 'color') {
+  if (hasOutline && (mode === 'color' || mode === 'finish')) {
     ctx.lineJoin = 'round';
     ctx.lineWidth = px * (theme.outlineWidth ?? 0.06) * 2;
-    ctx.strokeStyle = theme.outline;
+    ctx.strokeStyle = mode === 'finish' ? fg : theme.outline;
     ctx.strokeText(text, 0, baseY);
   }
   ctx.fillStyle = fg;
@@ -281,7 +297,7 @@ function drawLabel(ctx, theme, assets, type, value, x, y, rot, px, mode, imagePx
   if (underline) {
     const w = m.width * 0.8, h = Math.max(2, px * 0.07);
     const uy = baseY + desc + px * 0.08;
-    if (hasOutline && mode === 'color') {
+    if (hasOutline && (mode === 'color' || mode === 'finish')) {
       ctx.strokeRect(-w / 2, uy, w, h);
     }
     ctx.fillRect(-w / 2, uy, w, h);
@@ -398,13 +414,24 @@ function softenBump(c, cell) {
   return out;
 }
 
-export function renderAtlas(theme, assets, dieGeo, type, cell = 256) {
+export function renderAtlas(theme, assets, dieGeo, type, cell = 256, finish = null) {
   const n = dieGeo.faces.length;
   const { cols, rows } = _layout(n);
   const map = makeCanvas(1);
   map.width = cols * cell;
   map.height = rows * cell;
   const ctx = map.getContext('2d');
+  // Paint the material channels directly. Reading a finished atlas back from
+  // the GPU to classify every pixel stalls switching, especially on glass.
+  const surface = finish && makeCanvas(1);
+  let surfaceCtx;
+  if (surface) {
+    surface.width = map.width;
+    surface.height = map.height;
+    surfaceCtx = surface.getContext('2d');
+    surfaceCtx.fillStyle = finish.body;
+    surfaceCtx.fillRect(0, 0, map.width, map.height);
+  }
   let emissive = null, ectx = null;
   if (theme.emissive) {
     emissive = makeCanvas(1);
@@ -413,6 +440,19 @@ export function renderAtlas(theme, assets, dieGeo, type, cell = 256) {
     ectx = emissive.getContext('2d');
     ectx.fillStyle = '#000';
     ectx.fillRect(0, 0, emissive.width, emissive.height);
+  }
+  // Dice So Nice inks apply to text only. A smaller mask keeps this extra
+  // texture bounded even on high-resolution close-ups.
+  let ink = null, ictx = null;
+  if (theme.foundry?.animatedInk || theme.dsn?.inkShader) {
+    const size = Math.min(cell, 192);
+    ink = makeCanvas(1);
+    ink.width = cols * size;
+    ink.height = rows * size;
+    ictx = ink.getContext('2d');
+    ictx.fillStyle = '#000';
+    ictx.fillRect(0, 0, ink.width, ink.height);
+    ictx.scale(size / cell, size / cell);
   }
   let bump = null, bctx = null;
   if (theme.engrave) {
@@ -454,6 +494,21 @@ export function renderAtlas(theme, assets, dieGeo, type, cell = 256) {
       for (const l of labels) drawLabel(ectx, theme, assets, type, l.value, l.x * cell, l.y * cell, l.rot, px, 'mask', ipx, { poly: l.poly, cell });
       ectx.restore();
     }
+    if (surfaceCtx) {
+      surfaceCtx.save();
+      surfaceCtx.translate(x0, y0);
+      for (const l of labels) drawLabel(surfaceCtx, theme, assets, type, l.value, l.x * cell, l.y * cell, l.rot, px, 'finish', ipx, { poly: l.poly, cell, color: finish.label });
+      surfaceCtx.restore();
+    }
+    if (ictx) {
+      ictx.save();
+      ictx.translate(x0, y0);
+      for (const l of labels) {
+        if (labelImageFor(assets, type, l.value)) continue;
+        drawLabel(ictx, theme, assets, type, l.value, l.x * cell, l.y * cell, l.rot, px, 'mask', ipx, { poly: l.poly, cell });
+      }
+      ictx.restore();
+    }
     if (bctx) {
       bctx.save();
       bctx.translate(x0, y0);
@@ -463,7 +518,7 @@ export function renderAtlas(theme, assets, dieGeo, type, cell = 256) {
     }
   });
   if (bump) bump = softenBump(bump, cell);
-  return { map, emissive, bump };
+  return { map, emissive, bump, ink, surface };
 }
 
 /** theme.engrave.bevel (0–1): soften the carving's walls into a chiselled slope that catches the light (a canvas

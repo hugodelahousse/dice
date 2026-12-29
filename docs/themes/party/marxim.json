@@ -29,7 +29,14 @@
       "intensity": 0.4
     }
   ],
+  "foundry": {
+    "mesh": "chamfered",
+    "impactSounds": "brass",
+    "animatedInk": { "style": "sun", "color": "#be3521", "speed": 0.84 }
+  },
   "effects": {
+    "trail": { "style": "sun", "colors": ["#fff1c1", "#e99746", "#b93828"] },
+    "collision": { "style": "sun", "colors": ["#fff6d5", "#ffbd52", "#ce3220"] },
     "crit": {
       "preset": "hammer",
       "hammerColor": "#d9a942",

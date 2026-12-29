@@ -719,6 +719,5 @@ export function dunamancy(poly, o, geometry) {
     PU.uCamL.value.copy(pv.setFromMatrixPosition(camera.matrixWorld)).applyMatrix4(dieInv);
   };
   parts.ring.onBeforeRender = () => { PU.uPass.value = inBloom() ? 0 : 1; };
-  g.mixer = { update() {} };
   return g;
 }

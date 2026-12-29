@@ -1,19 +1,21 @@
-// Dice Forge's stand-in for Dice So Nice's DiceFactory: builds the dice of a loaded pack the way Dice So Nice 6.4.5
-// does in Foundry, so the pack's own code (its DiceFactory.create wrapper, sculpt.decorate, processMaterial callbacks,
+// Dice Forge's stand-in for Dice So Nice's DiceFactory: builds the dice of a loaded pack the way Dice So Nice
+// does in Foundry, so the pack's own code (its spawn listener, sculpt.decorate, processMaterial callbacks,
 // glass depth conversion, onBeforeRender hooks) runs on the same kind of mesh as at the table:
 //
 // - geometry baked at Dice So Nice's world size for the board scale (no mesh scale; root groups unscaled too),
 //   circumradius per shape measured from Dice So Nice's own models (radius = DSN_RADIUS[shape] × baseScale)
 // - one material per die type, cached per scope / type / set (shared by every die of that type, as in Dice So Nice)
-// - for "pristine" (the material Dice Forge packs register): a MeshPhysicalMaterial at Dice So Nice's base values,
+// - for a physical base, a MeshPhysicalMaterial with the registered options,
 //   then the pack's processMaterial callbacks, then Dice So Nice's shader hook replaces onBeforeCompile
 // - every die on every layer (it takes part in the glow pass), materials transparent, emissive as Dice So Nice sets it
 //
 // Written from Dice So Nice's observable behaviour (and its documented API), not from its code. What is still
 // approximate is listed in README.md (Foundry parity).
 import * as THREE from '../../vendor/three.module.js';
-import { getDieGeometry, getRenderGeometry, SHAPES } from '../geometry.js';
+import { getDieGeometry, getRenderGeometry, bevelFor, SHAPES } from '../geometry.js';
 import { renderAtlas, shapeOf, normalizeTheme, loadThemeAssets } from '../faces.js';
+import { numeralMask } from '../sculpt.js';
+import { applyInk } from '../animated-ink.js';
 import { MATERIAL_PRESETS } from '../materials.js';
 
 /** Circumradius of Dice So Nice's dice models per unit of baseScale (measured; d6 edge = 1.042 × baseScale). */
@@ -75,7 +77,12 @@ export class DiceFactoryStandIn {
   }
 
   _material(t, assets, type, edge) {
-    const base = BASE[t.material] || (this.advancedGlass && GLASSY.has(t.material)
+    let custom = this.dice3d.materials.get(t.material);
+    if (custom && (!this.realisticLighting || (custom.translucent && !this.advancedGlass))) {
+      t = { ...t, material: custom.fallback };
+      custom = null;
+    }
+    const base = custom?.base || BASE[t.material] || (this.advancedGlass && GLASSY.has(t.material)
       ? { type: 'physical', options: { ...MATERIAL_PRESETS[t.material], transmission: 1, ior: 1.49, thickness: TARGET_D6_EDGE_METERS * 1.2, attenuationDistance: TARGET_D6_EDGE_METERS * 1.2, side: THREE.DoubleSide } }
       : { type: 'standard', options: (({ roughness, metalness }) => ({ roughness, metalness }))(MATERIAL_PRESETS[t.material] || MATERIAL_PRESETS.plastic) });
     const opts = { ...base.options };
@@ -83,11 +90,14 @@ export class DiceFactoryStandIn {
     if (edge) {
       mat.color = new THREE.Color(String(edge).slice(0, 7));
     } else {
-      const { map, emissive, bump } = renderAtlas(t, assets, t.__geo, type, 256);
+      const { map, emissive, bump, ink } = renderAtlas(t, assets, t.__geo, type, 256);
       const tex = new THREE.CanvasTexture(map);
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.anisotropy = 16;
       mat.map = tex;
+      if (ink) mat.userData.inkMask = ink;
+      // Approximate native opaque labels on translucent physical materials.
+      if (custom?.translucent && mat.isMeshPhysicalMaterial) mat.transmissionMap = numeralMask(tex, t.background, t.foreground);
       if (bump) { const b = new THREE.CanvasTexture(bump); mat.bumpMap = b; mat.bumpScale = (typeof t.engrave === 'object' && t.engrave.depth) || 1.5; }
       // Dice So Nice always gives dice an emissive map; the colour is black unless the preset has one, and with
       // realistic lighting it ends up as the hex's sRGB components read as linear (brighter than the same hex
@@ -102,7 +112,7 @@ export class DiceFactoryStandIn {
       } else mat.emissive = new THREE.Color(0x000000);
     }
     mat.opacity = 1;
-    mat.transparent = !(this.advancedGlass && GLASSY.has(t.material) && !BASE[t.material]);
+    mat.transparent = !custom?.translucent && !(this.advancedGlass && GLASSY.has(t.material) && !BASE[t.material]);
     mat.depthTest = true;
     return mat;
   }
@@ -143,9 +153,7 @@ export class DiceFactoryStandIn {
     if (!SHAPES[shape]) return null;
     const scope = scopedTextureCache?.type || 'board';
     const scale = scope === 'board' || scope === 'persistent' ? this.baseScale : this.baseScale * 1.2;
-    const body = Array.isArray(theme.background) ? theme.background[0] : theme.background;
-    const bevel = theme.edge && theme.edge !== 'none' && theme.edge !== body ? 'band' : 'soft';
-    const geometry = this._geometry(shape, bevel, scale);
+    const geometry = this._geometry(shape, bevelFor(theme), scale);
     const key = scope + type + system + (sys.getCacheString?.(appearance.systemSettings) ?? '');
     let mats = this.baseMaterialCache[key];
     if (!mats) {
@@ -155,6 +163,8 @@ export class DiceFactoryStandIn {
       for (const m of mats) {
         sys.processMaterial(type, m, appearance);
         m.onBeforeCompile = this._shaderHook(m); // set after processMaterial, as Dice So Nice does
+        applyInk(m, theme.dsn.inkShader, m.userData.inkMask, appearance.labelInkSettings);
+        delete m.userData.inkMask;
       }
       this.baseMaterialCache[key] = mats;
     }

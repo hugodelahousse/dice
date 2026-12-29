@@ -1,4 +1,9 @@
 // Three.js scene + cannon-es physics for previewing and rolling dice.
+import { startRollFX } from './roll-player.js';
+import { PreviewSounds, hasVoice, impactAudio } from './impacts.js';
+import { applyInk } from './animated-ink.js';
+import { DiceSystem } from './dsn/api.js';
+import { bindEnergy, energyProfile } from './energy.js';
 import * as THREE from '../vendor/three.module.js';
 import { OrbitControls } from '../vendor/OrbitControls.js';
 import { HDRLoader } from '../vendor/jsm/loaders/HDRLoader.js';
@@ -7,12 +12,12 @@ import { RenderPass } from '../vendor/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from '../vendor/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from '../vendor/jsm/postprocessing/UnrealBloomPass.js';
 import * as CANNON from '../vendor/cannon-es.js';
-import { getDieGeometry, getRenderGeometry, readTopValue, quaternionShowing } from './geometry.js';
+import { getDieGeometry, getRenderGeometry, bevelFor, readTopValue, quaternionShowing } from './geometry.js';
 import { ParticleSystem } from './particles.js';
-import { SetPieces } from './fx3d.js';
+import { SetPieces, loadFistGeometry, loadFerretGeometry } from './fx3d.js';
 import { ForgeStage, warmUp } from './forge-runtime.js';
 import { MATERIAL_PRESETS } from './materials.js';
-import { decorate, isAnimated, numeralMask, metalMask } from './sculpt.js';
+import { decorate, isAnimated, needsNumeralMask } from './sculpt.js';
 import { renderAtlas, bodyOpacity, isTranslucent, shapeOf, normalizeTheme, loadThemeAssets } from './faces.js';
 import { DSN_D6_EDGE, autoBaseScale } from './dsn/factory.js';
 
@@ -51,8 +56,161 @@ function studioEnvironment() {
 // live directly in meter space, so Dice So Nice special effects run unmodified.
 export const S = 0.016 / ((2 * 1.25) / Math.sqrt(3));
 
-export class DiceScene {
+// The exporter uses the same face atlas, finish, engraving and sculpt as the board.
+class DiceLook {
+  dress(d) {
+    const mats = this._materialsFor(d.type);
+    const geometry = getRenderGeometry(d.shape, bevelFor(this.theme));
+    d.mesh.geometry = geometry;
+    d.mesh.material = mats;
+    if (d.back) { d.mesh.remove(d.back); d.back = null; }
+    d.mesh.renderOrder = 0;
+    // sculpted pieces (gold frame, glowing core, fireworks inside…)
+    if (d.sculpt) { d.mesh.remove(d.sculpt); d.sculpt.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); }); d.sculpt = null; }
+    d.sculpt = decorate(d.mesh, this.theme.sculpt);
+    if (mats.back) {
+      d.back = new THREE.Mesh(geometry, mats.back);
+      d.back.renderOrder = 1;
+      d.back.raycast = () => {};
+      d.mesh.renderOrder = 2;
+      d.mesh.add(d.back);
+    }
+  }
+
+  _materialsFor(type) {
+    if (this.matCache.has(type)) return this.matCache.get(type);
+    const shape = shapeOf(type);
+    const geo = getDieGeometry(shape);
+    // theme.surface fine-tunes the material (roughness, metalness, clearcoat, sheen, iridescence…)
+    const preset = { ...(MATERIAL_PRESETS[this.theme.material] || MATERIAL_PRESETS.plastic), ...(this.theme.surface || {}) };
+    // one atlas texture per die type -> 2 draw calls per die (faces + edges)
+    // Three.js samples transmission from red, roughness from green and metalness from blue.
+    const finish = (preset.transmission || this.theme.gild) && needsNumeralMask(this.theme.foreground) ? {
+      body: `rgb(255,${Math.round(255 * (preset.roughness ?? .5))},0)`,
+      label: `rgb(0,${Math.round(255 * (this.theme.gild?.roughness ?? .22))},255)`,
+    } : null;
+    const { map, emissive, bump, ink, surface } = renderAtlas(this.theme, this.assets, geo, type, this.textureSize, finish);
+    const tex = new THREE.CanvasTexture(map);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    const m = new THREE.MeshPhysicalMaterial({ ...preset, map: tex });
+    if (surface) {
+      const mask = new THREE.CanvasTexture(surface);
+      if (preset.transmission) m.transmissionMap = mask;
+      if (this.theme.gild) {
+        m.metalnessMap = m.roughnessMap = mask;
+        m.metalness = m.roughness = 1;
+      }
+    }
+    if (bump) {
+      // engraved numerals / recessed medallions (theme.engrave)
+      const bt = new THREE.CanvasTexture(bump);
+      bt.anisotropy = 4;
+      m.bumpMap = bt;
+      m.bumpScale = (typeof this.theme.engrave === 'object' && this.theme.engrave.depth) || 2.5;
+    }
+    if (emissive) {
+      const et = new THREE.CanvasTexture(emissive);
+      et.colorSpace = THREE.SRGBColorSpace;
+      m.emissiveMap = et;
+      m.emissive = new THREE.Color(this.theme.emissive.color || '#ffffff');
+      m.emissiveIntensity = this.theme.emissive.intensity ?? 1;
+    }
+    m.transparent = true; // Dice So Nice keeps dice materials transparent (for fading); same sorting here
+    this._selectiveBloom(m);
+    applyInk(m, this.theme.foundry?.animatedInk, ink, this.settings);
+    const mats = [m];
+    const edgeColor = this.theme.edge && this.theme.edge !== 'none' ? this.theme.edge : (Array.isArray(this.theme.background) ? this.theme.background[0] : this.theme.background);
+    const edge = new THREE.MeshPhysicalMaterial({ ...preset, color: new THREE.Color(String(edgeColor).slice(0, 7)) });
+    this._selectiveBloom(edge);
+    mats.push(edge);
+    if (isTranslucent(this.theme)) {
+      // see-through body: alpha comes from the atlas (numerals stay opaque)
+      m.transparent = true;
+      edge.transparent = true;
+      edge.opacity = this.theme.edge && this.theme.edge !== 'none' ? 1 : bodyOpacity(this.theme);
+      // inside faces, drawn first, so the far-side numerals show through like real resin dice
+      mats.back = mats.map((x) => {
+        const b = x.clone();
+        b.side = THREE.BackSide;
+        b.depthWrite = false;
+        return b;
+      });
+    }
+    this.matCache.set(type, mats);
+    return mats;
+  }
+
+  /** Dice So Nice's selective bloom: in the glow pass a die only outputs its emissive part (ShaderUtils). */
+  _selectiveBloom(material) {
+    const gb = this.globalBloom;
+    const prev = material.onBeforeCompile;
+    material.onBeforeCompile = (shader, r) => {
+      prev?.call(material, shader, r);
+      shader.uniforms.globalBloom = gb;
+      shader.fragmentShader = 'uniform float globalBloom;\n' + shader.fragmentShader.replace('#include <dithering_fragment>', `#include <dithering_fragment>
+        if (globalBloom > 0.5) {
+          #ifdef USE_EMISSIVEMAP
+            gl_FragColor.rgb = emissiveColor.rgb * emissive * totalEmissiveRadiance;
+          #else
+            gl_FragColor.rgb = vec3(0.0);
+          #endif
+        }`);
+    };
+    material.customProgramCacheKey = () => 'dsn-selective-bloom';
+  }
+
+}
+
+// One offscreen context per export batch. Keep export independent of the
+// user's camera, selected dice, in-flight rolls and current effect settings.
+export function packPictures(sets) {
+  const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+  renderer.setSize(256, 256);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(24, 1, .01, 2);
+  camera.position.z = 6.45 * S;
+  const key = new THREE.DirectionalLight(0xfff4e6, 2.1);
+  key.position.set(-3, 4, 4);
+  scene.add(key, new THREE.HemisphereLight(0xffffff, 0xc9baff, 1.1));
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const studio = studioEnvironment();
+  try {
+    scene.environment = pmrem.fromScene(studio, 0, .1, 100, { size: 64 }).texture;
+    return sets.map(({ theme, assets }) => {
+      const look = Object.assign(new DiceLook(), {
+        theme, assets, textureSize: 128, matCache: new Map(), globalBloom: { value: 0 },
+      });
+      const mesh = new THREE.Mesh();
+      look.dress({ mesh, type: 'd20', shape: 'd20' });
+      mesh.scale.setScalar(S);
+      mesh.quaternion.copy(quaternionShowing(getDieGeometry('d20'), 20,
+        new THREE.Vector3(-.1, .14, 1).normalize(), new THREE.Vector3(0, 1, 0)));
+      scene.add(mesh);
+      renderer.render(scene, camera);
+      const picture = renderer.domElement.toDataURL('image/webp', .92);
+      scene.remove(mesh);
+      mesh.traverse(o => {
+        if (o.geometry && o.geometry !== mesh.geometry) o.geometry.dispose();
+        for (const m of [].concat(o.material || [])) m.dispose();
+      });
+      return picture;
+    });
+  } finally {
+    studio.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); });
+    scene.environment?.dispose();
+    pmrem.dispose();
+    renderer.dispose();
+    renderer.forceContextLoss();
+  }
+}
+
+export class DiceScene extends DiceLook {
   constructor(container, { onResults } = {}) {
+    super();
+    this.settings = {};
+    this.sounds = new PreviewSounds();
     this.container = container;
     this.onResults = onResults || (() => {});
     this.dice = [];
@@ -71,6 +229,7 @@ export class DiceScene {
     this.sfx = {};
     this.dsn = null; // a loaded pack's game.dice3d stand-in (attachDsn)
     this.sfxQueue = [];
+    this.rollEffects = [];
 
     // ?transparent=1 mimics Dice So Nice: a see-through canvas over the Foundry board (for testing effects)
     const tp = new URLSearchParams(location.search).get('transparent');
@@ -163,25 +322,48 @@ export class DiceScene {
   }
 
   // ---------- theme ----------
-  async setTheme(theme, baseUrl) {
+  async setTheme(theme, baseUrl, loadedAssets) {
     const t = normalizeTheme(theme);
-    const assets = await loadThemeAssets(t, baseUrl);
+    const assets = loadedAssets ?? await loadThemeAssets(t, baseUrl);
+    this._clearMotion();
     this.theme = t;
     this.assets = assets;
+    this.localSystem = null;
+    const profile = !t.dsn && energyProfile(t);
+    if (profile) {
+      this.localSystem = new DiceSystem(t.id, t.name);
+      bindEnergy(this.localSystem, DiceSystem.DICE_EVENT_TYPE, profile, () => (this.settings.forge_energy ?? 100) / 100);
+    }
+    if (hasVoice(t.foundry?.impactSounds)) impactAudio().catch(() => {}); // optional, never block a roll
+    const presets = Object.values(t.effects || {}).flatMap(effect => effect?.preset || []);
+    if (presets.includes('flurry')) loadFistGeometry();
+    if (presets.includes('fireFerret') || presets.includes('ferretSneeze')) loadFerretGeometry();
     if (this.dsn) this._dsnScale(); // a pack's set is shown at Dice So Nice's size, ours at S
-    for (const m of this.matCache.values()) {
-      [...m, ...(m.back || [])].forEach((x) => { x.map?.dispose(); x.emissiveMap?.dispose(); x.bumpMap?.dispose(); x.dispose(); });
+    for (const mats of this.matCache.values()) {
+      const textures = new Set();
+      for (const m of [...mats, ...(mats.back || [])]) {
+        for (const tex of [m.map, m.emissiveMap, m.bumpMap, m.transmissionMap, m.metalnessMap, m.roughnessMap]) if (tex) textures.add(tex);
+        m.dispose();
+      }
+      for (const tex of textures) tex.dispose();
     }
     this.matCache.clear();
     for (const d of this.dice) this._applyLook(d);
     await this.looksReady();
+    // Submit all new shaders together before the first draw. Lazy compilation
+    // interleaves synchronous program checks with expensive glass/bloom passes.
+    if (this.dice.length) {
+      this.compiling = this.renderer.compileAsync(this.scene, this.camera);
+      try { await this.compiling; }
+      finally { this.compiling = null; }
+    }
     this.dirty = true;
   }
 
   /**
    * A loaded Dice So Nice pack (host.js) whose dice this scene draws. Its dice are then built by the stand-in
    * DiceFactory, the way Dice So Nice builds them (world-size geometry, no scale, the pack's processMaterial callbacks
-   * and its DiceFactory.create wrapper), and its effects get a Dice So Nice-like box.
+   * and its system callbacks), and its effects get a Dice So Nice-like box.
    */
   attachDsn(dice3d) {
     this.dsn = dice3d;
@@ -228,8 +410,23 @@ export class DiceScene {
     return Promise.all(this.dice.map((d) => d.lookReady));
   }
 
+  _dieEvent(d, name, extra) {
+    if (!d.system) return;
+    const { result, role } = d.mesh.die;
+    d.system.fire?.(name, { dice: d.mesh, type: d.type, result, role, ...extra });
+  }
+
+  _despawn(d) {
+    d.lookToken = null;
+    if (!d.system) return;
+    d.mesh.die.onBoard = false;
+    this._dieEvent(d, DiceSystem.DICE_EVENT_TYPE.DESPAWN);
+    d.system = null;
+  }
+
   /** Geometry + materials for a die; translucent themes get an inner back-face pass. */
   _applyLook(d) {
+    this._despawn(d);
     const sys = this.theme.dsn && this.dsn?.systems.get(this.theme.dsn.system);
     if (sys) return (d.lookReady = this._applyDsnLook(d, sys.id));
     if (d.dsnBuilt) {
@@ -245,32 +442,20 @@ export class DiceScene {
       d.sculpt = d.back = null;
     }
     d.lookReady = Promise.resolve();
-    const mats = this._materialsFor(d.type);
-    const geometry = getRenderGeometry(d.shape, this._bevel());
-    d.mesh.geometry = geometry;
-    d.mesh.material = mats;
-    if (d.back) { d.mesh.remove(d.back); d.back = null; }
-    d.mesh.renderOrder = 0;
-    // sculpted pieces (gold frame, glowing core, fireworks inside…)
-    if (d.sculpt) { d.mesh.remove(d.sculpt); d.sculpt.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); }); d.sculpt = null; }
-    d.sculpt = decorate(d.mesh, this.theme.sculpt);
-    if (mats.back) {
-      d.back = new THREE.Mesh(geometry, mats.back);
-      d.back.renderOrder = 1;
-      d.back.raycast = () => {};
-      d.mesh.renderOrder = 2;
-      d.mesh.add(d.back);
-    }
+    this.dress(d);
+    d.system = this.localSystem;
+    d.mesh.die = { type: d.type, role: [].concat(this.theme.role || 'basic')[0], result: null, rolling: false, onBoard: true };
+    this._dieEvent(d, DiceSystem.DICE_EVENT_TYPE.SPAWN);
   }
 
   /**
    * A pack's die, built by the stand-in DiceFactory exactly as Dice So Nice builds it on the board: whatever the pack
-   * does to it (its DiceFactory.create wrapper dresses it with sculpted pieces, its processMaterial callbacks set the
+   * does to it (its spawn listener dresses it with sculpted pieces, its processMaterial callbacks set the
    * surface) happens here as in Foundry. The mesh is at world size, so its root group is not scaled.
    */
   async _applyDsnLook(d, system) {
     const token = (d.lookToken = {});
-    const appearance = { system, colorset: system };
+    const appearance = { system, colorset: system, systemSettings: this.settings, labelInkSettings: this.settings };
     this._dsnCache.textureCube = this.scene.environment;
     const mesh = await this.dsn.DiceFactory.create(this._dsnCache, d.type, appearance);
     if (d.lookToken !== token || !mesh) return;
@@ -283,88 +468,14 @@ export class DiceScene {
     d.back = null;
     d.root.add(mesh);
     d.root.scale.setScalar(1);
+    const sys = this.dsn.systems.get(system);
+    const role = Object.keys(sys.roleDefaults || {})[0] || 'basic';
+    mesh.die = { type: d.type, result: null, role, rolling: false, onBoard: true, appearance };
+    d.system = sys;
+    this._dieEvent(d, DiceSystem.DICE_EVENT_TYPE.SPAWN);
+    this.dsn.box.diceScene.animatedDiceDetected = !!sys.animated;
     d.dsnBuilt = true;
     this.dirty = true;
-  }
-
-  /** Edge band only when the theme gives an explicit edge colour. */
-  _bevel() {
-    const e = this.theme.edge;
-    return e && e !== 'none' ? 'band' : 'soft';
-  }
-
-  _materialsFor(type) {
-    if (this.matCache.has(type)) return this.matCache.get(type);
-    const shape = shapeOf(type);
-    const geo = getDieGeometry(shape);
-    // theme.surface fine-tunes the material (roughness, metalness, clearcoat, sheen, iridescence…)
-    const preset = { ...(MATERIAL_PRESETS[this.theme.material] || MATERIAL_PRESETS.plastic), ...(this.theme.surface || {}) };
-    // one atlas texture per die type -> 2 draw calls per die (faces + edges)
-    const { map, emissive, bump } = renderAtlas(this.theme, this.assets, geo, type, this.textureSize);
-    const tex = new THREE.CanvasTexture(map);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = 4;
-    const m = new THREE.MeshPhysicalMaterial({ ...preset, map: tex });
-    if (preset.transmission) m.transmissionMap = numeralMask(tex, this.theme.background, this.theme.foreground); // glass body, solid numerals
-    if (this.theme.gild) {   // gilded numerals: polished metal on a body that keeps its own finish
-      const mm = metalMask(tex, this.theme.background, this.theme.foreground, preset.roughness ?? 0.5, this.theme.gild.roughness ?? 0.22);
-      if (mm) { m.metalnessMap = m.roughnessMap = mm; m.metalness = 1; m.roughness = 1; }
-    }
-    if (bump) {
-      // engraved numerals / recessed medallions (theme.engrave)
-      const bt = new THREE.CanvasTexture(bump);
-      bt.anisotropy = 4;
-      m.bumpMap = bt;
-      m.bumpScale = (typeof this.theme.engrave === 'object' && this.theme.engrave.depth) || 2.5;
-    }
-    if (emissive) {
-      const et = new THREE.CanvasTexture(emissive);
-      et.colorSpace = THREE.SRGBColorSpace;
-      m.emissiveMap = et;
-      m.emissive = new THREE.Color(this.theme.emissive.color || '#ffffff');
-      m.emissiveIntensity = this.theme.emissive.intensity ?? 1;
-    }
-    m.transparent = true; // Dice So Nice keeps dice materials transparent (for fading); same sorting here
-    this._selectiveBloom(m);
-    const mats = [m];
-    const edgeColor = this.theme.edge && this.theme.edge !== 'none' ? this.theme.edge : (Array.isArray(this.theme.background) ? this.theme.background[0] : this.theme.background);
-    const edge = new THREE.MeshPhysicalMaterial({ ...preset, color: new THREE.Color(String(edgeColor).slice(0, 7)) });
-    this._selectiveBloom(edge);
-    mats.push(edge);
-    if (isTranslucent(this.theme)) {
-      // see-through body: alpha comes from the atlas (numerals stay opaque)
-      m.transparent = true;
-      edge.transparent = true;
-      edge.opacity = this.theme.edge && this.theme.edge !== 'none' ? 1 : bodyOpacity(this.theme);
-      // inside faces, drawn first, so the far-side numerals show through like real resin dice
-      mats.back = mats.map((x) => {
-        const b = x.clone();
-        b.side = THREE.BackSide;
-        b.depthWrite = false;
-        return b;
-      });
-    }
-    this.matCache.set(type, mats);
-    return mats;
-  }
-
-  /** Dice So Nice's selective bloom: in the glow pass a die only outputs its emissive part (ShaderUtils). */
-  _selectiveBloom(material) {
-    const gb = this.globalBloom;
-    const prev = material.onBeforeCompile;
-    material.onBeforeCompile = (shader, r) => {
-      prev?.call(material, shader, r);
-      shader.uniforms.globalBloom = gb;
-      shader.fragmentShader = 'uniform float globalBloom;\n' + shader.fragmentShader.replace('#include <dithering_fragment>', `#include <dithering_fragment>
-        if (globalBloom > 0.5) {
-          #ifdef USE_EMISSIVEMAP
-            gl_FragColor.rgb = emissiveColor.rgb * emissive * totalEmissiveRadiance;
-          #else
-            gl_FragColor.rgb = vec3(0.0);
-          #endif
-        }`);
-    };
-    material.customProgramCacheKey = () => 'dsn-selective-bloom';
   }
 
   /**
@@ -373,16 +484,20 @@ export class DiceScene {
    * is made at once and played after 100 ms plus up to 750 ms of random delay, then rendered every frame until it
    * says it's destroyed. Resolves once play() has run (window.diceScene.lastSFX, for automation).
    */
-  playSFX(id, die, options = {}) {
+  playSFX(id, die, options = {}, moment = 'result', hit) {
     const cls = this.sfx[id];
     if (!cls || !die) return false;
     const box = this.dsn?.box || (this._sfxBox ||= this._dsnBoxFor({ baseScale: (this.S * D6_EDGE_UNITS) / DSN_D6_EDGE }));
-    const delay = this.sfxDelay ?? 100 + Math.floor(Math.random() * 751);
+    const delay = moment === 'result' ? this.sfxDelay ?? 100 + Math.floor(Math.random() * 751) : 0;
+    const mesh = die.mesh, generation = this.motionGeneration;
     this.lastSFX = (async () => {
       try {
         await (this.dsn ? this.dsn.initSFX(cls) : cls.init?.());
-        const inst = new cls(box, die.mesh, { ...options });
-        await new Promise((r) => setTimeout(r, delay));
+        const inst = new cls(box, mesh, { ...options });
+        inst.moment = moment;
+        inst.hit = hit;
+        if (delay) await new Promise((r) => setTimeout(r, delay));
+        if (moment !== 'result' && generation !== this.motionGeneration) return;
         const r = await inst.play(options);
         if (r !== false && typeof inst.render === 'function') this.sfxQueue.push(inst);
         if (inst.enableGC) setTimeout(() => inst.destroy?.(), 6000); // Dice So Nice collects these when the board hides
@@ -397,7 +512,8 @@ export class DiceScene {
   // ---------- dice management ----------
   /** spec: array of die types, e.g. ['d20','d6','d100','d10'] (d100 automatically paired) */
   setDice(types) {
-    for (const d of this.dice) { this.scene.remove(d.root); this.world.removeBody(d.body); }
+    this._clearMotion();
+    for (const d of this.dice) { this._despawn(d); this.scene.remove(d.root); this.world.removeBody(d.body); }
     this.dice = [];
     types.forEach((type) => this._addDie(type));
     this.layoutPreview();
@@ -427,6 +543,16 @@ export class DiceScene {
     mesh.options = { secret: false };
     mesh.layers.enableAll(); // like Dice So Nice: dice take part in the glow pass
     mesh.userData.die = die;
+    body.addEventListener('collide', ({ contact, body: other }) => {
+      if (!this.rolling || this.held?.die === die) return;
+      // Cannon dispatches both halves of a die/die contact.
+      if (other.material === this.diceMat && other.id < body.id) return;
+      const offset = contact.bi === body ? contact.ri : contact.rj;
+      const position = new THREE.Vector3().copy(body.position).add(offset).multiplyScalar(this.S);
+      const strength = Math.min(1, Math.abs(contact.getImpactVelocityAlongNormal()) / 14);
+      this.sounds.play(this.theme.foundry?.impactSounds, strength, other.material !== this.diceMat);
+      this._motion(die, 'collision', { strength, position });
+    });
     this._applyLook(die);
     this.dice.push(die);
     return die;
@@ -444,6 +570,8 @@ export class DiceScene {
   }
 
   layoutPreview() {
+    this._clearMotion();
+    this.rolling = false;
     this.mode = 'preview';
     this.dirty = true;
     for (const d of this.dice) if (d.body.world) this.world.removeBody(d.body);
@@ -529,13 +657,14 @@ export class DiceScene {
     add([0, 30, 0], [Math.PI / 2, 0, 0]);
   }
 
-  /** Throw every die from the bottom edge of the tray. */
-  roll() {
+  /** The button throws from the bottom edge. A shaken tray lifts dice in place. */
+  roll(stroke) {
     if (!this.dice.length) return;
     if (this.mode !== 'roll') {
       this.mode = 'roll';
       this.spin = this.spin; // keep setting
     }
+    this._clearMotion();
     this._buildWalls();
     const b = this.bounds;
     const w = b.maxX - b.minX;
@@ -544,20 +673,54 @@ export class DiceScene {
       if (!body.world) this.world.addBody(body);
       body.type = CANNON.Body.DYNAMIC;
       body.wakeUp();
-      const x = b.minX + 1.5 + Math.random() * (w - 3);
-      body.position.set(x, 3 + (i % 3) * 1.6, b.maxZ - 1.6 - Math.random() * 1.5);
-      body.quaternion.setFromEuler(Math.random() * 6.28, Math.random() * 6.28, Math.random() * 6.28);
-      const depth = b.maxZ - b.minZ;
-      const speed = depth * (0.9 + Math.random() * 0.6);
-      body.velocity.set((Math.random() - 0.5) * 10, 1 + Math.random() * 3, -speed);
-      body.angularVelocity.set((Math.random() - 0.5) * 40, (Math.random() - 0.5) * 40, (Math.random() - 0.5) * 40);
+      if (stroke) {
+        const r = d.geo.radius;
+        body.position.set(THREE.MathUtils.clamp(d.pos.x, b.minX+r, b.maxX-r), Math.max(d.pos.y, r),
+          THREE.MathUtils.clamp(d.pos.z, b.minZ+r, b.maxZ-r));
+        body.quaternion.copy(d.root.quaternion);
+        body.velocity.setZero();
+        body.angularVelocity.setZero();
+      } else {
+        const x = b.minX + 1.5 + Math.random() * (w - 3);
+        body.position.set(x, 3 + (i % 3) * 1.6, b.maxZ - 1.6 - Math.random() * 1.5);
+        body.quaternion.setFromEuler(Math.random() * 6.28, Math.random() * 6.28, Math.random() * 6.28);
+        const depth = b.maxZ - b.minZ;
+        const speed = depth * (0.9 + Math.random() * 0.6);
+        body.velocity.set((Math.random() - 0.5) * 10, 1 + Math.random() * 3, -speed);
+        body.angularVelocity.set((Math.random() - 0.5) * 40, (Math.random() - 0.5) * 40, (Math.random() - 0.5) * 40);
+      }
       d.value = null;
       d.settleTime = 0;
       d.fresh = true;
+      this._place(d, body.position, body.quaternion);
+      this._motion(d, 'trail');
     });
     this.rolling = true;
     this.rollStart = performance.now();
     this.rollWorldStart = this.world.time;
+    if (stroke) this.shakeDice(stroke);
+  }
+
+  /** One bounded kick per reversal. Keep some momentum from collisions,
+   * and only lift dice near the floor so repeated strokes can't fly away. */
+  shakeDice({ right, up, lift, strength }) {
+    const speed = 9 + 16*strength;
+    const scatter = () => Math.random() - .5;
+    for (const d of this.dice) {
+      const b = d.body;
+      b.wakeUp();
+      d.settleTime = 0;
+      d.value = null;
+      const v = b.velocity, spin = b.angularVelocity;
+      const spread = .18 + .65*lift;
+      v.x = .24*v.x + speed*(right + spread*scatter());
+      v.z = .24*v.z + speed*(-up + spread*scatter());
+      if (b.position.y <= 2*d.geo.radius) v.y = Math.max(v.y, 4 + 4*strength + 5*lift + scatter());
+      const tumble = 10 + 12*strength;
+      spin.set(.2*spin.x + tumble*(-up + scatter()), .2*spin.y + tumble*scatter(),
+        .2*spin.z + tumble*(-right + scatter()));
+    }
+    this.rollStart = performance.now();
   }
 
   // ---------- pointer interaction ----------
@@ -627,8 +790,14 @@ export class DiceScene {
       if (!die) return;
       this.controls.enabled = false;
       el.setPointerCapture(e.pointerId);
+      // Wait for real movement before creating a physics joint. A tap
+      // must leave the body asleep and its result intact.
+      drag = { kind: 'tap', die, at, x: e.clientX, y: e.clientY, id: e.pointerId, mode: this.mode };
+      e.preventDefault();
+    });
+    const beginDrag = ({ die, at, x, y }, e) => {
       if (this.mode === 'preview') {
-        drag = { die, kind: 'rotate', x: e.clientX, y: e.clientY };
+        drag = { die, kind: 'rotate', x, y };
       } else {
         // pick it up where the pointer touched it, as Dice So Nice does: a joint pins that point of the die to an
         // invisible hand that follows the pointer (see _steerHeld). The die stays a physical body, so it hangs from the
@@ -655,11 +824,10 @@ export class DiceScene {
         this.held = drag;
         this.dragging = true;
         die.value = null;
-        this._moveThrow(drag, ndc);
         el.style.cursor = 'grabbing';
       }
-      e.preventDefault();
-    });
+      drag.id = e.pointerId;
+    };
     // hover: a grab cursor over a die in roll mode (one raycast per frame at most)
     let hoverQueued = false, hoverEvt = null;
     el.addEventListener('pointermove', (e) => {
@@ -676,7 +844,11 @@ export class DiceScene {
     });
     el.addEventListener('pointerleave', () => { if (!drag) el.style.cursor = ''; });
     el.addEventListener('pointermove', (e) => {
-      if (!drag || !e.isPrimary || pinch) return;
+      if (!drag || drag.id !== e.pointerId || pinch || drag.mode && drag.mode !== this.mode) return;
+      if (drag.kind === 'tap') {
+        if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6 || !this.dice.includes(drag.die)) return;
+        beginDrag(drag, e);
+      }
       if (drag.kind === 'rotate') {
         const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
         drag.x = e.clientX; drag.y = e.clientY;
@@ -695,7 +867,12 @@ export class DiceScene {
       }
     });
     const end = (e) => {
-      if (!drag) return;
+      if (!drag || (e.type !== 'pointerdown' && e.pointerId !== drag.id)) return;
+      if (drag.kind === 'tap' && e.type === 'pointerup' && this.mode === drag.mode && !this.rolling &&
+          this.dice.includes(drag.die) && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6) {
+        this._dieEvent(drag.die, DiceSystem.DICE_EVENT_TYPE.CLICK, { position: drag.at });
+        this.dirty = true;
+      }
       this.controls.enabled = true;
       if (drag.joint) { this.world.removeConstraint(drag.joint); this.world.removeBody(drag.hand); }
       if (drag.kind === 'throw' && this.mode === 'roll') {
@@ -708,6 +885,7 @@ export class DiceScene {
         const v = body.velocity, sp = Math.hypot(v.x, v.z), max = 45;
         if (sp > max) { v.x *= max / sp; v.z *= max / sp; }
         die.settleTime = 0;
+        this._motion(die, 'trail');
         die.fresh = true; // its result counts for crit/fumble effects when it lands
         this.rolling = true;
         this.rollStart = performance.now();
@@ -904,6 +1082,31 @@ export class DiceScene {
     this.finalComposer.render();
   }
 
+  _clearMotion() {
+    this.motionGeneration = (this.motionGeneration || 0) + 1;
+    for (const { fx } of this.rollEffects) fx.dispose();
+    this.rollEffects.length = 0;
+    for (const inst of this.sfxQueue) if (inst.moment === 'throw' || inst.moment === 'collide') inst.destroy?.();
+    for (const d of this.dice) if (d.mesh.die) d.mesh.die.rolling = false;
+  }
+
+  _motion(die, kind, hit) {
+    const cfg = this._fx(kind);
+    if (!cfg) return;
+    if (kind === 'trail') {
+      // Re-throwing a grabbed die starts a fresh path at the release point.
+      for (const entry of this.rollEffects) if (entry.die === die && entry.kind === kind) entry.stopped = true;
+      for (const inst of this.sfxQueue) if (inst.dicemesh === die.mesh && inst.moment === 'throw') inst.destroy?.();
+    }
+    if (cfg.preset === 'dsn-sfx') {
+      die.mesh.die.rolling = true;
+      this.playSFX(cfg.id, die, {}, hit ? 'collide' : 'throw', hit);
+      return;
+    }
+    const fx = startRollFX(this, die.mesh, cfg, kind, hit, (this.settings['forge_' + kind] ?? 100) / 100);
+    if (fx) this.rollEffects.push({ fx, die, kind });
+  }
+
   // ---------- particle effects (theme.effects) ----------
   _fx(kind) {
     const fx = this.theme.effects;
@@ -929,9 +1132,10 @@ export class DiceScene {
     for (const l of sfx) this.playSFX(l.id, die, l.options);
     const ours = layers.filter((l) => l.preset !== 'dsn-sfx');
     // same runner as the exported Foundry module, so the preview matches what players see
-    if (ours.length && die) {
+    const level = (this.settings.forge_result ?? 100) / 100;
+    if (ours.length && die && level) {
       this._sfxBox ||= this._dsnBoxFor({ baseScale: (this.S * D6_EDGE_UNITS) / DSN_D6_EDGE });
-      (this.stages ||= []).push(new ForgeStage(this._sfxBox, die.mesh, ours.length === 1 ? ours[0] : ours, kind));
+      (this.stages ||= []).push(new ForgeStage(this._sfxBox, die.mesh, ours.length === 1 ? ours[0] : ours, kind, level));
     }
     this.dirty = true;
   }
@@ -942,6 +1146,12 @@ export class DiceScene {
     // (a neighbour the thrown die knocked onto another face counts as fresh too)
     const dice = freshOnly ? this.dice.filter((d) => d.fresh || d.value !== d.landedValue) : this.dice;
     for (const d of this.dice) { d.fresh = false; d.landedValue = d.value; }
+    for (const d of dice) {
+      if (!d.mesh.die) continue;
+      d.mesh.die.rolling = false;
+      d.mesh.die.result = d.type === 'd100' ? d.value % 10 : d.value;
+      this._dieEvent(d, DiceSystem.DICE_EVENT_TYPE.RESULT);
+    }
     for (const [kind, fallback] of [['crit', 'max'], ['fumble', 'min']]) {
       const cfg = this._fx(kind);
       if (!cfg) continue;
@@ -957,6 +1167,9 @@ export class DiceScene {
     const want = (Array.isArray(cfg) ? cfg[0] : cfg).dice || ['d20'];
     const d = this.dice.find((x) => want.includes(x.type)) || this.dice[0];
     if (!d) return false;
+    // Audition the glow along with the effect without changing the rolled value.
+    const result = kind === 'crit' ? (d.type === 'd100' ? 9 : Number(d.type.slice(1))) : (d.type === 'd100' ? 0 : 1);
+    this._dieEvent(d, DiceSystem.DICE_EVENT_TYPE.RESULT, { result });
     this._playEffect(kind, cfg, d.pos, d, { strength: 1.2 });
     return true;
   }
@@ -1019,12 +1232,18 @@ export class DiceScene {
   }
 
   _tick() {
-    const dt = Math.min(this.clock.getDelta(), 1 / 15);
-    const animating = this.sfxQueue.length > 0 || (this.stages?.length > 0) || this.particles.active || this.fx.active || (this.dice.length && ((this.mode === 'roll' && (this.rolling || this.dragging)) || (this.mode === 'preview' && this.spin) || (this.animateSculpt && (isAnimated(this.theme.sculpt) || (this.theme.dsn && this.dsn?.box?.diceScene.animatedDiceDetected)))));
+    if (this.compiling) return;
+    const elapsed = this.clock.getDelta();
+    const dt = Math.min(elapsed, 1 / 15);
+    const inkActive = this.theme.foundry?.animatedInk && this.settings.forge_ink !== 0;
+    const moving = this.mode === 'roll' ? this.rolling || this.dragging : this.spin;
+    const animating = this.rollEffects.length || this.sfxQueue.length || this.stages?.length || this.particles.active || this.fx.active ||
+      (this.dice.length && (moving || (this.animateSculpt && (inkActive || isAnimated(this.theme.sculpt) ||
+        (this.theme.dsn && this.dsn?.box?.diceScene.animatedDiceDetected)))));
     const camMoved = this.controls.update();
-    if (!animating && !camMoved && !this.dirty) return; // idle: nothing to draw
+    if (!animating && !camMoved && !this.dirty && !this.dice.some(d => d.mesh.children.some(o => o.name === 'forge-energy'))) return;
     this.dirty = false;
-    if (this.mode === 'roll') {
+    if (this.mode === 'roll' && (this.rolling || this.dragging)) {
       this._steerHeld(dt);
       this.world.step(1 / 120, dt, 8);
       for (const d of this.dice) {
@@ -1032,11 +1251,22 @@ export class DiceScene {
         this._place(d, d.body.position, d.body.quaternion);
       }
       if (this.rolling) this._checkSettled(dt);
-    } else if (this.spin) {
+    } else if (this.mode === 'preview' && this.spin) {
       const now = performance.now();
       for (const d of this.dice) {
         if (d.userInteracted && now - d.userInteracted < 2500) continue; // held: don't fight the user's hand
         d.root.rotateOnWorldAxis(new THREE.Vector3(0, 1, 0), dt * 0.5);
+      }
+    }
+    for (const d of this.dice) if (d.mesh.die) {
+      d.mesh.die.rolling = this.rolling && d.settleTime <= 0.15;
+      this._dieEvent(d, DiceSystem.DICE_EVENT_TYPE.FRAME, { delta: elapsed });
+    }
+    for (let i = this.rollEffects.length - 1; i >= 0; i--) {
+      const { fx, die, stopped } = this.rollEffects[i];
+      if (fx.update(dt, !stopped && this.rolling && die.settleTime <= 0.15)) {
+        fx.dispose();
+        this.rollEffects.splice(i, 1);
       }
     }
     this.particles.setScreenUp(this.camera);

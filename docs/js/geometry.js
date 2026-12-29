@@ -191,16 +191,22 @@ export const SHAPES = {
 const cache = new Map();
 const renderVariants = new Map();
 
-/**
- * Render mesh for a shape. bevel: 'band' = wide chamfer shown in the theme's edge colour,
- * 'soft' = thin rounded edge in the body colour (no visible edge band).
- */
+/** Keep the coloured band of an explicit edge on a bevel. Dice So Nice
+ * also fills a missing edge with the body colour when importing a pack. */
+export function bevelFor(theme) {
+  const mesh = theme.foundry?.mesh;
+  if (mesh === 'rounded') return mesh;
+  const body = Array.isArray(theme.background) ? theme.background[0] : theme.background;
+  if (theme.edge && theme.edge !== 'none' && (!theme.dsn || theme.edge !== body)) return 'band';
+  return mesh === 'chamfered' ? mesh : 'soft';
+}
+
 export function getRenderGeometry(shape, bevel = 'soft') {
   getDieGeometry(shape);
   const v = renderVariants.get(shape);
   if (!v.geos[bevel]) {
-    const k = bevel === 'band' ? 1 : 0.3;
-    v.geos[bevel] = buildChamfered(v.verts, v.faces, v.cfg.chamfer * v.cfg.radius * k);
+    const k = { soft: .3, chamfered: .55, rounded: 1.12 }[bevel] ?? 1;
+    v.geos[bevel] = buildChamfered(v.verts, v.faces, v.cfg.chamfer * v.cfg.radius * k, bevel === 'rounded');
   }
   return v.geos[bevel];
 }
@@ -308,7 +314,7 @@ function uvFor(face, p, index, layout) {
 }
 
 // Chamfered mesh: faces inset in-plane, edges and corners bridged with smooth normals.
-function buildChamfered(verts, faces, inset) {
+function buildChamfered(verts, faces, inset, rounded = false) {
   const pos = [], nrm = [], uv = [];
   const layout = atlasLayout(faces.length);
   const insetPts = faces.map((f) =>
@@ -334,7 +340,7 @@ function buildChamfered(verts, faces, inset) {
   // edges + corners -> material index faces.length
   const edgeStart = pos.length / 3;
   const edgeUV = [0.5, 0.5];
-  const tri = (a, na, b, nb, c, nc) => {
+  const triangle = (a, na, b, nb, c, nc) => {
     const fn = new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3().subVectors(c, a));
     const avg = new THREE.Vector3().add(na).add(nb).add(nc);
     if (fn.dot(avg) < 0) { [b, c] = [c, b]; [nb, nc] = [nc, nb]; }
@@ -342,6 +348,21 @@ function buildChamfered(verts, faces, inset) {
     nrm.push(na.x, na.y, na.z, nb.x, nb.y, nb.z, nc.x, nc.y, nc.z);
     uv.push(...edgeUV, ...edgeUV, ...edgeUV);
   };
+  // Subdivide just the bevel. Offset its midpoints onto the arc between
+  // adjacent face normals, leaving the face planes and physics hull intact.
+  const arc = (a, na, b, nb) => {
+    const normal = na.clone().add(nb).normalize();
+    const p = a.clone().lerp(b, .5);
+    p.addScaledVector(normal, inset * (1 - normal.dot(na)));
+    return [p, normal];
+  };
+  const tri = rounded ? (a, na, b, nb, c, nc) => {
+    const ab = arc(a, na, b, nb), bc = arc(b, nb, c, nc), ca = arc(c, nc, a, na);
+    triangle(a, na, ...ab, ...ca);
+    triangle(b, nb, ...bc, ...ab);
+    triangle(c, nc, ...ca, ...bc);
+    triangle(...ab, ...bc, ...ca);
+  } : triangle;
   // edges: for each face edge (a->b), find neighbour face containing b->a
   const done = new Set();
   faces.forEach((f, fi) => {

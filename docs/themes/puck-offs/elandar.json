@@ -46,7 +46,14 @@
       }
     }
   },
+  "foundry": {
+    "mesh": "rounded",
+    "impactSounds": "silver",
+    "animatedInk": { "style": "gale", "color": "#ffcd77", "speed": 1.2 }
+  },
   "effects": {
+    "trail": { "style": "wind", "colors": ["#fff1c8", "#e7b866", "#c9562a"] },
+    "collision": { "style": "wind", "colors": ["#fff9db", "#f3aa45", "#d4421e"] },
     "crit": {
       "preset": "galeFlurry",
       "dice": [

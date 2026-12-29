@@ -36,36 +36,9 @@ export async function warmUp(box) {
   for (const t of warmTextures()) { try { r.initTexture(t); } catch (e) { /* best effort */ } }
 }
 
-/**
- * Our effects bring their own three.js copy (Dice So Nice doesn't share its own). If Dice So Nice's renderer is a
- * newer version, it may call methods our objects lack; borrow any missing ones from the host's own prototypes.
- */
-let adopted = false;
-function adoptHostPrototypes(box, dicemesh) {
-  if (adopted) return;
-  adopted = true;
-  const pairs = [];
-  const chain = (obj) => { const out = []; for (let p = Object.getPrototypeOf(obj); p && p !== Object.prototype; p = Object.getPrototypeOf(p)) out.push(p); return out; };
-  const hostObj = chain(box.scene).find((p) => p.constructor?.name === 'Object3D');
-  if (hostObj) pairs.push([THREE.Object3D.prototype, hostObj]);
-  const mat = Array.isArray(dicemesh?.material) ? dicemesh.material[0] : dicemesh?.material;
-  const hostMat = mat && chain(mat).find((p) => p.constructor?.name === 'Material');
-  if (hostMat) pairs.push([THREE.Material.prototype, hostMat]);
-  const hostGeo = dicemesh?.geometry && chain(dicemesh.geometry).find((p) => p.constructor?.name === 'BufferGeometry');
-  if (hostGeo) pairs.push([THREE.BufferGeometry.prototype, hostGeo]);
-  for (const [ours, host] of pairs) {
-    for (const key of Object.getOwnPropertyNames(host)) {
-      if (key === 'constructor' || key in ours) continue;
-      const d = Object.getOwnPropertyDescriptor(host, key);
-      if (typeof d.value === 'function') Object.defineProperty(ours, key, d);
-    }
-  }
-}
-
 /** One effect playing on one die. Call update() every frame until it returns true, then dispose(). */
 export class ForgeStage {
   constructor(box, dicemesh, cfg, kind = 'crit', scale = 1) {
-    adoptHostPrototypes(box, dicemesh);
     this.box = box;
     // Size everything from the die itself. (Dice So Nice's baseScale is a screen-size factor, ~170 at 1080p,
     // not the die size, so it can't be used for this.) Our dice have a circumradius of ~R units for each shape.

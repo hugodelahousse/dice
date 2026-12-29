@@ -273,6 +273,5 @@ export function gravitywell(poly, o, geometry) {
       m.rotation.set(0, -ang * 1.5, 0.3 * Math.sin(t + u.phase));
     }
   };
-  g.mixer = { update() {} };
   return g;
 }

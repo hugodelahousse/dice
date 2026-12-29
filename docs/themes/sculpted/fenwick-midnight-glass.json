@@ -35,7 +35,14 @@
   "sculpt": [
     { "kind": "fireworkglass" }
   ],
+  "foundry": {
+    "mesh": "chamfered",
+    "impactSounds": "crystal",
+    "animatedInk": { "style": "astral", "color": "#fff1ba", "speed": 1.05 }
+  },
   "effects": {
+    "trail": { "style": "fireworks", "colors": ["#ffedbf", "#ffbb53", "#b991ff"] },
+    "collision": { "style": "fireworks", "colors": ["#fff5dc", "#ff7aa8", "#8fe3ff"] },
     "crit": {
       "preset": "grandFinale",
       "dice": ["d20"],

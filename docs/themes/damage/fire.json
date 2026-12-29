@@ -22,6 +22,10 @@
       "kind": "fire"
     }
   ],
+  "foundry": {
+    "mesh": "chamfered",
+    "impactSounds": "slate"
+  },
   "effects": {
     "crit": {
       "preset": "inferno",

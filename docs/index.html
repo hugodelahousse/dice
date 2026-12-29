@@ -47,7 +47,7 @@
   }</script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&display=swap" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&display=swap" media="print" onload="this.media='all'" />
   <!-- Dice So Nice packs import 'three' by name: point it at our copy -->
   <script type="importmap">{ "imports": {
     "three": "./vendor/three.module.js",
@@ -64,6 +64,7 @@
   <div id="app">
     <main id="stage">
       <div id="canvas-host"></div>
+      <div id="loading" role="status">Loading dice…</div>
       <div id="results" aria-live="polite"></div>
       <button id="panel-toggle" class="ghost" aria-controls="panel" aria-expanded="true" aria-label="Hide panel" title="Hide panel">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5" /><path d="M14.5 4.5v15" /><path class="fill" d="M14.5 4.5h3.5a2.5 2.5 0 0 1 2.5 2.5v10a2.5 2.5 0 0 1-2.5 2.5h-3.5z" /></svg>
@@ -93,7 +94,14 @@
       <section id="fx-section" hidden>
         <h2 class="sec-title">Effects</h2>
         <div class="fx-grid" id="fx-buttons"></div>
+        <p class="hint" id="reaction-hint">Tap a die to wake it. Drag to turn or throw it.</p>
       </section>
+
+      <details class="disclosure" id="levels" hidden>
+        <summary>Effects &amp; sound</summary>
+        <div id="level-controls"></div>
+        <p>Preview preferences on this device. In Foundry, adjust the dice pack, label ink and sound settings.</p>
+      </details>
 
       <section>
         <div class="sec-head">
@@ -103,6 +111,10 @@
         </div>
         <div id="pool" role="group" aria-labelledby="pool-label"></div>
         <label class="switch"><input type="checkbox" id="spin" role="switch" checked /><span>Auto-spin</span></label>
+        <div hidden>
+          <label class="switch"><input type="checkbox" id="shake" role="switch" aria-describedby="shake-hint" /><span>Shake to roll</span></label>
+          <div class="hint" id="shake-hint" role="status"></div>
+        </div>
       </section>
 
       <details class="disclosure" id="install">
@@ -129,7 +141,7 @@
           <button type="button" id="btn-export" class="primary">Download module (.zip)</button>
           <p id="status" class="muted" aria-live="polite"></p>
         </div>
-        <p class="hint">Then turn it on in your world (<b>Game Settings → Manage Modules</b>) and pick the set in Dice So Nice's dice appearance.</p>
+        <p class="hint">Enable the module with Dice So Nice 7 in Foundry 14. Pick the set under <b>Appearance</b>. Manage trails and impacts under <b>Special Effects</b>.</p>
       </details>
 
       <details class="disclosure make-own">

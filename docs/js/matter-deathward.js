@@ -231,6 +231,5 @@ export function deathward(poly, o, geometry) {
       signet.rotateZ(-t * 2.2);
     }
   };
-  g.mixer = { update() {} };
   return g;
 }

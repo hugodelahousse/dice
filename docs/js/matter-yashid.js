@@ -465,6 +465,5 @@ export function codex(poly, o, geometry) {
     });
     scraps.flush(renderer, camera);
   };
-  g.mixer = { update() {} };
   return g;
 }

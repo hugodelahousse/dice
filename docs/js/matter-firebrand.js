@@ -213,7 +213,12 @@ export function firebrand(poly, o, geometry) {
   // ---- the checking: cracks walked over the coal from its edges, steering clear of the numerals ----
   const onPlate = (q) => { let bi = 0, bs = -1e9; poly.planes.forEach((pl, i) => { const s2 = pl.n.dot(q) - pl.d; if (s2 > bs) { bs = s2; bi = i; } }); const pl = poly.planes[bi]; q.addScaledVector(pl.n, -(pl.n.dot(q) - pl.d)); return pl; };
   const inrOf = (pl) => { if (pl.inr != null) return pl.inr; const c = pl.n.clone().multiplyScalar(pl.d); let m = 1e9;
-    for (const q of poly.planes) { if (q === pl) continue; const cc = pl.n.dot(q.n); if (cc > 0.9999) continue; m = Math.min(m, (q.d - q.n.dot(c)) / Math.sqrt(1 - cc * cc)); }
+    for (const q of poly.planes) {
+      // Parallel planes never meet this face. Opposite normals can round below -1.
+      const cc = pl.n.dot(q.n);
+      if (Math.abs(cc) > 0.9999) continue;
+      m = Math.min(m, (q.d - q.n.dot(c)) / Math.sqrt(1 - cc * cc));
+    }
     return (pl.inr = m); };
   // Where each face's numeral sits, and a keep-out round it a little bigger than the numeral: the face polygon's centre
   // (the d10 / d%'s kites carry their numerals up toward the apex, as geometry.js lays them out, in an oval: two-digit
@@ -430,6 +435,5 @@ export function firebrand(poly, o, geometry) {
     }
     sparks.flush(renderer, camera);
   };
-  g.mixer = { update() {} };
   return g;
 }

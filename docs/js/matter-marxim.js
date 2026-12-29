@@ -400,7 +400,12 @@ export function oath(poly, o, geometry) {
   let nSeg = 0;
   const onPlate = (q) => { let bi = 0, bs = -1e9; poly.planes.forEach((pl, i) => { const s2 = pl.n.dot(q) - pl.d; if (s2 > bs) { bs = s2; bi = i; } }); const pl = poly.planes[bi]; q.addScaledVector(pl.n, -(pl.n.dot(q) - pl.d)); return pl; };
   const inrOf = (pl) => { if (pl.inr != null) return pl.inr; const c = pl.n.clone().multiplyScalar(pl.d); let m = 1e9;
-    for (const q of poly.planes) { if (q === pl) continue; const cc = pl.n.dot(q.n); if (cc > 0.9999) continue; m = Math.min(m, (q.d - q.n.dot(c)) / Math.sqrt(1 - cc * cc)); }
+    for (const q of poly.planes) {
+      // Parallel planes never meet this face. Opposite normals can round below -1.
+      const cc = pl.n.dot(q.n);
+      if (Math.abs(cc) > 0.9999) continue;
+      m = Math.min(m, (q.d - q.n.dot(c)) / Math.sqrt(1 - cc * cc));
+    }
     return (pl.inr = m); };
   const perDent = Math.max(2, Math.floor(NSEG / Math.max(1, chosen.length) / 7));
   for (const c of chosen) {
@@ -646,7 +651,6 @@ export function oath(poly, o, geometry) {
     drops.flush(renderer, camera);
     steam.flush(renderer, camera);
   };
-  g.mixer = { update() {} };
   return g;
 }
 

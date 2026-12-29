@@ -138,6 +138,5 @@ function fire(poly, o, geometry) {
     });
     embers.flush(renderer, camera);
   };
-  g.mixer = { update() {} };
   return g;
 }

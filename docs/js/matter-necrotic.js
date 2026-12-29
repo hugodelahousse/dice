@@ -102,6 +102,5 @@ function necrotic(poly, o, geometry) {
     });
     wisps.flush(renderer, camera);
   };
-  g.mixer = { update() {} };
   return g;
 }
