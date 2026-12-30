@@ -23,7 +23,11 @@ export const DEFAULT_THEME = {
 export const MATERIALS = ['plastic', 'metal', 'glass', 'wood', 'chrome', 'stone', 'velvet', 'resin', 'frosted', 'pristine', 'iridescent'];
 export const DIE_TYPES = ['d4', 'd6', 'd8', 'd10', 'd12', 'd20', 'd100'];
 
+/** The theme format this renderer reads (`formatVersion`, see docs/themes/SCHEMA.md). A theme without one is version 1. */
+export const THEME_FORMAT = 1;
+
 export function normalizeTheme(t) {
+  if ((t.formatVersion ?? 1) > THEME_FORMAT) throw new Error(`theme "${t.id || t.name}" is in format ${t.formatVersion}; this renderer reads up to ${THEME_FORMAT}`);
   const theme = { ...DEFAULT_THEME, ...t };
   theme.font = { ...DEFAULT_THEME.font, ...(t.font || {}) };
   theme.fontScale = { ...(t.fontScale || {}) };
