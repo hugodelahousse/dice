@@ -7,8 +7,8 @@ const tableStart = 15;
 export const hasVoice = name => Object.hasOwn(voices, name);
 
 let recording;
-export function impactAudio() {
-  return recording ??= fetch(new URL('../audio/dice.wav', import.meta.url))
+export function impactAudio(url = new URL('../audio/dice.wav', import.meta.url)) {
+  return recording ??= fetch(url)
     .then(res => {
       if (!res.ok) throw new Error('Could not load dice sounds');
       return res.arrayBuffer();
@@ -26,12 +26,13 @@ export function impactClips(voice, src) {
 export class PreviewSounds {
   last = -1;
   volume = .35;
+  constructor(url) { this.url = url; }
   enable() {
     if (!window.AudioContext || !this.volume) return;
     this.ctx ??= new AudioContext();
     if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
     // decodeAudioData transfers its input. Keep the original for exporting.
-    this.loading ??= impactAudio().then(data => this.ctx.decodeAudioData(data.slice(0)))
+    this.loading ??= impactAudio(this.url).then(data => this.ctx.decodeAudioData(data.slice(0)))
       .then(buffer => { this.buffer = buffer; })
       .catch(() => { this.loading = null; });
   }

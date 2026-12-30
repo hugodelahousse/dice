@@ -89,8 +89,11 @@ export function loadImage(spec, baseUrl) {
   return p;
 }
 
-/** Load every image a theme references; returns {texture, labels:{type:{value:img}}}. */
-export async function loadThemeAssets(theme, baseUrl) {
+/**
+ * Load every image a theme references, and its font; returns {texture, labels:{type:{value:img}}}.
+ * hostFont(font): the page loads the theme's fonts itself, so theme.font.url is never requested.
+ */
+export async function loadThemeAssets(theme, baseUrl, hostFont) {
   const labels = {};
   const jobs = [];
   for (const [type, map] of Object.entries(theme.labels || {})) {
@@ -101,13 +104,14 @@ export async function loadThemeAssets(theme, baseUrl) {
       }));
     }
   }
-  const [texture] = await Promise.all([loadImage(theme.texture, baseUrl), loadFont(theme), ...jobs]);
+  const [texture] = await Promise.all([loadImage(theme.texture, baseUrl), loadFont(theme, hostFont), ...jobs]);
   return { texture, labels };
 }
 
 const stylesheets = new Map();
-async function loadFont(theme) {
-  if (theme.font?.url && typeof document !== 'undefined') {
+async function loadFont(theme, hostFont) {
+  if (hostFont) await hostFont(theme.font);
+  else if (theme.font?.url && typeof document !== 'undefined') {
     // style[data-font]: embedded in the page by `forge site`
     if (!stylesheets.has(theme.font.url) && !document.querySelector(`link[href="${CSS.escape(theme.font.url)}"], style[data-font="${CSS.escape(theme.font.url)}"]`)) {
       const l = document.createElement('link');

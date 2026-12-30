@@ -227,11 +227,18 @@ export class DiceScene extends DiceLook {
    *   transparent          a see-through canvas instead of the backdrop (default false)
    *   premultipliedAlpha   how that canvas blends with the page (default true, as WebGL's)
    *   textureSize          atlas cell per face, in pixels (default: 256 in a container under 700 px, else 384)
+   *   loadFont(font)       the page supplies the themes' fonts (theme.font: { family, weight, url }) and font.url is
+   *                        never requested. May return a promise; a no-op will do when the page has the @font-face rules
+   *   assets               URLs of the renderer's own files, where they aren't next to this module: { environment (.hdr),
+   *                        fist, ferret (.glb), sounds (.wav), emblems (the folder holding `themes/`, that effects'
+   *                        "emblem" paths start from; default: the page) }
    */
-  constructor(container, { onResults, animate = true, interactive = true, transparent = false, premultipliedAlpha = true, textureSize } = {}) {
+  constructor(container, { onResults, animate = true, interactive = true, transparent = false, premultipliedAlpha = true, textureSize, loadFont, assets = {} } = {}) {
     super();
     this.settings = {};
-    this.sounds = new PreviewSounds();
+    this.loadFont = loadFont;
+    this.urls = assets;
+    this.sounds = new PreviewSounds(assets.sounds);
     this.container = container;
     this.onResults = onResults || (() => {});
     this.dice = [];
@@ -341,12 +348,12 @@ export class DiceScene extends DiceLook {
   // ---------- theme ----------
   async setTheme(theme, baseUrl, loadedAssets) {
     const t = normalizeTheme(theme);
-    const assets = loadedAssets ?? await loadThemeAssets(t, baseUrl);
+    const assets = loadedAssets ?? await loadThemeAssets(t, baseUrl, this.loadFont);
     // a Daggerheart set's own looks for its Hope / Fear dice (theme.duality)
     const looks = {};
     for (const side of [DUALITY.hope, DUALITY.fear]) {
       const raw = dualityLook(theme, side);
-      if (raw) { const lt = normalizeTheme(raw); looks[side] = { theme: lt, assets: await loadThemeAssets(lt, baseUrl) }; }
+      if (raw) { const lt = normalizeTheme(raw); looks[side] = { theme: lt, assets: await loadThemeAssets(lt, baseUrl, this.loadFont) }; }
     }
     this._clearMotion();
     this.theme = t;
@@ -358,10 +365,10 @@ export class DiceScene extends DiceLook {
       this.localSystem = new DiceSystem(t.id, t.name);
       bindEnergy(this.localSystem, DiceSystem.DICE_EVENT_TYPE, profile, () => (this.settings.forge_energy ?? 100) / 100);
     }
-    if (hasVoice(t.foundry?.impactSounds)) impactAudio().catch(() => {}); // optional, never block a roll
+    if (hasVoice(t.foundry?.impactSounds)) impactAudio(this.urls.sounds).catch(() => {}); // optional, never block a roll
     const presets = Object.values(t.effects || {}).flatMap(effect => effect?.preset || []);
-    if (presets.includes('flurry')) loadFistGeometry();
-    if (presets.includes('fireFerret') || presets.includes('ferretSneeze')) loadFerretGeometry();
+    if (presets.includes('flurry')) loadFistGeometry(this.urls.fist);
+    if (presets.includes('fireFerret') || presets.includes('ferretSneeze')) loadFerretGeometry(this.urls.ferret);
     if (this.dsn) this._dsnScale(); // a pack's set is shown at Dice So Nice's size, ours at S
     for (const mats of this.matCache.values()) {
       const textures = new Set();
@@ -997,7 +1004,7 @@ export class DiceScene extends DiceLook {
     this._envQueued = true;
     // Dice So Nice lights dice with an HDR environment (Poly Haven, CC0); built after the first frame
     const build = () => {
-      new HDRLoader().load(new URL('../env/shanghai_bund_1k.hdr', import.meta.url).href, (tex) => {
+      new HDRLoader().load(this.urls.environment || new URL('../env/shanghai_bund_1k.hdr', import.meta.url).href, (tex) => {
         tex.mapping = THREE.EquirectangularReflectionMapping;
         const pmrem = new THREE.PMREMGenerator(this.renderer);
         this.scene.environment = pmrem.fromEquirectangular(tex).texture;
@@ -1174,7 +1181,9 @@ export class DiceScene extends DiceLook {
     const layers = Array.isArray(cfg) ? cfg : [cfg];
     const sfx = layers.filter((l) => l.preset === 'dsn-sfx');
     for (const l of sfx) this.playSFX(l.id, die, l.options);
-    const ours = layers.filter((l) => l.preset !== 'dsn-sfx');
+    const base = this.urls.emblems;
+    const ours = layers.filter((l) => l.preset !== 'dsn-sfx')
+      .map((l) => (base && l.emblem ? { ...l, emblem: new URL(l.emblem, new URL(base, document.baseURI)).href } : l));
     // same runner as the exported Foundry module, so the preview matches what players see
     const level = (this.settings.forge_result ?? 100) / 100;
     if (ours.length && die && level) {
