@@ -8,8 +8,14 @@ and a Foundry VTT (Dice So Nice!) exporter so every design is playable at the ta
 
 | Module | Manifest URL |
 | --- | --- |
+| Tu quoque fili — Aodhán’s Daggerheart dice | `https://github.com/hugodelahousse/dice/releases/latest/download/tu-quoque-fili-dice.json` |
 | Puck offs party pack: every character's sets and the DM's | `https://github.com/hugodelahousse/dice/releases/latest/download/puck-offs-dice.json` |
 | Elemental damage dice: fire, cold, acid, lightning, thunder, necrotic, force, radiant, psychic. dnd5e damage rolls (Fireball…) pick them automatically; `/r 6d6[fire]` by hand | `https://github.com/hugodelahousse/dice/releases/latest/download/forge-damage-dice.json` |
+
+For [Aodhán’s duality dice](https://hugodelahousse.github.io/dice/?theme=aodhan-first-light&dice=dual),
+install **Tu quoque fili** and enable it in your Daggerheart world. In Dice So Nice, assign **Aodhán — First Light**
+to Hope and **Aodhán — First Binding (Fear)** to Fear. Turn on bump mapping for the hammered bronze finish.
+The higher die plays its effect. Doubles trigger a single critical across the pair.
 
 In **Dice So Nice → Special Effects**, the result pack follows the set on each die. Disable individual lines or
 remove the pack there. When upgrading, check for older crit and fumble lines that would play twice. Forge leaves

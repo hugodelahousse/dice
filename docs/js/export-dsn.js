@@ -520,7 +520,9 @@ Hooks.once('diceSoNiceReady', async (dice3d) => {
  */
 export async function buildDsnBundle(sets, options = {}) {
   const JSZip = await ensureJSZip();
-  const single = sets.length === 1;
+  // A named pack can launch with one member. Keep its dice IDs and paths
+  // stable when more members join so players retain their role selections.
+  const single = sets.length === 1 && (!options.moduleId || options.moduleId === moduleIdFor(sets[0].theme));
   const id = options.moduleId || moduleIdFor(sets[0].theme);
   const title = options.title || sets[0].theme.name || id;
   const labelMode = options.labelMode || 'image';

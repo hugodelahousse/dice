@@ -13,7 +13,7 @@ import { limiter } from './checks.mjs';
 const REPO = 'hugodelahousse/dice';
 const LATEST = `https://github.com/${REPO}/releases/latest/download/`;
 
-// combined packs: every party member + the DM in one module, and the elemental damage dice
+// Party and elemental packs, each with a stable Foundry module ID.
 export const BUNDLES = [{
   id: 'puck-offs-dice',
   title: 'The Puck offs — party dice',
@@ -24,6 +24,11 @@ export const BUNDLES = [{
   title: 'Dice Forge — Elemental damage',
   description: 'Damage dice made of their element: Acid (caustic ooze that drips and leaks), Frost (glacial ice furred with freezer-burn frost), Necrotic (dead bone with pulsing green veins), Fire (living flame), Lightning (storm glass with live arcs for edges), Thunder (a violent stormcloud), Force (solid force with a shimmering lattice), Radiant (alabaster panels in gold frames, light pouring from the seams) and Psychic (a mind firing inside rose glass). Each claims its Dice So Nice damage role, and max damage on any die sets off the element.',
   themes: ['damage-acid', 'damage-frost', 'damage-necrotic', 'damage-fire', 'damage-lightning', 'damage-thunder', 'damage-force', 'damage-radiant', 'damage-psychic'],
+}, {
+  id: 'tu-quoque-fili-dice',
+  title: 'Tu quoque fili',
+  description: 'Aodhán’s Daggerheart dice. Choose First Light for Hope and First Binding for Fear in Dice So Nice. Matching rolls unfold four wings across the pair.',
+  themes: ['aodhan-first-light'],
 }];
 
 /**
@@ -151,7 +156,7 @@ a{color:#b79cff}
 <h1>Install in Foundry</h1><p class="muted">Dice So Nice! dice made with <a href="../">Dice Forge</a>. Every <a href="https://github.com/${REPO}/releases">release</a> reaches Foundry as an update.</p>
 <ol class="steps">
 <li>Open Foundry's <b>Setup</b> screen (needs the server's admin key) → <b>Add-on Modules</b> → <b>Install Module</b>.</li>
-<li>Paste a link below into <b>Manifest URL</b> at the bottom → <b>Install</b>. The ★ party pack has everyone; the others are single sets.</li>
+<li>Paste a link below into <b>Manifest URL</b> at the bottom → <b>Install</b>. A ★ marks a pack. Install either the pack or its individual sets.</li>
 <li>In your world: <b>Game Settings → Manage Modules</b> → enable <i>Dice So Nice! 7</i> on Foundry 14 and the dice modules.</li>
 <li>Each player: <b>Dice So Nice! settings</b> → pick their dice, turn on <b>bump mapping</b>, and manage automatic results, trails and impacts under <b>Special Effects</b>.</li>
 </ol>

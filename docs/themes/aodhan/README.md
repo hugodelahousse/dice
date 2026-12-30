@@ -4,7 +4,7 @@ One set follows Aodhán from level one. His wings carry Hope and the bronze armo
 
 ## Duality dice
 
-Open the preview with `?dice=dual`. In Foundry, install the single First Light module and set the two dice roles in Dice So Nice.
+Open the preview with `?theme=aodhan-first-light&dice=dual`. In Foundry, install [Tu quoque fili](https://github.com/hugodelahousse/dice/releases/latest/download/tu-quoque-fili-dice.json) and enable it in your Daggerheart world. In Dice So Nice, turn on bump mapping for the bronze finish and set both dice roles. The pack includes First Light, so leave the standalone module disabled.
 
 | Role | Dice So Nice selection | Finish |
 | --- | --- | --- |

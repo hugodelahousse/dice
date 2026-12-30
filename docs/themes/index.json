@@ -148,5 +148,11 @@
     "name": "Fenwick — Dunamancy",
     "file": "fenwick/dunamancy.json",
     "group": "Puck offs"
+  },
+  {
+    "id": "aodhan-first-light",
+    "name": "Aodhán — First Light",
+    "file": "aodhan/first-light.json",
+    "group": "Tu quoque fili"
   }
 ]
