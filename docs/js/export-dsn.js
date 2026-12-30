@@ -29,6 +29,7 @@ const RUNTIME_FILES = {
   'scripts/js/matter-stormcloud.js': './matter-stormcloud.js',
   'scripts/js/matter-force.js': './matter-force.js',
   'scripts/js/fx-classic.js': './fx-classic.js',
+  'scripts/js/fx-aodhan.js': './fx-aodhan.js',
   'scripts/js/fx-gryphon.js': './fx-gryphon.js',
   'scripts/js/fx-fire.js': './fx-fire.js',
   'scripts/js/fx-arc.js': './fx-arc.js',
@@ -267,7 +268,7 @@ function buildSet(root, base, theme, assets, setId, labelMode, folder) {
   // Glass is authored in units of the visible die, which varies with bevel.
   const radii = surface.transmission && Object.fromEntries(DIE_TYPES.map(type =>
     [type, getRenderGeometry(shapeOf(type), bevelFor(theme)).boundingSphere.radius]));
-  return { id: setId, name, roles, radii, trail, collision, animatedInk: theme.foundry?.animatedInk, mesh: theme.foundry?.mesh, impactSounds: theme.foundry?.impactSounds, textGlow: labelMode !== 'image' && !!theme.emissive, texture, colorset, presets, surface, opacity: bodyOpacity(theme), sculpt: theme.sculpt || null, gild: theme.gild || null, foreground: theme.foreground, background: Array.isArray(theme.background) ? theme.background[0] : theme.background, effects, outcomes: outcomeEffect(theme, DUALITY.hope) || outcomeEffect(theme, DUALITY.fear) ? { hope: outcomeEffect(theme, DUALITY.hope), fear: outcomeEffect(theme, DUALITY.fear) } : null, font: theme.font?.url ? { family: theme.font.family, weight: theme.font.weight, url: theme.font.url } : null };
+  return { id: setId, name, roles, radii, trail, collision, animatedInk: theme.foundry?.animatedInk, mesh: theme.foundry?.mesh, impactSounds: theme.foundry?.impactSounds, textGlow: labelMode !== 'image' && !!theme.emissive, texture, colorset, presets, surface, opacity: bodyOpacity(theme), sculpt: theme.sculpt || null, hammered: theme.hammered, gild: theme.gild || null, foreground: theme.foreground, background: Array.isArray(theme.background) ? theme.background[0] : theme.background, effects, outcomes: outcomeEffect(theme, DUALITY.hope) || outcomeEffect(theme, DUALITY.fear) ? { hope: outcomeEffect(theme, DUALITY.hope), fear: outcomeEffect(theme, DUALITY.fear) } : null, font: theme.font?.url ? { family: theme.font.family, weight: theme.font.weight, url: theme.font.url } : null };
 }
 
 function diceScript(title, sets, { runtime = './js/forge-runtime.js', version = '', moduleId = '' }) {
@@ -292,6 +293,8 @@ let sculpt = null;
 // actual die (including actor overrides), without editing a player's settings.
 function makeEffect(id, name, resolve) {
   return class extends DiceSFX {
+    // Record when the effect was queued, before the per-die playback delay.
+    forgeQueuedAt = performance.now();
     static id = id;
     static group = TITLE;
     static specialEffectName = name;
@@ -301,7 +304,7 @@ function makeEffect(id, name, resolve) {
       return true;
     }
     async play() {
-      const effect = resolve(this.dicemesh.die.appearance.system);
+      const effect = resolve(this.dicemesh.die.appearance.system, this.forgeQueuedAt);
       const level = intensity(this.dicemesh, 'result');
       if (!effect || !level) return false;
       const rt = await loadRuntime();
@@ -378,18 +381,21 @@ async function registerDuality(dice3d, pack) {
     if (Object.values(own).some(Boolean)) fx.set(set.id, own);
   }
   for (const set of SETS) if (set.of && fx.has(set.of)) fx.set(set.id, fx.get(set.of));
-  const played = new Map(); // a critical's crit, by effect: Dice So Nice starts each die's effect 100–850 ms apart
+  const played = new Map(); // unmatched critical by effect, independent of playback order
   const lines = [];
   for (const [result, label] of [[DUALITY.critical, 'critical'], [DUALITY.hope, 'with Hope'], [DUALITY.fear, 'with Fear']]) {
     if (![...fx.values()].some(f => f[result])) continue;
     const mode = MODULE + '.duality.' + result;
-    await dice3d.addSFXMode(makeEffect(mode, TITLE + ' · Daggerheart ' + label, system => {
+    await dice3d.addSFXMode(makeEffect(mode, TITLE + ' · Daggerheart ' + label, (system, queuedAt) => {
       const effect = fx.get(system)?.[result];
       if (!effect || result !== DUALITY.critical) return effect;
-      const now = Date.now(), last = played.get(effect.id);
-      if (last && now - last < 2500) return null;   // the pair's second die
-      played.set(effect.id, now);
-      return effect;
+      const last = played.get(effect.id);
+      if (last !== undefined && Math.abs(queuedAt - last) < 2500) {
+        played.delete(effect.id);
+        return null;
+      }
+      played.set(effect.id, queuedAt);
+      return { ...effect, cfg: [].concat(effect.cfg).map(layer => ({ ...layer, dualityCritical: true })) };
     }));
     lines.push({ id: 'duality-' + result, diceType: DUALITY.trigger, onResult: [result], specialEffect: mode });
   }
@@ -398,6 +404,7 @@ async function registerDuality(dice3d, pack) {
 
 function surfaceCallback(set) {
   return (diceType, material) => {
+    if (set.hammered) sculpt.applyHammered(material, set.hammered, diceType);
     // gilded numerals: polished metal on a body that keeps its own finish (same map as Dice Forge)
     if (set.gild && sculpt?.metalMask && material.map && 'metalnessMap' in material) {
       const mm = sculpt.metalMask(material.map, set.background, set.foreground, set.surface.roughness ?? 0.5, set.gild.roughness ?? 0.22);
@@ -443,7 +450,7 @@ Hooks.once('diceSoNiceReady', async (dice3d) => {
   const SHAPES = { d4: 'd4', d6: 'd6', d8: 'd8', d10: 'd10', d12: 'd12', d20: 'd20', d100: 'd10' };
   // web fonts used by text labels (styles/fonts.css imports them): wait until they're usable before Dice So Nice draws
   await Promise.all(SETS.filter((s) => s.font).map((s) => document.fonts?.load(\`\${s.font.weight || 400} 64px "\${s.font.family}"\`).catch(() => {})));
-  if (SETS.some(s => s.sculpt || s.gild || s.opacity < 1)) sculpt = await import(${JSON.stringify(runtime.replace('forge-runtime.js', 'sculpt.js'))});
+  if (SETS.some(s => s.sculpt || s.gild || s.hammered || s.opacity < 1)) sculpt = await import(${JSON.stringify(runtime.replace('forge-runtime.js', 'sculpt.js'))});
   const registered = new Set();
   for (const set of SETS) {
     const system = new DiceSystem(set.id, set.name, 'default', 'Dice Forge');
@@ -480,7 +487,8 @@ Hooks.once('diceSoNiceReady', async (dice3d) => {
       .setBase('physical', set.surface);
     if (set.surface.transmission) surface.setTranslucent().setFallback('glass');
     await dice3d.addMaterial(surface);
-    if (set.gild || set.opacity < 1 || set.surface.transmission) system.registerProcessMaterialCallback(surfaceCallback(set));
+    if (set.hammered || set.gild || set.opacity < 1 || set.surface.transmission) system.registerProcessMaterialCallback(surfaceCallback(set));
+    if (set.hammered) system.registerBeforeShaderCompileCallback(sculpt.engraveHammered);
     // the roles it claims (e.g. the "fire" damage type): dice of that role use this set unless the GM picks another
     // (the scope is per die slot, { global: {...}, d20: {...} }: Dice So Nice writes the system into each slot)
     for (const role of set.roles || []) system.setRoleDefaults?.(role, { global: { colorset: set.colorset.name } });
@@ -535,16 +543,18 @@ export async function buildDsnBundle(sets, options = {}) {
       // it rolls like the set (trails, impacts, die reactions); its result effects are the set's, played from its lines
       const { trail, collision } = theme.effects || {};
       const lookTheme = { ...look, effects: { ...(trail && { trail }), ...(collision && { collision }) } };
-      const b = buildSet(root, base, lookTheme, assets, `${setId}-${side}`, labelMode, `${folder ? folder + '/' : ''}${side}`);
+      // A metal die may drop the other die's wing pattern. Keep its thumbnail in sync too.
+      const lookAssets = look.texture === null ? { ...assets, texture: null } : assets;
+      const b = buildSet(root, base, lookTheme, lookAssets, `${setId}-${side}`, labelMode, `${folder ? folder + '/' : ''}${side}`);
       b.energy = set.energy;
-      looksOf.push({ theme: lookTheme, assets });
+      looksOf.push({ theme: lookTheme, assets: lookAssets });
       return [Object.assign(b, { of: setId, side })];
     });
     return [set, ...looks];
   });
   // runtime lives in a version-named folder: browsers cache module scripts by URL, so updates must change the URL
   const rtDir = `scripts/rt-${String(options.version || '1.0.0').replace(/[^0-9a-z]+/gi, '-')}`;
-  const fullRuntime = built.some(b => b.effects.length || b.outcomes || b.trail || b.collision || b.animatedInk || b.sculpt || b.gild || b.opacity < 1);
+  const fullRuntime = built.some(b => b.effects.length || b.outcomes || b.trail || b.collision || b.animatedInk || b.sculpt || b.gild || b.hammered || b.opacity < 1);
   if (fullRuntime) {
     // Share the renderer's Three.js classes. The adapter lives at modules/<id>/scripts/<version>/vendor/.
     root.file(`${rtDir}/vendor/three.module.js`, "export * from '../../../../dice-so-nice/libs/three.module.min.js';\n");

@@ -111,7 +111,8 @@ export function validate(t) {
   // a Hope / Fear die look changes the finish, colours and sculpt; images and effects stay the set's
   for (const [side, look] of Object.entries(j.duality || {})) {
     if (side !== DUALITY.hope && side !== DUALITY.fear) p.push(`unknown duality look "${side}" (hope, fear)`);
-    for (const k of ['id', 'effects', 'texture', 'labels', 'texts', 'role', 'duality']) if (look && k in look) p.push(`duality.${side}: "${k}" can't change on a Hope / Fear die look (it stays the set's)`);
+    if (look?.texture != null) p.push(`duality.${side}: texture can only be cleared with null`);
+    for (const k of ['id', 'effects', 'labels', 'texts', 'role', 'duality']) if (look && k in look) p.push(`duality.${side}: "${k}" can't change on a Hope / Fear die look (it stays the set's)`);
   }
   // an unknown preset plays nothing, silently (in Foundry too)
   const presets = effectPresets();
@@ -134,7 +135,7 @@ export function validate(t) {
 export function compareParity(preview, pack) {
   const problems = [];
   const near = (a, b, rel) => a === b || (typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) <= Math.max(0.02, rel * Math.max(Math.abs(a), Math.abs(b))));
-  const KEYS = { roughness: 0.05, metalness: 0.05, clearcoat: 0.05, clearcoatRoughness: 0.05, sheen: 0.05, iridescence: 0.05, transmission: 0.02, ior: 0.02, thicknessInRadii: 0.1, attenuationInRadii: 0.1, transmissionMap: 0, sculpted: 0, numeralAlpha: 0.1, bodyAlpha: 0.1 };
+  const KEYS = { roughness: 0.05, metalness: 0.05, clearcoat: 0.05, clearcoatRoughness: 0.05, sheen: 0.05, iridescence: 0.05, transmission: 0.02, ior: 0.02, thicknessInRadii: 0.1, attenuationInRadii: 0.1, transmissionMap: 0, normalStrength: 0.001, sculpted: 0, numeralAlpha: 0.1, bodyAlpha: 0.1 };
   for (const [type, p] of Object.entries(pack || {})) {
     const f = preview?.[type];
     if (!f) continue;

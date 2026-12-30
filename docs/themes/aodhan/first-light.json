@@ -1,0 +1,93 @@
+{
+  "id": "aodhan-first-light",
+  "name": "Aodhán — First Light",
+  "category": "Daggerheart · Aodhán",
+  "description": "Hope shines through Aodhán’s amber wings. Fear wears the bronze armor he hammered out before his metamorphosis.",
+  "foreground": "#391810",
+  "background": "#ce6421",
+  "material": "resin",
+  "opacity": 0.58,
+  "edge": "none",
+  "outline": "none",
+  "surface": {
+    "metalness": 0.13,
+    "roughness": 0.23,
+    "clearcoat": 0
+  },
+  "font": {
+    "family": "Cinzel",
+    "weight": 700,
+    "url": "https://fonts.googleapis.com/css2?family=Cinzel:wght@700&display=swap"
+  },
+  "underline69": true,
+  "engrave": {
+    "depth": 3,
+    "bevel": 0.45
+  },
+  "labels": {
+    "d20": {
+      "1": {
+        "src": "assets/dark-fracture.svg"
+      }
+    }
+  },
+  "sculpt": [
+    {
+      "kind": "core",
+      "faceted": true,
+      "pulse": true,
+      "size": 0.83,
+      "color": "#ffbe45",
+      "glow": false
+    },
+    {
+      "kind": "wingVeins",
+      "color": "#692a10"
+    }
+  ],
+  "foundry": {
+    "mesh": "chamfered",
+    "impactSounds": "brass",
+    "animatedInk": {
+      "style": "sun",
+      "color": "#81391a",
+      "speed": 0.35
+    }
+  },
+  "duality": {
+    "fear": {
+      "name": "Aodhán — First Binding (Fear)",
+      "background": "#ac7b45",
+      "foreground": "#f2ede1",
+      "material": "metal",
+      "opacity": 1,
+      "surface": { "metalness": 0.77, "roughness": 0.43, "clearcoat": 0 },
+      "hammered": 0.06,
+      "texture": null,
+      "sculpt": [],
+      "foundry": {
+        "mesh": "chamfered",
+        "impactSounds": "brass",
+        "animatedInk": { "style": "sun", "color": "#e7d8bc", "speed": 0.35 }
+      }
+    }
+  },
+  "effects": {
+    "hope": { "preset": "aodhanWings", "colors": ["#ffae3d", "#ffe8a3"] },
+    "fear": { "preset": "aodhanSnap", "colors": ["#114536", "#7bcfb4"] },
+    "crit": {
+      "preset": "aodhanAccord",
+      "colors": [
+        "#ffcc75",
+        "#f7a247"
+      ]
+    },
+    "fumble": {
+      "preset": "binding",
+      "bands": 1,
+      "unravel": true,
+      "colors": ["#e8b574", "#b75730"]
+    }
+  },
+  "stageBackground": "#201b20"
+}

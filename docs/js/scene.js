@@ -17,7 +17,7 @@ import { ParticleSystem } from './particles.js';
 import { SetPieces, loadFistGeometry, loadFerretGeometry } from './fx3d.js';
 import { ForgeStage, warmUp } from './forge-runtime.js';
 import { MATERIAL_PRESETS } from './materials.js';
-import { decorate, isAnimated, needsNumeralMask } from './sculpt.js';
+import { decorate, isAnimated, needsNumeralMask, applyHammered, engraveHammered } from './sculpt.js';
 import { renderAtlas, bodyOpacity, isTranslucent, shapeOf, normalizeTheme, loadThemeAssets } from './faces.js';
 import { DSN_D6_EDGE, autoBaseScale } from './dsn/factory.js';
 import { DUALITY, isDualityCrit, dualityOutcome, outcomeEffect, dualityLook } from './naming.js';
@@ -127,6 +127,8 @@ class DiceLook {
       m.emissiveIntensity = t.emissive.intensity ?? 1;
     }
     m.transparent = true; // Dice So Nice keeps dice materials transparent (for fading); same sorting here
+    applyHammered(m, t.hammered, type);
+    if (m.normalMap) m.onBeforeCompile = shader => engraveHammered(shader, m);
     this._selectiveBloom(m);
     applyInk(m, t.foundry?.animatedInk, ink, this.settings);
     const mats = [m];
@@ -1300,6 +1302,7 @@ export class DiceScene extends DiceLook {
       const r = d.mesh.geometry.boundingSphere.radius, e = d.mesh.matrixWorld.elements, ws = Math.hypot(e[0], e[1], e[2]);
       const n = (v) => (typeof v === 'number' ? +v.toFixed(3) : v);
       out[d.type] = {
+        normalStrength: m.normalMap ? n(m.normalScale.x) : 0,
         material: m.type, roughness: n(m.roughness), metalness: n(m.metalness), clearcoat: n(m.clearcoat ?? 0), clearcoatRoughness: n(m.clearcoat ? m.clearcoatRoughness : 0),
         sheen: n(m.sheen ?? 0), iridescence: n(m.iridescence ?? 0), transmission: n(m.transmission ?? 0), ior: n(m.ior ?? 1.5),
         thicknessInRadii: m.transmission ? n(m.thickness / r) : null,

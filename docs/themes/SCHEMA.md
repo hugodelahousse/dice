@@ -57,6 +57,7 @@ Dice So Nice! colorset + dice presets when exported.
   "emissive": { "color": "#ffd27a", "intensity": 0.6 }, // optional: numerals/images glow
   "gild": { "roughness": 0.22 },         // optional: numerals and images are real polished metal in the foreground
                                          //   colour (reflections, not paint); the body keeps its own material
+  "hammered": 0.12,                      // optional: normal strength for shallow hammer marks on the metal
 
   "effects": {                           // optional particle effects (see below)
     "trail": { "style": "clock", "colors": ["#ffda83", "#bb892d"] },
@@ -68,7 +69,8 @@ Dice So Nice! colorset + dice presets when exported.
   "sculpt": [                            // optional: pieces added to every die, in Dice Forge and in Dice So Nice
     { "kind": "rope", "color": "#e9bd62" },             // twisted gold rope along the edges, beads at the corners
     { "kind": "core", "color": "#7fa8ff", "size": 0.5 }, // glowing light inside (size: share of the die; "squash",
-                                                        //   "intensity"; "side": "back" + "glow": false = tinted backdrop)
+                                                        //   "intensity", "faceted" for a cut gem, "side": "back" + "glow": false = tinted backdrop)
+    { "kind": "wingVeins", "color": "#692a10" },      // connected veins inside the shell, "thickness" relative to inradius
     { "kind": "firework", "colors": ["#ffb347", "#cdb8ff"] }, // shells bursting inside on a loop ("intensity", "thickness")
     { "kind": "wire", "color": "#c9a866" },            // fine satin metal wire along the edges
     { "kind": "flames", "reach": 0.4 },                 // living flames around the die (clear over the numerals)
@@ -207,7 +209,8 @@ when a set in the module has these effects.
 
 A Daggerheart set can also give its Hope and/or Fear die a look of its own: `"duality": { "fear": { … } }` holds the
 fields that change on that die (colours, `material`, `surface`, `gild`, `sculpt`, `font`, `name`…; not `id`, `effects`,
-`texture`, `labels`, `texts` or `role`, which stay the set's). It's still one set: in the previewer the Duality pair's
+`labels`, `texts` or `role`, which stay the set's). A look inherits the set's texture unless it sets `"texture": null`
+to remove the pattern. It cannot supply a different texture. It's still one set: in the previewer the Duality pair's
 Fear die wears it. The module registers it as a dice set of its own, `<set>-fear` ("<name> — Fear die" unless the look
 names it), in every die size (features change the duality dice's size). Daggerheart gives Hope and Fear dice their own
 Dice So Nice dice roles, which each player sets in Dice So Nice's settings: the player picks the set for the Hope role

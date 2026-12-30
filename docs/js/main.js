@@ -356,7 +356,7 @@ function renderLevels(theme) {
   $('#reaction-hint').hidden = !enabled.energy;
 }
 
-const FX_LABELS = { crit: 'Crit', fumble: 'Fumble' };
+const FX_LABELS = { crit: 'Crit', fumble: 'Fumble', hope: 'Hope', fear: 'Fear' };
 function renderFxButtons() {
   const fx = state.theme.effects || {};
   const kinds = Object.keys(FX_LABELS).filter((k) => fx[k]);
@@ -367,8 +367,10 @@ function renderFxButtons() {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'fx-tile ' + k;
-    const when = triggerText(fx[k], k) + (k === 'crit' && isDualityCrit(state.theme) ? ' · Daggerheart critical' : '');
-    const label = effectLabel(fx[k], k);
+    const dual = k === 'hope' || k === 'fear';
+    const when = dual ? `${FX_LABELS[k]} die rolls higher`
+      : triggerText(fx[k], k) + (k === 'crit' && isDualityCrit(state.theme) ? ' · Daggerheart critical' : '');
+    const label = dual ? FX_LABELS[k] : effectLabel(fx[k], k);
     b.innerHTML = `<span class="fx-name">${label}</span><span class="fx-when"></span>`;
     b.querySelector('.fx-when').textContent = when;
     b.setAttribute('aria-label', `Play the ${label.toLowerCase()} effect (${when})`);
