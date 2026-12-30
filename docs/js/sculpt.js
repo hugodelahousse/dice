@@ -110,14 +110,79 @@ function wire(poly, o) {
   return mesh;
 }
 
+// Trace the whole wing network just inside the shell. Cross veins share
+// samples with the long spars, including where a cell wraps over a bevel.
+function wingVeins(poly, o) {
+  const parts = [], count = 10, steps = 48;
+  const axis = new THREE.Vector3(.38, .87, .31).normalize();
+  const radius = poly.inr * (o.thickness ?? .009);
+  function project(point) {
+    let distance = Infinity;
+    for (const { n, d } of poly.planes) {
+      const dot = n.dot(point);
+      if (dot > 0) distance = Math.min(distance, (d - radius * 2) / dot);
+    }
+    return point.multiplyScalar(distance);
+  }
+  function strand(points, width) {
+    const path = new THREE.CatmullRomCurve3(points);
+    // Preserve the knots at junctions instead of resampling by arc length.
+    path.getPointAt = path.getPoint;
+    path.getTangentAt = path.getTangent;
+    parts.push(new THREE.TubeGeometry(path, points.length - 1, width, 5));
+  }
+  const spars = Array.from({ length: count }, (_, i) => {
+    const points = Array.from({ length: steps + 1 }, (_, j) => {
+      const t = Math.PI * j / steps;
+      const angle = i * 2 * Math.PI / count + .32 * Math.sin(t * 2) + .12 * Math.sin(i * 4 + t * 3);
+      return project(new THREE.Vector3().setFromSphericalCoords(1, t, angle).applyAxisAngle(axis, 1.1));
+    });
+    strand(points, radius);
+    return points;
+  });
+  for (let i = 0; i < count; i++) {
+    for (let j = 9; j < steps - 6; j += 10) {
+      const k = j + (i * 3 + j) % 5 - 2;
+      const a = spars[i][k], b = spars[(i + 1) % count][k + (i % 2 ? 3 : -3)];
+      strand(Array.from({ length: 11 }, (_, s) => project(a.clone().lerp(b, s / 10))), radius * .62);
+    }
+  }
+  return new THREE.Mesh(mergeGeometries(parts), new THREE.MeshBasicMaterial({ color: o.color }));
+}
+
 /** A soft light inside a translucent stone (moonstone's glow). */
 function core(poly, o, geometry) {
   // side 'back': only the far half draws, a backdrop that tints the stone without hiding what's inside it
   // side 'back' follows the die's own shape, so the tint reaches into every corner
-  const geo = o.side === 'back' ? geometry.clone().scale(o.size ?? 0.97, o.size ?? 0.97, o.size ?? 0.97) : new THREE.SphereGeometry(poly.inr * (o.size ?? 0.55), 24, 16);
+  const radius = poly.inr * (o.size ?? 0.55);
+  const geo = o.side === 'back' ? geometry.clone().scale(o.size ?? 0.97, o.size ?? 0.97, o.size ?? 0.97)
+    : o.faceted ? new THREE.IcosahedronGeometry(radius, 1) : new THREE.SphereGeometry(radius, 24, 16);
+  if (o.faceted && o.side !== 'back') {
+    // Each triangle catches its own shade of honey, with brighter tips.
+    const colors = [];
+    for (let i = 0; i < geo.attributes.position.count; i += 3) {
+      const shade = .5 + .5 * Math.sin(i * 13.71);
+      for (const tip of [1, .66, .43]) colors.push(.78 + .36 * tip, .32 + shade * .65 + tip * .42, .35 + shade * tip * 6);
+    }
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  }
   const mesh = new THREE.Mesh(geo,
-    new THREE.MeshBasicMaterial({ color: new THREE.Color(o.color || '#8fb6ff').multiplyScalar(o.intensity ?? 1.2), side: o.side === 'back' ? THREE.BackSide : THREE.FrontSide }));
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(o.color || '#8fb6ff').multiplyScalar(o.intensity ?? 1.2), vertexColors: !!geo.attributes.color && !!o.faceted, side: o.side === 'back' ? THREE.BackSide : THREE.FrontSide }));
   if (o.squash) mesh.scale.set(1, o.squash, 1);
+  if (o.pulse) {
+    const base = mesh.material.color.clone();
+    const sunlight = new THREE.Color('#fff174');
+    let start = -Infinity, brighten = false;
+    mesh.userData.ignite = (glow = false) => { start = clock(); brighten = glow; };
+    mesh.onBeforeRender = () => {
+      const age = clock() - start;
+      const heat = brighten
+        ? THREE.MathUtils.smoothstep(age, 0, .37) * (1 - THREE.MathUtils.smoothstep(age, .63, 1.38))
+        : age < 1.25 ? Math.sin(Math.PI * Math.sqrt(age / 1.25)) : 0;
+      mesh.material.color.copy(base).lerp(sunlight, brighten ? heat : 0).multiplyScalar(1 + heat * 1.6);
+      mesh.scale.setScalar(1 + heat * .13);
+    };
+  }
   if (o.glow !== false) mesh.layers.enableAll(); // glows in Dice So Nice's bloom pass
   return mesh;
 }
@@ -292,7 +357,7 @@ export function puffTexture() {
   return (puffTex = new THREE.CanvasTexture(c));
 }
 
-const BUILDERS = { rope, wire, core, firework, flames, lightning, vortex, rays, waves, body, corona, thunder, eye, storm, radiance, plasma, sonic, quake, crackle, ...MATTER };
+const BUILDERS = { rope, wire, wingVeins, core, firework, flames, lightning, vortex, rays, waves, body, corona, thunder, eye, storm, radiance, plasma, sonic, quake, crackle, ...MATTER };
 
 /** Add a theme's sculpted pieces to a die mesh (returns the group added, or null). */
 export function decorate(mesh, sculpt) {
@@ -325,6 +390,89 @@ function pickOnlyTheDie(mesh, group) {
     if (!c.userData.pickOff) { c.userData.pickOff = true; c.addEventListener('childadded', (e) => off(e.child)); }
   });
   off(group);
+}
+
+// A seamless tangent-space normal map. Each overlapping blow leaves a shallow
+// elliptical depression. Its slope tapers to zero at the lip.
+let hammerMap;
+function hammerNormals() {
+  const size = 256, height = new Float32Array(size * size);
+  let seed = 713;
+  const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+  const mask = size - 1;
+  const index = (x, y) => (x & mask) + size * (y & mask);
+  for (let i = 0; i < 165; i++) {
+    const x = Math.floor(random() * size), y = Math.floor(random() * size);
+    const r = 9 + random() * 11, aspect = 1 + random() * 0.55;
+    const angle = random() * Math.PI, c = Math.cos(angle), s = Math.sin(angle);
+    const depth = r * (0.12 + random() * 0.23);
+    for (let j = -Math.floor(r); j <= r; j++) for (let k = -Math.floor(r); k <= r; k++) {
+      const u = (j * c + k * s) / r, v = (k * c - j * s) * aspect / r;
+      const bowl = Math.max(0, 1 - u * u - v * v);
+      const p = index(x + j, y + k);
+      height[p] = Math.min(height[p], -depth * bowl * bowl);
+    }
+  }
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const nx = (height[index(x - 1, y)] - height[index(x + 1, y)]) / 2;
+    const ny = (height[index(x, y - 1)] - height[index(x, y + 1)]) / 2;
+    const scale = 127.5 / Math.hypot(nx, ny, 1);
+    const p = index(x, y) * 4;
+    data[p] = Math.round(127.5 + nx * scale);
+    data[p + 1] = Math.round(127.5 + ny * scale);
+    data[p + 2] = Math.round(127.5 + scale);
+    data[p + 3] = 255;
+  }
+  const map = new THREE.DataTexture(data, size, size);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.generateMipmaps = true;
+  map.minFilter = THREE.LinearMipmapLinearFilter;
+  map.magFilter = THREE.LinearFilter;
+  map.needsUpdate = true;
+  return map;
+}
+
+export function applyHammered(material, strength, type) {
+  if (!strength || !material.map || !('normalMap' in material) || material.isMeshPhongMaterial) return;
+  hammerMap ??= hammerNormals();
+  const faces = type === 'd100' ? 10 : Number(type.slice(1));
+  const cols = Math.ceil(Math.sqrt(faces));
+  const repeat = [cols * 0.83, Math.ceil(faces / cols) * 0.83];
+  // DSN 7 packs label coverage into its normal atlas's alpha. Keep that
+  // texture, its UV transform and the engraving strength intact.
+  if (material.normalMap) {
+    material.userData.forgeHammer = { strength, repeat };
+  } else {
+    const map = hammerMap.clone();
+    map.repeat.fromArray(repeat);
+    material.normalMap = map;
+    material.normalScale.setScalar(strength);
+    material.addEventListener('dispose', () => map.dispose());
+  }
+  const key = material.customProgramCacheKey();
+  material.customProgramCacheKey = () => key + (material.userData.forgeHammer ? '-hammer-overlay' : '-hammered');
+}
+
+// Three normally ignores bumpMap when normalMap is present. Apply the
+// numeral engraving to the hammered normal as a second operation.
+export function engraveHammered(shader, material) {
+  const hammer = material.userData.forgeHammer;
+  if (hammer) {
+    shader.uniforms.forgeHammerMap = { value: hammerMap };
+    shader.uniforms.forgeHammerParams = { value: new THREE.Vector3(...hammer.repeat, hammer.strength) };
+    shader.fragmentShader = `uniform sampler2D forgeHammerMap;
+      uniform vec3 forgeHammerParams;
+    ` + shader.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      #ifdef USE_NORMALMAP_TANGENTSPACE
+        vec2 dents = texture2D(forgeHammerMap, vMapUv * forgeHammerParams.xy).rg * 2.0 - 1.0;
+        normal = normalize(normal + tbn * vec3(dents * forgeHammerParams.z, 0.0));
+      #endif`);
+    return;
+  }
+  if (!material.normalMap || !material.bumpMap) return;
+  shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+    normal = perturbNormalArb(-vViewPosition, normal, dHdxy_fwd(), faceDirection);`);
 }
 
 /** Does this theme need a continuous render (animated pieces)? */

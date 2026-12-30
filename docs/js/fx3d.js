@@ -8,6 +8,7 @@ import { lightBlend } from './particles.js';
 import { mergeGeometries } from '../vendor/utils/BufferGeometryUtils.js';
 import { polyhedron } from './sculpt.js';
 import { FxClassic } from './fx-classic.js';
+import { FxAodhan } from './fx-aodhan.js';
 import { FxGryphon } from './fx-gryphon.js';
 import { FxFire } from './fx-fire.js';
 import { FxArc } from './fx-arc.js';
@@ -756,7 +757,7 @@ export { rand, ease, clamp01, logDepthShader, glowMat, polyTube, jagged, screenU
 export const fxKit = { THREE, rand, ease, clamp01, logDepthShader, glowMat, polyTube, jagged, screenUp, buildWarhammer, buildRapier, buildFist, mergeGeometries, lightBlend, ghostMaterial, setGroupOpacity, addDepthPrepass, artTexture, tintedTexture, waxSealTexture, sunTexture, streakTexture, FX_NOISE,
   flameMaterial, ferretGeometry: () => ferretGeometry };
 // the set pieces: classes (methods copied off their prototypes) and per-set objects
-for (const C of [FxClassic, FxGryphon, FxFire, FxArc, FxStormcloud, FxForce, FxPanels, FxAcid, FxFrost, FxNecrotic, FxPsyche]) {
+for (const C of [FxClassic, FxAodhan, FxGryphon, FxFire, FxArc, FxStormcloud, FxForce, FxPanels, FxAcid, FxFrost, FxNecrotic, FxPsyche]) {
   for (const k of Object.getOwnPropertyNames(C.prototype)) if (k !== 'constructor') SetPieces.prototype[k] = C.prototype[k];
 }
 Object.assign(SetPieces.prototype, fxElandar, fxYashid, fxMarxim, fxLegoless, fxDunamancy, fxFireworkglass, fxFirebrand, fxDeathward, fxGravitywell);

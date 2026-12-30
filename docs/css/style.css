@@ -34,6 +34,11 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 #results .chip small { color: var(--muted); font-weight: 400; margin-right: 4px; }
 #results .total { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
 #results .crit { box-shadow: 0 0 0 2px #ffd36b inset; }
+/* Daggerheart duality roll: the Hope and Fear dice, and which one won */
+#results .hope { border-color: #d9b458; }
+#results .fear { border-color: #6b78e0; }
+#results .duality.hope { color: #f0d384; }
+#results .duality.fear { color: #a9b2ff; }
 
 .stage-actions { position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; }
 

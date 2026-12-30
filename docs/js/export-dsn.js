@@ -6,7 +6,7 @@ import { S as PREVIEW_S, packPictures } from './scene.js';
 import { renderLabelImage, renderTextureImage, shapeOf, labelText, DIE_TYPES, bodyOpacity, roomOnFace, FACE_FILL } from './faces.js';
 import { MATERIAL_PRESETS } from './materials.js';
 import { DSN_FONT_SCALE } from './dsn/factory.js';
-import { slug, moduleIdFor, effectLabel } from './naming.js';
+import { slug, moduleIdFor, effectLabel, isDualityCrit, DUALITY, outcomeEffect, dualityLook } from './naming.js';
 
 // files copied into the module so effects run inside Dice So Nice (paths relative to docs/js/)
 const RUNTIME_FILES = {
@@ -29,6 +29,7 @@ const RUNTIME_FILES = {
   'scripts/js/matter-stormcloud.js': './matter-stormcloud.js',
   'scripts/js/matter-force.js': './matter-force.js',
   'scripts/js/fx-classic.js': './fx-classic.js',
+  'scripts/js/fx-aodhan.js': './fx-aodhan.js',
   'scripts/js/fx-gryphon.js': './fx-gryphon.js',
   'scripts/js/fx-fire.js': './fx-fire.js',
   'scripts/js/fx-arc.js': './fx-arc.js',
@@ -242,7 +243,7 @@ function buildSet(root, base, theme, assets, setId, labelMode, folder) {
   const effects = [];
   for (const [kind, fallback] of [['crit', 'max'], ['fumble', 'min']]) {
     const cfg = theme.effects?.[kind];
-    if (cfg) effects.push({ kind, id: `${setId}-${kind}`, name: `${name}: ${effectLabel(cfg, kind).toLowerCase()}`, cfg: JSON.parse(JSON.stringify(cfg)), trigger: triggerResults(cfg, fallback) });
+    if (cfg) effects.push({ kind, id: `${setId}-${kind}`, name: `${name}: ${effectLabel(cfg, kind).toLowerCase()}`, cfg: JSON.parse(JSON.stringify(cfg)), trigger: triggerResults(cfg, fallback), duality: kind === 'crit' && isDualityCrit(theme) });
   }
   const colorset = {
     name: setId,
@@ -267,7 +268,7 @@ function buildSet(root, base, theme, assets, setId, labelMode, folder) {
   // Glass is authored in units of the visible die, which varies with bevel.
   const radii = surface.transmission && Object.fromEntries(DIE_TYPES.map(type =>
     [type, getRenderGeometry(shapeOf(type), bevelFor(theme)).boundingSphere.radius]));
-  return { id: setId, name, roles, radii, trail, collision, animatedInk: theme.foundry?.animatedInk, mesh: theme.foundry?.mesh, impactSounds: theme.foundry?.impactSounds, textGlow: labelMode !== 'image' && !!theme.emissive, texture, colorset, presets, surface, opacity: bodyOpacity(theme), sculpt: theme.sculpt || null, gild: theme.gild || null, foreground: theme.foreground, background: Array.isArray(theme.background) ? theme.background[0] : theme.background, effects, font: theme.font?.url ? { family: theme.font.family, weight: theme.font.weight, url: theme.font.url } : null };
+  return { id: setId, name, roles, radii, trail, collision, animatedInk: theme.foundry?.animatedInk, mesh: theme.foundry?.mesh, impactSounds: theme.foundry?.impactSounds, textGlow: labelMode !== 'image' && !!theme.emissive, texture, colorset, presets, surface, opacity: bodyOpacity(theme), sculpt: theme.sculpt || null, hammered: theme.hammered, gild: theme.gild || null, foreground: theme.foreground, background: Array.isArray(theme.background) ? theme.background[0] : theme.background, effects, outcomes: outcomeEffect(theme, DUALITY.hope) || outcomeEffect(theme, DUALITY.fear) ? { hope: outcomeEffect(theme, DUALITY.hope), fear: outcomeEffect(theme, DUALITY.fear) } : null, font: theme.font?.url ? { family: theme.font.family, weight: theme.font.weight, url: theme.font.url } : null };
 }
 
 function diceScript(title, sets, { runtime = './js/forge-runtime.js', version = '', moduleId = '' }) {
@@ -292,6 +293,8 @@ let sculpt = null;
 // actual die (including actor overrides), without editing a player's settings.
 function makeEffect(id, name, resolve) {
   return class extends DiceSFX {
+    // Record when the effect was queued, before the per-die playback delay.
+    forgeQueuedAt = performance.now();
     static id = id;
     static group = TITLE;
     static specialEffectName = name;
@@ -301,7 +304,7 @@ function makeEffect(id, name, resolve) {
       return true;
     }
     async play() {
-      const effect = resolve(this.dicemesh.die.appearance.system);
+      const effect = resolve(this.dicemesh.die.appearance.system, this.forgeQueuedAt);
       const level = intensity(this.dicemesh, 'result');
       if (!effect || !level) return false;
       const rt = await loadRuntime();
@@ -347,6 +350,7 @@ async function registerEffects(dice3d) {
     motion.push({ id: kind, diceType: '*', onResult: ['*'], specialEffect: id });
   }
   if (motion.length) dice3d.addSFXPack({ ...pack, id: MODULE + '.motion', name: TITLE + ' · Trails and impacts', enabledByDefault: true, lines: motion });
+  await registerDuality(dice3d, pack);
   // Dice So Nice owns the particle emitter, throw timing and cleanup. Leave
   // this pack off until a player chooses it and selects dice in the SFX UI.
   const roles = [...new Set(SETS.flatMap(s => s.roles))];
@@ -357,8 +361,50 @@ async function registerEffects(dice3d) {
   });
 }
 
+// ---------- Daggerheart ----------
+// Daggerheart marks a duality roll's dice with its own trigger, not a die result: the higher die "hope" or "fear",
+// both dice "critical" when they match. One pack (Daggerheart worlds only) puts a line on each, playing the effect of
+// the set the die belongs to: its crit on a critical (once per roll: both dice carry it), its small Hope / Fear effect
+// on the higher die. A set's own Hope / Fear die (\`<set>-fear\`) plays the set's effects. Other dice play nothing.
+const DUALITY = ${JSON.stringify(DUALITY)};
+async function registerDuality(dice3d, pack) {
+  if (globalThis.game?.system?.id !== DUALITY.system) return;
+  const fx = new Map(); // dice set id → { critical, hope, fear }
+  for (const set of SETS) {
+    if (set.of) continue;
+    const crit = set.effects.find(e => e.duality);
+    const own = {
+      [DUALITY.critical]: crit,
+      [DUALITY.hope]: set.outcomes?.hope && { id: set.id + '-hope', kind: 'crit', cfg: set.outcomes.hope },
+      [DUALITY.fear]: set.outcomes?.fear && { id: set.id + '-fear', kind: 'crit', cfg: set.outcomes.fear },
+    };
+    if (Object.values(own).some(Boolean)) fx.set(set.id, own);
+  }
+  for (const set of SETS) if (set.of && fx.has(set.of)) fx.set(set.id, fx.get(set.of));
+  const played = new Map(); // unmatched critical by effect, independent of playback order
+  const lines = [];
+  for (const [result, label] of [[DUALITY.critical, 'critical'], [DUALITY.hope, 'with Hope'], [DUALITY.fear, 'with Fear']]) {
+    if (![...fx.values()].some(f => f[result])) continue;
+    const mode = MODULE + '.duality.' + result;
+    await dice3d.addSFXMode(makeEffect(mode, TITLE + ' · Daggerheart ' + label, (system, queuedAt) => {
+      const effect = fx.get(system)?.[result];
+      if (!effect || result !== DUALITY.critical) return effect;
+      const last = played.get(effect.id);
+      if (last !== undefined && Math.abs(queuedAt - last) < 2500) {
+        played.delete(effect.id);
+        return null;
+      }
+      played.set(effect.id, queuedAt);
+      return { ...effect, cfg: [].concat(effect.cfg).map(layer => ({ ...layer, dualityCritical: true })) };
+    }));
+    lines.push({ id: 'duality-' + result, diceType: DUALITY.trigger, onResult: [result], specialEffect: mode });
+  }
+  if (lines.length) dice3d.addSFXPack({ ...pack, id: MODULE + '.daggerheart', name: TITLE + ' · Daggerheart', enabledByDefault: true, lines });
+}
+
 function surfaceCallback(set) {
   return (diceType, material) => {
+    if (set.hammered) sculpt.applyHammered(material, set.hammered, diceType);
     // gilded numerals: polished metal on a body that keeps its own finish (same map as Dice Forge)
     if (set.gild && sculpt?.metalMask && material.map && 'metalnessMap' in material) {
       const mm = sculpt.metalMask(material.map, set.background, set.foreground, set.surface.roughness ?? 0.5, set.gild.roughness ?? 0.22);
@@ -404,7 +450,7 @@ Hooks.once('diceSoNiceReady', async (dice3d) => {
   const SHAPES = { d4: 'd4', d6: 'd6', d8: 'd8', d10: 'd10', d12: 'd12', d20: 'd20', d100: 'd10' };
   // web fonts used by text labels (styles/fonts.css imports them): wait until they're usable before Dice So Nice draws
   await Promise.all(SETS.filter((s) => s.font).map((s) => document.fonts?.load(\`\${s.font.weight || 400} 64px "\${s.font.family}"\`).catch(() => {})));
-  if (SETS.some(s => s.sculpt || s.gild || s.opacity < 1)) sculpt = await import(${JSON.stringify(runtime.replace('forge-runtime.js', 'sculpt.js'))});
+  if (SETS.some(s => s.sculpt || s.gild || s.hammered || s.opacity < 1)) sculpt = await import(${JSON.stringify(runtime.replace('forge-runtime.js', 'sculpt.js'))});
   const registered = new Set();
   for (const set of SETS) {
     const system = new DiceSystem(set.id, set.name, 'default', 'Dice Forge');
@@ -423,7 +469,7 @@ Hooks.once('diceSoNiceReady', async (dice3d) => {
       const { bindEnergy } = await import('./js/energy.js');
       bindEnergy(system, DiceSystem.DICE_EVENT_TYPE, set.energy);
     }
-    const channels = [set.trail && 'trail', set.collision && 'collision', set.effects.length && 'result', set.energy && 'energy'].filter(Boolean);
+    const channels = [set.trail && 'trail', set.collision && 'collision', (set.effects.length || set.outcomes || set.of) && 'result', set.energy && 'energy'].filter(Boolean);
     for (const kind of channels) system.addSettingRange(range(kind));
     if (channels.length) system.registerProcessMaterialCallback((type, material, appearance) => {
       material.userData.forgeLevels = appearance?.systemSettings;
@@ -441,7 +487,8 @@ Hooks.once('diceSoNiceReady', async (dice3d) => {
       .setBase('physical', set.surface);
     if (set.surface.transmission) surface.setTranslucent().setFallback('glass');
     await dice3d.addMaterial(surface);
-    if (set.gild || set.opacity < 1 || set.surface.transmission) system.registerProcessMaterialCallback(surfaceCallback(set));
+    if (set.hammered || set.gild || set.opacity < 1 || set.surface.transmission) system.registerProcessMaterialCallback(surfaceCallback(set));
+    if (set.hammered) system.registerBeforeShaderCompileCallback(sculpt.engraveHammered);
     // the roles it claims (e.g. the "fire" damage type): dice of that role use this set unless the GM picks another
     // (the scope is per die slot, { global: {...}, d20: {...} }: Dice So Nice writes the system into each slot)
     for (const role of set.roles || []) system.setRoleDefaults?.(role, { global: { colorset: set.colorset.name } });
@@ -473,22 +520,43 @@ Hooks.once('diceSoNiceReady', async (dice3d) => {
  */
 export async function buildDsnBundle(sets, options = {}) {
   const JSZip = await ensureJSZip();
-  const single = sets.length === 1;
+  // A named pack can launch with one member. Keep its dice IDs and paths
+  // stable when more members join so players retain their role selections.
+  const single = sets.length === 1 && (!options.moduleId || options.moduleId === moduleIdFor(sets[0].theme));
   const id = options.moduleId || moduleIdFor(sets[0].theme);
   const title = options.title || sets[0].theme.name || id;
   const labelMode = options.labelMode || 'image';
   const zip = new JSZip();
   const root = zip.folder(id);
   const base = `modules/${id}`;
-  const built = sets.map(({ theme, assets }) => {
+  // each built set's own look, for its picture (a duality look is the set's theme with its overrides)
+  const looksOf = [];
+  const built = sets.flatMap(({ theme, assets }) => {
     const setId = single ? id : slug(theme.id || theme.name) + '-dice';
-    const set = buildSet(root, base, theme, assets, setId, labelMode, single ? '' : `sets/${setId}`);
+    const folder = single ? '' : `sets/${setId}`;
+    const set = buildSet(root, base, theme, assets, setId, labelMode, folder);
     set.energy = energyProfile(theme);
-    return set;
+    looksOf.push({ theme, assets });
+    // a Daggerheart set's own Hope / Fear die looks: dice sets of their own (`<set>-hope` / `<set>-fear`) that the
+    // player picks for Dice So Nice's Hope / Fear dice roles. Their effects are the set's (registered once, under it).
+    const looks = [DUALITY.hope, DUALITY.fear].flatMap((side) => {
+      const look = dualityLook(theme, side);
+      if (!look) return [];
+      // it rolls like the set (trails, impacts, die reactions); its result effects are the set's, played from its lines
+      const { trail, collision } = theme.effects || {};
+      const lookTheme = { ...look, effects: { ...(trail && { trail }), ...(collision && { collision }) } };
+      // A metal die may drop the other die's wing pattern. Keep its thumbnail in sync too.
+      const lookAssets = look.texture === null ? { ...assets, texture: null } : assets;
+      const b = buildSet(root, base, lookTheme, lookAssets, `${setId}-${side}`, labelMode, `${folder ? folder + '/' : ''}${side}`);
+      b.energy = set.energy;
+      looksOf.push({ theme: lookTheme, assets: lookAssets });
+      return [Object.assign(b, { of: setId, side })];
+    });
+    return [set, ...looks];
   });
   // runtime lives in a version-named folder: browsers cache module scripts by URL, so updates must change the URL
   const rtDir = `scripts/rt-${String(options.version || '1.0.0').replace(/[^0-9a-z]+/gi, '-')}`;
-  const fullRuntime = built.some(b => b.effects.length || b.trail || b.collision || b.animatedInk || b.sculpt || b.gild || b.opacity < 1);
+  const fullRuntime = built.some(b => b.effects.length || b.outcomes || b.trail || b.collision || b.animatedInk || b.sculpt || b.gild || b.hammered || b.opacity < 1);
   if (fullRuntime) {
     // Share the renderer's Three.js classes. The adapter lives at modules/<id>/scripts/<version>/vendor/.
     root.file(`${rtDir}/vendor/three.module.js`, "export * from '../../../../dice-so-nice/libs/three.module.min.js';\n");
@@ -512,12 +580,13 @@ export async function buildDsnBundle(sets, options = {}) {
   }
   // the entry script is versioned too: Foundry re-reads module.json, so a new file name defeats browser caches
   const entry = `${rtDir}/dice.js`;
-  const pictures = packPictures(sets);
+  const pictures = packPictures(looksOf);
   const audio = 'sounds/dice.wav';
   if (built.some(set => hasVoice(set.impactSounds))) root.file(audio, await impactAudio());
   for (const [i, set] of built.entries()) {
     const ext = pictures[i].startsWith('data:image/webp') ? 'webp' : 'png';
-    const path = (single ? '' : 'sets/' + set.id + '/') + 'picture.' + ext;
+    // (a Hope / Fear die look sits in its set's folder, under its side)
+    const path = (single ? '' : 'sets/' + (set.of || set.id) + '/') + (set.of ? set.side + '/' : '') + 'picture.' + ext;
     root.file(path, pictures[i].split(',')[1], B64);
     set.picture = base + '/' + path;
     const voice = set.impactSounds;
@@ -548,9 +617,18 @@ export async function buildDsnBundle(sets, options = {}) {
   root.file('module.json', JSON.stringify(manifest, null, 2));
   if (single) root.file('theme.json', JSON.stringify(sets[0].theme, null, 2));
   else for (const { theme } of sets) root.file(`sets/${slug(theme.id || theme.name)}-dice/theme.json`, JSON.stringify(theme, null, 2));
-  const list = built.map((b) => `- **${b.name}**` + (b.effects.length ? ` — effects: ${b.effects.map((e) => e.name).join(', ')}` : '')).join('\n');
+  const roleName = (side) => (side === DUALITY.hope ? 'Hope' : 'Fear');
+  const list = built.map((b) => `- **${b.name}**` + (b.of ? ` — the ${roleName(b.side)} die of ${built.find((m) => m.id === b.of)?.name}: pick it for the ${roleName(b.side)} dice role` : b.effects.length ? ` — effects: ${b.effects.map((e) => e.name).join(', ')}` : '')).join('\n');
   const fxNote = '\n\nRequires Dice So Nice! 7. In Special Effects, manage automatic results or add the optional Wisps trail pack. Disable overlapping old manual lines if effects play twice.';
-  root.file('README.md', `# ${title}\n\n${manifest.description}\n\n${list}${fxNote}\n\nInstall: Foundry Setup → Add-on Modules → Install Module (manifest URL), or unzip into \`Data/modules/\`; then enable **${manifest.title}** in your world.\n`);
+  const mains = built.filter((b) => !b.of), looks = built.filter((b) => b.of);
+  const hasOutcomes = built.some((b) => b.outcomes), hasCrit = built.some((b) => b.effects.some((e) => e.duality));
+  const dhNote = hasOutcomes || hasCrit || looks.length ? '\n\n**Daggerheart** (the *' + title + ' · Daggerheart* effects pack):'
+    + (hasOutcomes ? ' rolling with Hope or with Fear plays the set\'s own small effect on the higher die.' : '')
+    + (hasCrit ? ' A critical success (matching Hope and Fear dice) plays the set\'s crit, once per roll.' : '')
+    + (looks.length
+      ? ` In *Dice So Nice! settings*, pick ${mains.filter((m) => looks.some((l) => l.of === m.id)).map((m) => `**${m.name}**`).join(' / ')} for the Hope dice role and ${looks.map((l) => `**${l.name}**`).join(' / ')} for the ${[...new Set(looks.map((l) => roleName(l.side)))].join(' / ')} dice role: both play the set's effects.`
+      : ' Pick the set for the Hope and Fear dice roles in Dice So Nice!\'s settings: the effects play on dice of the set.') : '';
+  root.file('README.md', `# ${title}\n\n${manifest.description}\n\n${list}${fxNote}${dhNote}\n\nInstall: Foundry Setup → Add-on Modules → Install Module (manifest URL), or unzip into \`Data/modules/\`; then enable **${manifest.title}** in your world.\n`);
   const blob = await zip.generateAsync({ type: 'blob' });
   return { blob, filename: `${id}.zip`, id };
 }

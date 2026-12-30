@@ -145,6 +145,23 @@ docs/themes/<character>/assets/*.svg
 - **Offer choices, ship a rotation.** Build 2–3 candidates and let the user compare them live in one page:
   `bun forge site <theme> --fumbles a,b,c` (or `--crits`). Ship the keepers as a list, `"preset": ["a", "b"]`,
   and one is picked at random per roll, in the previewer and in Foundry.
+- **Daggerheart.** A character crit (d20 only, no `role`) also plays on a duality critical (Hope and Fear d12s
+  match), once per roll; nothing to add to the theme. Daggerheart has no fumble. Preview it with the pool's
+  **Duality** entry (`?dice=dual`); `check` / `test` roll a duality critical in a Daggerheart world. See
+  `SCHEMA.md` → "Daggerheart".
+- **With Hope / with Fear** (`effects.hope` / `effects.fear`) play on the higher die of nearly every duality roll, so
+  they're the smallest effects a set has: on the die itself (the user rejected a ring and a pool on the table),
+  ~1.5 s, no dimming or shake, below an elemental max damage. Only sets designed for Daggerheart have them (the
+  user doesn't want them retrofitted onto older sets, and there's no default): design them with the set, as its own
+  set pieces, tied to its material and palette, readable as Hope (warm, rising) and Fear (cold, sinking). Film with
+  `forge film <theme> --effect hope|fear --dice d20,d12,d8,d6 --closeup 0.7` to judge them at table scale.
+- **A Daggerheart character set is ONE set** whose Fear (and/or Hope) die has its own look: `"duality": { "fear":
+  {…} }` (SCHEMA.md → Daggerheart). The user rejected separate "X — Hope" / "X — Fear" themes. The two looks should
+  read as one character. Check it with `forge render <theme> --dice dual`.
+- **Hope / Fear that land:** a first pass of coloured light in a die's pattern was "too small" and "boring". What
+  worked: the die's own matter reacts (uniforms the set piece drives, not an overlay), plus one physical beat round
+  it (a glint and sparks for Hope, shards chipping off and tumbling to the table for Fear). Dark smoke or dust over a
+  die smears its face: the user disliked it.
 
 ## 3. Preview
 

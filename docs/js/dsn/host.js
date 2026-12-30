@@ -4,6 +4,7 @@
 // - registrations are converted into Dice Forge themes; special effects (DiceSFX classes) are kept to run in our scene
 import { DiceSystem } from './api.js';
 import { DiceFactoryStandIn, DSN_FONT_SCALE } from './factory.js';
+import { DUALITY } from '../naming.js';
 
 const SITE = new URL('../../', import.meta.url); // site root (where index.html and sw.js live)
 const CACHE = 'dsn-packs-v1';
@@ -123,6 +124,8 @@ class Dice3DStandIn {
 }
 
 let i18n = {};
+/** The Foundry game system the pack runs in: ?system=daggerheart in the page URL (default dnd5e). */
+const gameSystem = () => new URLSearchParams(globalThis.location?.search || '').get('system') || 'dnd5e';
 function installGlobals(dice3d) {
   const g = globalThis;
   g.Hooks = new HooksImpl();
@@ -133,9 +136,16 @@ function installGlobals(dice3d) {
     settings: { register() {}, registerMenu() {}, get: () => undefined, set: () => Promise.resolve() },
     modules: new Map(),
     audio: { pending: [] },
-    system: { id: 'dnd5e' },
+    system: { id: gameSystem() },
     ready: true,
   };
+  // Daggerheart (the Foundryborne system, loaded before any module) adds its effect triggers on diceSoNiceReady:
+  // a duality roll's outcome (hope / fear / critical) and a GM's critical. Its dice then carry options.sfx
+  // { id: trigger, result } and Dice So Nice plays the lines whose diceType is that trigger (see scene.dsnTrigger).
+  if (g.game.system.id === DUALITY.system) Hooks.once('diceSoNiceReady', (d3d) => {
+    d3d.addSFXTrigger(DUALITY.trigger, 'Duality Roll', [DUALITY.hope, DUALITY.fear, DUALITY.critical].map((id) => ({ id, name: id })));
+    d3d.addSFXTrigger('daggerheart-gm-roll-trigger', 'GM Roll', [{ id: 'critical', name: 'critical' }]);
+  });
   g.foundry = {
     utils: { mergeObject, deepClone: structuredCloneSafe, duplicate: (o) => JSON.parse(JSON.stringify(o)), randomID: () => Math.random().toString(36).slice(2, 18) },
     audio: { AudioHelper: { play: ({ src, volume = 0.5 } = {}) => { try { const a = new Audio(new URL(src, SITE)); a.volume = Math.min(1, volume); a.play().catch(() => {}); } catch {} }, preloadSound: () => Promise.resolve() } },

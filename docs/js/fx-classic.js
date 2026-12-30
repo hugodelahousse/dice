@@ -5,6 +5,35 @@ import { lightBlend } from './particles.js';
 import { rand, ease, clamp01, buildWarhammer, buildRapier, buildFist, setGroupOpacity, artTexture, streakTexture, BEAM_VERT, BEAM_FRAG } from './fx3d.js';
 
 export class FxClassic {
+  // Aodhán starts with one wire. Further bindings can be earned on his journey.
+  _binding(pos, c) {
+    const [gold, ember] = c.colors || ['#ffca62', '#de6324'];
+    const bands = Math.max(1, Math.min(9, Math.floor(c.bands || 1)));
+    const wind = bands === 1 ? 0.46 : 0.15;
+    for (let i = 0; i < bands; i++) {
+      this.at(i * wind, () => {
+        const radius = 1.32 + i * 0.145;
+        const band = new THREE.Mesh(new THREE.RingGeometry(radius - 0.042, radius, 96),
+          lightBlend(new THREE.MeshBasicMaterial({ color: gold, transparent: true, depthWrite: false })));
+        band.rotation.x = -Math.PI / 2;
+        band.rotation.z = i * 2.4;
+        band.position.set(pos.x, 0.07, pos.z);
+        this.scene.add(band);
+        const hold = (bands - i) * wind + 0.18 + (bands - 1 - i) * 0.05;
+        this.task(0, hold + 0.36, p => {
+          const t = p * (hold + 0.36);
+          const snap = clamp01((t - hold) / 0.36);
+          // Wind the wire shut, then let it unspool from a different seam on each band.
+          const turns = Math.min(t / wind, 1) * (c.unravel ? 1 - snap : 1);
+          band.geometry.setDrawRange(0, 6 * Math.round(96 * turns));
+          band.scale.setScalar(1 + 0.22 * (1 - Math.min(t / wind, 1)) ** 2 + (c.unravel ? 0.45 : -0.16) * snap * snap);
+          band.material.opacity = (1 - snap) * (i === 8 ? 1 : 0.72);
+          band.material.color.set(t > hold ? ember : gold);
+        }, () => this.remove(band));
+      });
+    }
+  }
+
   // Marxim: a gold warhammer swings overhead like a spiritual weapon and slams the die.
   _hammer(pos, c) {
     const color = c.hammerColor || '#d9a942';

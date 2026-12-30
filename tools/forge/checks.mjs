@@ -3,6 +3,87 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ALL_DICE, collectErrors, docs, exportModule, previewUrl, readIndex, ready, reportErrors, root, session, theme, usage } from './lib.mjs';
 import { open } from './views.mjs';
+import { DUALITY, isDualityCrit } from '../../docs/js/naming.js';
+
+/** A set made for Daggerheart: it has its own with Hope / with Fear effects. */
+const hasOutcomes = (theme) => !!(theme?.effects?.hope || theme?.effects?.fear);
+/** The duality dice that have a look of their own in a set (theme.duality): ['fear'], ['hope', 'fear']… */
+const dualityLooks = (theme) => [DUALITY.hope, DUALITY.fear].filter((s) => theme?.duality?.[s]);
+const dhLabel = (crit, outcomes, looks = []) => 'Daggerheart ' + [crit && 'critical', outcomes && 'Hope, Fear', looks.length && looks.join(' / ') + ' die look'].filter(Boolean).join(', ');
+
+/** Outside Daggerheart the module must not add lines on its trigger (they'd sit in every player's list, inert). */
+const strayDualityLines = (page) => page.evaluate((D) => (window.diceScene.dsn?.sfxDefaults || []).some((l) => l.diceType === D.trigger), DUALITY)
+  .then((stray) => (stray ? [`a line on Daggerheart's ${DUALITY.trigger} although the world isn't Daggerheart`] : []));
+
+/**
+ * Daggerheart: load the exported module in a Daggerheart world (the stand-in registers the system's effect triggers),
+ * with a Hope and a Fear d12, and roll a duality critical the way Daggerheart marks it (both dice carry it). The set's
+ * crit must sit on that trigger and play exactly once per roll. Returns problems.
+ */
+async function dualityPass(browser, base, zip, { crit = true, outcomes = false, looks = [] } = {}) {
+  const ctx = await browser.newContext({ viewport: { width: 700, height: 460 } });
+  const p = await ctx.newPage();
+  const errors = collectErrors(p, /GL Driver|favicon|404/);
+  try {
+    await p.goto(previewUrl(base, { ui: '0', spin: '0', dice: 'dual', system: DUALITY.system, pack: '/@abs' + zip }));
+    await ready(p, errors, 60000);
+    const problems = [];
+    // a set's own Hope / Fear die look: a dice set of its own, `<set>-<side>`, that the duality die is built in (and
+    // that the effects below then have to find, since they look up the die's set)
+    for (const side of looks) {
+      const r = await p.evaluate((side) => {
+        const s = window.diceScene, sys = s.theme.dsn?.system, want = `${sys}-${side}`;
+        const look = s.dsn.systems.get(want), own = s.dsn.systems.get(sys);
+        // (and is shown as itself in Dice So Nice's set picker, not as the set's picture)
+        return { want, registered: !!look, built: s.dice.find((d) => d.duality === side)?.mesh.userData.system, samePicture: !!look?.picture && look.picture === own?.picture };
+      }, side);
+      if (!r.registered) problems.push(`Daggerheart: the ${side} die look isn't registered as dice set ${r.want}`);
+      else if (r.built !== r.want) problems.push(`Daggerheart: the ${side} die was built in ${r.built}, not its look ${r.want}`);
+      else if (r.samePicture) problems.push(`Daggerheart: the ${side} die look ${r.want} shares the set's picture file (one overwrites the other)`);
+      // The preview uses a bump atlas and a separate ink mask. Live DSN 7
+      // instead keeps label coverage in its normal atlas's alpha channel.
+      if (r.registered && r.built === r.want) {
+        const kept = await p.evaluate(async (side) => {
+          const die = window.diceScene.dice.find(d => d.duality === side);
+          const body = [die.mesh.material].flat()[0];
+          if (!body.normalMap) return true;
+          const { DataTexture } = await import('./vendor/three.module.js');
+          const atlas = new DataTexture(new Uint8Array([128,128,255,0, 128,128,255,211]), 2, 1);
+          const probe = body.clone();
+          probe.normalMap = atlas;
+          probe.normalScale.setScalar(.8);
+          die.system.processMaterial(die.type, probe, die.mesh.die.appearance);
+          const ok = probe.normalMap === atlas && probe.normalScale.x === .8 &&
+            atlas.image.data[3] === 0 && atlas.image.data[7] === 211;
+          probe.dispose();
+          atlas.dispose();
+          return ok;
+        }, side);
+        if (!kept) problems.push(`Daggerheart: the ${side} finish overwrote the normal atlas or its label coverage`);
+      }
+    }
+    // sets made for Daggerheart: with Hope / with Fear play their effect once; other sets add no line there at all
+    if (!outcomes) {
+      const stray = await p.evaluate((D) => window.diceScene.dsn.sfxDefaults.filter((l) => l.diceType === D.trigger && [].concat(l.onResult).map(String).some((r) => r === D.hope || r === D.fear)).length, DUALITY);
+      if (stray) problems.push(`Daggerheart: ${stray} Hope / Fear line(s) although no set here has effects.hope / effects.fear`);
+    }
+    const play = { ...(outcomes ? { [DUALITY.hope]: 'with Hope', [DUALITY.fear]: 'with Fear' } : {}), ...(crit ? { [DUALITY.critical]: 'a duality critical' } : {}) };
+    for (const [result, name] of Object.entries(play)) {
+      const r = await p.evaluate(async ([D, result]) => {
+        const d3d = window.diceScene.dsn;
+        const lines = d3d.sfxDefaults.filter((l) => l.diceType === D.trigger && [].concat(l.onResult).map(String).includes(result));
+        return { lines: lines.length, unknown: lines.filter((l) => !d3d.sfxModes[l.specialEffect]).map((l) => l.specialEffect), played: await window.diceScene.previewDuality(result) };
+      }, [DUALITY, result]);
+      await p.waitForTimeout(result === DUALITY.critical ? 1500 : 900); // let it run: errors in its frames count too
+      const n = r.played.filter(Boolean).length;
+      if (!r.lines) problems.push(`Daggerheart: nothing plays ${name} (no line on ${DUALITY.trigger} = ${result})`);
+      else if (r.unknown.length) problems.push(`Daggerheart: the ${result} line names an effect that isn't registered: ${r.unknown.join(', ')}`);
+      else if (n !== 1) problems.push(`Daggerheart: ${name} played ${n} effects (one per roll expected)`);
+    }
+    for (const e of new Set(errors)) problems.push('Daggerheart page error: ' + e);
+    return problems;
+  } finally { await ctx.close(); }
+}
 
 /** Run async jobs at most `n` at a time. */
 export function limiter(n) {
@@ -23,7 +104,14 @@ export function sculptKinds() {
   return new Set([...names('sculpt.js', /const BUILDERS = \{([^}]*)\}/), ...names('matter.js', /export const MATTER = \{([^}]*)\}/)]);
 }
 
-/** Static checks: required fields, files that exist, numeral contrast, known sculpt kinds. */
+/** Effect presets: the set pieces (`_name(` methods in fx3d.js and fx-*.js) and the particle presets (particles.js). */
+function effectPresets() {
+  const js = path.join(docs, 'js');
+  const files = fs.readdirSync(js).filter((f) => f === 'fx3d.js' || f === 'particles.js' || /^fx-.+\.js$/.test(f));
+  return new Set(files.flatMap((f) => [...fs.readFileSync(path.join(js, f), 'utf8').matchAll(/^ {2}(?:async )?_(\w+)\s*\(|prototype\._(\w+)\s*=/gm)].map((m) => m[1] || m[2])));
+}
+
+/** Static checks: required fields, files that exist, numeral contrast, known sculpt kinds and effect presets. */
 export function validate(t) {
   const p = [], j = t.json, dir = path.dirname(t.file);
   for (const k of ['id', 'name', 'foreground', 'background']) if (!j[k]) p.push(`missing "${k}"`);
@@ -40,7 +128,20 @@ export function validate(t) {
   }
   if (j.foundry?.mesh && !['legacy', 'chamfered', 'rounded'].includes(j.foundry.mesh)) p.push('unknown Foundry mesh');
   const kinds = sculptKinds();
-  for (const s of j.sculpt || []) if (!kinds.has(s.kind)) p.push(`unknown sculpt kind "${s.kind}" (known: ${[...kinds].join(', ')}; new ones: forge kind <name>)`);
+  for (const s of [j.sculpt, ...Object.values(j.duality || {}).map((l) => l?.sculpt)].flatMap((x) => x || [])) if (!kinds.has(s.kind)) p.push(`unknown sculpt kind "${s.kind}" (known: ${[...kinds].join(', ')}; new ones: forge kind <name>)`);
+  // a Hope / Fear die look changes the finish, colours and sculpt; images and effects stay the set's
+  for (const [side, look] of Object.entries(j.duality || {})) {
+    if (side !== DUALITY.hope && side !== DUALITY.fear) p.push(`unknown duality look "${side}" (hope, fear)`);
+    if (look?.texture != null) p.push(`duality.${side}: texture can only be cleared with null`);
+    for (const k of ['id', 'effects', 'labels', 'texts', 'role', 'duality']) if (look && k in look) p.push(`duality.${side}: "${k}" can't change on a Hope / Fear die look (it stays the set's)`);
+  }
+  // an unknown preset plays nothing, silently (in Foundry too)
+  const presets = effectPresets();
+  for (const [slot, cfg] of Object.entries(j.effects || {})) {
+    const SLOTS = ['crit', 'fumble', 'hope', 'fear', 'trail', 'collision'];
+    if (!SLOTS.includes(slot)) p.push(`unknown effect slot "${slot}" (${SLOTS.join(', ')})`);
+    for (const l of [].concat(cfg || [])) for (const name of [].concat(l?.preset ?? [])) if (name !== 'dsn-sfx' && !presets.has(name)) p.push(`effects.${slot}: unknown preset "${name}"`);
+  }
   return p;
 }
 
@@ -55,7 +156,7 @@ export function validate(t) {
 export function compareParity(preview, pack) {
   const problems = [];
   const near = (a, b, rel) => a === b || (typeof a === 'number' && typeof b === 'number' && Math.abs(a - b) <= Math.max(0.02, rel * Math.max(Math.abs(a), Math.abs(b))));
-  const KEYS = { roughness: 0.05, metalness: 0.05, clearcoat: 0.05, clearcoatRoughness: 0.05, sheen: 0.05, iridescence: 0.05, transmission: 0.02, ior: 0.02, thicknessInRadii: 0.1, attenuationInRadii: 0.1, transmissionMap: 0, sculpted: 0, numeralAlpha: 0.1, bodyAlpha: 0.1 };
+  const KEYS = { roughness: 0.05, metalness: 0.05, clearcoat: 0.05, clearcoatRoughness: 0.05, sheen: 0.05, iridescence: 0.05, transmission: 0.02, ior: 0.02, thicknessInRadii: 0.1, attenuationInRadii: 0.1, transmissionMap: 0, normalStrength: 0.001, sculpted: 0, numeralAlpha: 0.1, bodyAlpha: 0.1 };
   for (const [type, p] of Object.entries(pack || {})) {
     const f = preview?.[type];
     if (!f) continue;
@@ -252,9 +353,15 @@ async function checkOne(s, opt, t) {
   const sfx = await p2.evaluate(() => Object.keys(window.diceScene.sfx));
   if (t.json.emissive && !(await p2.evaluate(() => window.diceScene.glowPass))) problems.push(glowOff('for the exported module'));
   for (const k of ['crit', 'fumble']) if (await p2.evaluate((x) => window.diceScene.previewEffect(x), k)) { await p2.evaluate(() => window.diceScene.lastSFX); await p2.waitForTimeout(1200); }
-  problems.push(...(await clickReach(p2)));
+  problems.push(...(await clickReach(p2)), ...(await strayDualityLines(p2)));
   await c2.close();
-  const fx = Object.keys(t.json.effects || {});
+  {
+    const crit = isDualityCrit(t.json), outcomes = hasOutcomes(t.json), looks = dualityLooks(t.json);
+    const dh = await dualityPass(s.browser, s.base, zfile, { crit, outcomes, looks });
+    problems.push(...dh);
+    if (!dh.length && (crit || outcomes || looks.length)) sfx.push(dhLabel(crit, outcomes, looks));
+  }
+  const fx = Object.keys(t.json.effects || {}).filter((k) => k === 'crit' || k === 'fumble'); // (hope / fear play through the shared Daggerheart lines)
   if (fx.length && sfx.length < fx.length) problems.push(`only ${sfx.length} of ${fx.length} effects registered in Dice So Nice`);
   for (const e of [...new Set([...errors, ...errs2])]) problems.push('page error: ' + e);
   return { id: t.id, ok: !problems.length, problems, effects: sfx, zip: zfile };
@@ -379,7 +486,7 @@ export async function roundtrip({ jobs = 6, swiftshader = false, outDir = path.j
         await p.waitForTimeout(2600);
       }
       if (expectFx && !info.effects.length) errors.push('no effects registered in Dice So Nice');
-      errors.push(...(await clickReach(p)));
+      errors.push(...(await clickReach(p)), ...(await strayDualityLines(p)));
       return { ...info, errors, screenshots };
     } finally { await ctx.close(); }
   }
@@ -391,7 +498,7 @@ export async function roundtrip({ jobs = 6, swiftshader = false, outDir = path.j
     theme: (id) => guard(id, async () => {
       const { ctx, p, errors } = await newPage();
       const zip = path.join(outDir, `${id}.zip`);
-      let hasFx, preview, colors;
+      let hasFx, preview, colors, duality, outcomes, looks;
       try {
         await p.goto(previewUrl(s.base, { theme: id, spin: '0' }));
         await ready(p, errors, 60000);
@@ -401,9 +508,14 @@ export async function roundtrip({ jobs = 6, swiftshader = false, outDir = path.j
         const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 60000 }), p.click('#btn-export')]);
         await dl.saveAs(zip);
         hasFx = await p.evaluate(() => !!(window.diceScene.theme.effects?.crit || window.diceScene.theme.effects?.fumble));
+        duality = await p.evaluate(async () => (await import('./js/naming.js')).isDualityCrit(window.diceScene.theme));
+        const th = await p.evaluate(() => ({ effects: window.diceScene.theme.effects, duality: window.diceScene.theme.duality }));
+        outcomes = hasOutcomes(th);
+        looks = dualityLooks(th);
       } finally { await ctx.close(); }
       const r = await pack(id, zip, hasFx, colors);
-      return result(id, { ...r, errors: [...errors.map((e) => 'export: ' + e), ...r.errors, ...compareParity(preview, r.report)] });
+      const dh = await dualityPass(s.browser, s.base, zip, { crit: duality, outcomes, looks }); // (inside this job's slot: its pages are closed)
+      return result(id, { ...r, effects: [...(r.effects || []), ...(dh.length || !(duality || outcomes || looks.length) ? [] : [dhLabel(duality, outcomes, looks)])], errors: [...errors.map((e) => 'export: ' + e), ...r.errors, ...compareParity(preview, r.report), ...dh] });
     }),
     close: s.close,
   };

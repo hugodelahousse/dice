@@ -17,9 +17,10 @@ import { ParticleSystem } from './particles.js';
 import { SetPieces, loadFistGeometry, loadFerretGeometry } from './fx3d.js';
 import { ForgeStage, warmUp } from './forge-runtime.js';
 import { MATERIAL_PRESETS } from './materials.js';
-import { decorate, isAnimated, needsNumeralMask } from './sculpt.js';
+import { decorate, isAnimated, needsNumeralMask, applyHammered, engraveHammered } from './sculpt.js';
 import { renderAtlas, bodyOpacity, isTranslucent, shapeOf, normalizeTheme, loadThemeAssets } from './faces.js';
 import { DSN_D6_EDGE, autoBaseScale } from './dsn/factory.js';
+import { DUALITY, isDualityCrit, dualityOutcome, outcomeEffect, dualityLook } from './naming.js';
 
 const D6_EDGE_UNITS = (2 * 1.25) / Math.sqrt(3); // our d6 edge, in units
 
@@ -58,16 +59,23 @@ export const S = 0.016 / ((2 * 1.25) / Math.sqrt(3));
 
 // The exporter uses the same face atlas, finish, engraving and sculpt as the board.
 class DiceLook {
+  /** The look a die wears: the set's, or its own Hope / Fear look on a duality die. */
+  _lookOf(d) {
+    const own = d.duality && this.looks?.[d.duality];
+    return own ? { ...own, key: d.duality + ':' } : { theme: this.theme, assets: this.assets, key: '' };
+  }
+
   dress(d) {
-    const mats = this._materialsFor(d.type);
-    const geometry = getRenderGeometry(d.shape, bevelFor(this.theme));
+    const look = this._lookOf(d);
+    const mats = this._materialsFor(d.type, look);
+    const geometry = getRenderGeometry(d.shape, bevelFor(look.theme));
     d.mesh.geometry = geometry;
     d.mesh.material = mats;
     if (d.back) { d.mesh.remove(d.back); d.back = null; }
     d.mesh.renderOrder = 0;
     // sculpted pieces (gold frame, glowing core, fireworks inside…)
     if (d.sculpt) { d.mesh.remove(d.sculpt); d.sculpt.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); }); d.sculpt = null; }
-    d.sculpt = decorate(d.mesh, this.theme.sculpt);
+    d.sculpt = decorate(d.mesh, look.theme.sculpt);
     if (mats.back) {
       d.back = new THREE.Mesh(geometry, mats.back);
       d.back.renderOrder = 1;
@@ -77,19 +85,21 @@ class DiceLook {
     }
   }
 
-  _materialsFor(type) {
-    if (this.matCache.has(type)) return this.matCache.get(type);
+  /** A die type's materials in a look (default: the set's own; a duality die may wear the set's Hope / Fear look). */
+  _materialsFor(type, look = this._lookOf({})) {
+    const { theme: t, assets } = look, cacheKey = look.key + type;
+    if (this.matCache.has(cacheKey)) return this.matCache.get(cacheKey);
     const shape = shapeOf(type);
     const geo = getDieGeometry(shape);
     // theme.surface fine-tunes the material (roughness, metalness, clearcoat, sheen, iridescence…)
-    const preset = { ...(MATERIAL_PRESETS[this.theme.material] || MATERIAL_PRESETS.plastic), ...(this.theme.surface || {}) };
+    const preset = { ...(MATERIAL_PRESETS[t.material] || MATERIAL_PRESETS.plastic), ...(t.surface || {}) };
     // one atlas texture per die type -> 2 draw calls per die (faces + edges)
     // Three.js samples transmission from red, roughness from green and metalness from blue.
-    const finish = (preset.transmission || this.theme.gild) && needsNumeralMask(this.theme.foreground) ? {
+    const finish = (preset.transmission || t.gild) && needsNumeralMask(t.foreground) ? {
       body: `rgb(255,${Math.round(255 * (preset.roughness ?? .5))},0)`,
-      label: `rgb(0,${Math.round(255 * (this.theme.gild?.roughness ?? .22))},255)`,
+      label: `rgb(0,${Math.round(255 * (t.gild?.roughness ?? .22))},255)`,
     } : null;
-    const { map, emissive, bump, ink, surface } = renderAtlas(this.theme, this.assets, geo, type, this.textureSize, finish);
+    const { map, emissive, bump, ink, surface } = renderAtlas(t, assets, geo, type, this.textureSize, finish);
     const tex = new THREE.CanvasTexture(map);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 4;
@@ -97,7 +107,7 @@ class DiceLook {
     if (surface) {
       const mask = new THREE.CanvasTexture(surface);
       if (preset.transmission) m.transmissionMap = mask;
-      if (this.theme.gild) {
+      if (t.gild) {
         m.metalnessMap = m.roughnessMap = mask;
         m.metalness = m.roughness = 1;
       }
@@ -107,28 +117,30 @@ class DiceLook {
       const bt = new THREE.CanvasTexture(bump);
       bt.anisotropy = 4;
       m.bumpMap = bt;
-      m.bumpScale = (typeof this.theme.engrave === 'object' && this.theme.engrave.depth) || 2.5;
+      m.bumpScale = (typeof t.engrave === 'object' && t.engrave.depth) || 2.5;
     }
     if (emissive) {
       const et = new THREE.CanvasTexture(emissive);
       et.colorSpace = THREE.SRGBColorSpace;
       m.emissiveMap = et;
-      m.emissive = new THREE.Color(this.theme.emissive.color || '#ffffff');
-      m.emissiveIntensity = this.theme.emissive.intensity ?? 1;
+      m.emissive = new THREE.Color(t.emissive.color || '#ffffff');
+      m.emissiveIntensity = t.emissive.intensity ?? 1;
     }
     m.transparent = true; // Dice So Nice keeps dice materials transparent (for fading); same sorting here
+    applyHammered(m, t.hammered, type);
+    if (m.normalMap) m.onBeforeCompile = shader => engraveHammered(shader, m);
     this._selectiveBloom(m);
-    applyInk(m, this.theme.foundry?.animatedInk, ink, this.settings);
+    applyInk(m, t.foundry?.animatedInk, ink, this.settings);
     const mats = [m];
-    const edgeColor = this.theme.edge && this.theme.edge !== 'none' ? this.theme.edge : (Array.isArray(this.theme.background) ? this.theme.background[0] : this.theme.background);
+    const edgeColor = t.edge && t.edge !== 'none' ? t.edge : (Array.isArray(t.background) ? t.background[0] : t.background);
     const edge = new THREE.MeshPhysicalMaterial({ ...preset, color: new THREE.Color(String(edgeColor).slice(0, 7)) });
     this._selectiveBloom(edge);
     mats.push(edge);
-    if (isTranslucent(this.theme)) {
+    if (isTranslucent(t)) {
       // see-through body: alpha comes from the atlas (numerals stay opaque)
       m.transparent = true;
       edge.transparent = true;
-      edge.opacity = this.theme.edge && this.theme.edge !== 'none' ? 1 : bodyOpacity(this.theme);
+      edge.opacity = t.edge && t.edge !== 'none' ? 1 : bodyOpacity(t);
       // inside faces, drawn first, so the far-side numerals show through like real resin dice
       mats.back = mats.map((x) => {
         const b = x.clone();
@@ -137,7 +149,7 @@ class DiceLook {
         return b;
       });
     }
-    this.matCache.set(type, mats);
+    this.matCache.set(cacheKey, mats);
     return mats;
   }
 
@@ -325,9 +337,16 @@ export class DiceScene extends DiceLook {
   async setTheme(theme, baseUrl, loadedAssets) {
     const t = normalizeTheme(theme);
     const assets = loadedAssets ?? await loadThemeAssets(t, baseUrl);
+    // a Daggerheart set's own looks for its Hope / Fear dice (theme.duality)
+    const looks = {};
+    for (const side of [DUALITY.hope, DUALITY.fear]) {
+      const raw = dualityLook(theme, side);
+      if (raw) { const lt = normalizeTheme(raw); looks[side] = { theme: lt, assets: await loadThemeAssets(lt, baseUrl) }; }
+    }
     this._clearMotion();
     this.theme = t;
     this.assets = assets;
+    this.looks = looks;
     this.localSystem = null;
     const profile = !t.dsn && energyProfile(t);
     if (profile) {
@@ -427,8 +446,11 @@ export class DiceScene extends DiceLook {
   /** Geometry + materials for a die; translucent themes get an inner back-face pass. */
   _applyLook(d) {
     this._despawn(d);
-    const sys = this.theme.dsn && this.dsn?.systems.get(this.theme.dsn.system);
-    if (sys) return (d.lookReady = this._applyDsnLook(d, sys.id));
+    const sysId = this.theme.dsn?.system;
+    const sys = sysId && this.dsn?.systems.get(sysId);
+    // a pack's Hope / Fear die look is its own dice set, `<set>-hope` / `<set>-fear`, as the module registers it
+    const own = sys && d.duality && this.dsn.systems.get(`${sysId}-${d.duality}`);
+    if (sys) return (d.lookReady = this._applyDsnLook(d, (own || sys).id));
     if (d.dsnBuilt) {
       // back from a pack's die (built by the factory, at world size): a mesh of our own again, under the S scale
       d.root.remove(d.mesh);
@@ -482,45 +504,62 @@ export class DiceScene extends DiceLook {
    * Run a Dice So Nice special effect (DiceSFX subclass from a pack) on a die, the way its DiceSFXManager does:
    * the class is initialised the first time it plays (unless it was on the user's list at start-up), the instance
    * is made at once and played after 100 ms plus up to 750 ms of random delay, then rendered every frame until it
-   * says it's destroyed. Resolves once play() has run (window.diceScene.lastSFX, for automation).
+   * says it's destroyed. Returns a promise of whether it played (false: play() declined, e.g. the second die of a
+   * Daggerheart critical), also kept as window.diceScene.lastSFX for automation; null if there's no such effect.
    */
   playSFX(id, die, options = {}, moment = 'result', hit) {
     const cls = this.sfx[id];
-    if (!cls || !die) return false;
+    if (!cls || !die) return null;
     const box = this.dsn?.box || (this._sfxBox ||= this._dsnBoxFor({ baseScale: (this.S * D6_EDGE_UNITS) / DSN_D6_EDGE }));
     const delay = moment === 'result' ? this.sfxDelay ?? 100 + Math.floor(Math.random() * 751) : 0;
     const mesh = die.mesh, generation = this.motionGeneration;
     this.lastSFX = (async () => {
+      let played = false;
       try {
         await (this.dsn ? this.dsn.initSFX(cls) : cls.init?.());
         const inst = new cls(box, mesh, { ...options });
         inst.moment = moment;
         inst.hit = hit;
         if (delay) await new Promise((r) => setTimeout(r, delay));
-        if (moment !== 'result' && generation !== this.motionGeneration) return;
+        if (moment !== 'result' && generation !== this.motionGeneration) return false;
         const r = await inst.play(options);
-        if (r !== false && typeof inst.render === 'function') this.sfxQueue.push(inst);
+        played = r !== false;
+        if (played && typeof inst.render === 'function') this.sfxQueue.push(inst);
         if (inst.enableGC) setTimeout(() => inst.destroy?.(), 6000); // Dice So Nice collects these when the board hides
       } catch (e) {
         console.error('special effect failed', id, e);
       }
       this.dirty = true;
+      return played;
     })();
-    return true;
+    return this.lastSFX;
+  }
+
+  /**
+   * A die carrying a game system's effect trigger (Dice So Nice's term.options.sfx = { id, result }): plays every line
+   * on the user's list (here: the packs' defaults) whose diceType is that trigger and whose results include it.
+   * Returns the playSFX promises.
+   */
+  dsnTrigger(trigger, result, die) {
+    const lines = (this.dsn?.sfxDefaults || []).filter((l) => l.diceType === trigger && [].concat(l.onResult).map(String).includes(result));
+    return lines.map((l) => this.playSFX(l.specialEffect, die, l.options || {})).filter(Boolean);
   }
 
   // ---------- dice management ----------
-  /** spec: array of die types, e.g. ['d20','d6','d100','d10'] (d100 automatically paired) */
+  /**
+   * spec: die types, e.g. ['d20','d6','d100','d10'] (d100 automatically paired), or { type, group, duality } entries
+   * (duality 'hope' | 'fear': a Daggerheart duality die, which takes the set's Hope / Fear look)
+   */
   setDice(types) {
     this._clearMotion();
     for (const d of this.dice) { this._despawn(d); this.scene.remove(d.root); this.world.removeBody(d.body); }
     this.dice = [];
-    types.forEach((type) => this._addDie(type));
+    types.forEach((t) => (typeof t === 'string' ? this._addDie(t) : this._addDie(t.type, t.group, t.duality)));
     this.layoutPreview();
     this._ensureEnvironment();
   }
 
-  _addDie(type, group) {
+  _addDie(type, group, duality) {
     const shape = shapeOf(type);
     const geo = getDieGeometry(shape);
     const mesh = new THREE.Mesh();
@@ -538,7 +577,7 @@ export class DiceScene extends DiceLook {
     const body = new CANNON.Body({ mass: 1, material: this.diceMat, shape: poly, sleepSpeedLimit: 0.25, sleepTimeLimit: 0.15 });
     body.linearDamping = 0.12;
     body.angularDamping = 0.12;
-    const die = { type, shape, geo, mesh, root, body, value: null, group, pos: new THREE.Vector3() };
+    const die = { type, shape, geo, mesh, root, body, value: null, group, duality, pos: new THREE.Vector3() };
     mesh.shape = shape; // Dice So Nice effects read dicemesh.shape / dicemesh.options
     mesh.options = { secret: false };
     mesh.layers.enableAll(); // like Dice So Nice: dice take part in the glow pass
@@ -1158,10 +1197,59 @@ export class DiceScene extends DiceLook {
       const rule = Array.isArray(cfg) ? cfg[0] : cfg;
       for (const d of dice) if (this._matches(rule, d, fallback)) this._playEffect(kind, cfg, d.pos, d);
     }
+    for (const pair of this._dualityPairs()) if (dice.includes(pair.hope) || dice.includes(pair.fear)) this._dualityEffect(pair, dualityOutcome(pair.hope.value, pair.fear.value));
+  }
+
+  /** Daggerheart duality rolls among the dice: { hope, fear } d12 pairs (tagged d.duality, paired by d.group). */
+  _dualityPairs() {
+    const pairs = new Map();
+    for (const d of this.dice) if (d.duality) (pairs.get(d.group) || pairs.set(d.group, {}).get(d.group))[d.duality] = d;
+    return [...pairs.values()].filter((p) => p.hope && p.fear);
+  }
+
+  /**
+   * A duality roll's effects. A Dice So Nice pack's play as in Foundry: its lines on Daggerheart's trigger, on the dice
+   * Daggerheart marks (both on a critical, else the higher one). Dice Forge's own theme: its crit, once, on a critical
+   * (what the exported module's shared duality effect does). Returns the effects' promises (whether each played).
+   */
+  _dualityEffect(pair, result) {
+    if (!result) return [];
+    if (this.dsn && this.theme?.dsn) {
+      const carriers = result === DUALITY.critical ? [pair.hope, pair.fear] : [pair[result]];
+      return carriers.flatMap((d) => this.dsnTrigger(DUALITY.trigger, result, d));
+    }
+    if (result !== DUALITY.critical) {
+      // with Hope / with Fear: the set's own small effect on the higher die (only sets made for Daggerheart have one)
+      const cfg = outcomeEffect(this.theme, result);
+      if (!cfg) return [];
+      this._playEffect('crit', cfg, pair[result].pos, pair[result]);
+      return [Promise.resolve(true)];
+    }
+    if (!isDualityCrit(this.theme)) return [];
+    this._playEffect('crit', this._fx('crit'), pair.hope.pos, pair.hope);
+    return [Promise.resolve(true)];
+  }
+
+  /**
+   * Play a duality outcome ('critical' | 'hope' | 'fear') on the Hope / Fear pair (else the first two dice), for
+   * previews and the harness. Resolves to whether each effect played, e.g. [true, false] for a pack's critical.
+   */
+  previewDuality(result = DUALITY.critical) {
+    const pair = this._dualityPairs()[0] || (this.dice.length >= 2 && { hope: this.dice[0], fear: this.dice[1] });
+    if (!pair) return Promise.resolve([]);
+    return Promise.all(this._dualityEffect(pair, result));
   }
 
   /** Play a theme effect on the first matching (or first) die — for previews. kind: crit|fumble */
   previewEffect(kind) {
+    if (kind === DUALITY.hope || kind === DUALITY.fear) {
+      // Daggerheart's with Hope / with Fear, on a d12 (the duality dice) if there is one
+      // (the duality pair's own die when there is one: with Fear plays on the Fear die)
+      const d = this.dice.find((x) => x.duality === kind) || this.dice.find((x) => x.type === 'd12') || this.dice[0], cfg = outcomeEffect(this.theme, kind);
+      if (!d || !cfg) return false;
+      this._playEffect('crit', cfg, d.pos, d);
+      return true;
+    }
     const cfg = this._fx(kind);
     if (!cfg) return false;
     const want = (Array.isArray(cfg) ? cfg[0] : cfg).dice || ['d20'];
@@ -1214,6 +1302,7 @@ export class DiceScene extends DiceLook {
       const r = d.mesh.geometry.boundingSphere.radius, e = d.mesh.matrixWorld.elements, ws = Math.hypot(e[0], e[1], e[2]);
       const n = (v) => (typeof v === 'number' ? +v.toFixed(3) : v);
       out[d.type] = {
+        normalStrength: m.normalMap ? n(m.normalScale.x) : 0,
         material: m.type, roughness: n(m.roughness), metalness: n(m.metalness), clearcoat: n(m.clearcoat ?? 0), clearcoatRoughness: n(m.clearcoat ? m.clearcoatRoughness : 0),
         sheen: n(m.sheen ?? 0), iridescence: n(m.iridescence ?? 0), transmission: n(m.transmission ?? 0), ior: n(m.ior ?? 1.5),
         thicknessInRadii: m.transmission ? n(m.thickness / r) : null,
@@ -1239,7 +1328,7 @@ export class DiceScene extends DiceLook {
     const moving = this.mode === 'roll' ? this.rolling || this.dragging : this.spin;
     const animating = this.rollEffects.length || this.sfxQueue.length || this.stages?.length || this.particles.active || this.fx.active ||
       (this.dice.length && (moving || (this.animateSculpt && (inkActive || isAnimated(this.theme.sculpt) ||
-        (this.theme.dsn && this.dsn?.box?.diceScene.animatedDiceDetected)))));
+        Object.values(this.looks || {}).some((l) => isAnimated(l.theme.sculpt)) || (this.theme.dsn && this.dsn?.box?.diceScene.animatedDiceDetected)))));
     const camMoved = this.controls.update();
     if (!animating && !camMoved && !this.dirty && !this.dice.some(d => d.mesh.children.some(o => o.name === 'forge-energy'))) return;
     this.dirty = false;
@@ -1327,7 +1416,7 @@ export class DiceScene extends DiceLook {
   }
 
   results() {
-    return this.dice.map((d) => ({ type: d.type, value: d.value, group: d.group }));
+    return this.dice.map((d) => ({ type: d.type, value: d.value, group: d.group, duality: d.duality }));
   }
 
   /** Render a still image of the current view (data URL). */
