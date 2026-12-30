@@ -40,6 +40,27 @@ async function dualityPass(browser, base, zip, { crit = true, outcomes = false, 
       if (!r.registered) problems.push(`Daggerheart: the ${side} die look isn't registered as dice set ${r.want}`);
       else if (r.built !== r.want) problems.push(`Daggerheart: the ${side} die was built in ${r.built}, not its look ${r.want}`);
       else if (r.samePicture) problems.push(`Daggerheart: the ${side} die look ${r.want} shares the set's picture file (one overwrites the other)`);
+      // The preview uses a bump atlas and a separate ink mask. Live DSN 7
+      // instead keeps label coverage in its normal atlas's alpha channel.
+      if (r.registered && r.built === r.want) {
+        const kept = await p.evaluate(async (side) => {
+          const die = window.diceScene.dice.find(d => d.duality === side);
+          const body = [die.mesh.material].flat()[0];
+          if (!body.normalMap) return true;
+          const { DataTexture } = await import('./vendor/three.module.js');
+          const atlas = new DataTexture(new Uint8Array([128,128,255,0, 128,128,255,211]), 2, 1);
+          const probe = body.clone();
+          probe.normalMap = atlas;
+          probe.normalScale.setScalar(.8);
+          die.system.processMaterial(die.type, probe, die.mesh.die.appearance);
+          const ok = probe.normalMap === atlas && probe.normalScale.x === .8 &&
+            atlas.image.data[3] === 0 && atlas.image.data[7] === 211;
+          probe.dispose();
+          atlas.dispose();
+          return ok;
+        }, side);
+        if (!kept) problems.push(`Daggerheart: the ${side} finish overwrote the normal atlas or its label coverage`);
+      }
     }
     // sets made for Daggerheart: with Hope / with Fear play their effect once; other sets add no line there at all
     if (!outcomes) {

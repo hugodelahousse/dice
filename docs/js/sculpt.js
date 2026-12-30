@@ -434,21 +434,42 @@ function hammerNormals() {
 }
 
 export function applyHammered(material, strength, type) {
-  if (!strength || !material.map || !('normalMap' in material)) return;
-  const map = (hammerMap ??= hammerNormals()).clone();
+  if (!strength || !material.map || !('normalMap' in material) || material.isMeshPhongMaterial) return;
+  hammerMap ??= hammerNormals();
   const faces = type === 'd100' ? 10 : Number(type.slice(1));
   const cols = Math.ceil(Math.sqrt(faces));
-  map.repeat.set(cols * 0.83, Math.ceil(faces / cols) * 0.83);
-  material.normalMap = map;
-  material.normalScale.setScalar(strength);
-  material.addEventListener('dispose', () => map.dispose());
+  const repeat = [cols * 0.83, Math.ceil(faces / cols) * 0.83];
+  // DSN 7 packs label coverage into its normal atlas's alpha. Keep that
+  // texture, its UV transform and the engraving strength intact.
+  if (material.normalMap) {
+    material.userData.forgeHammer = { strength, repeat };
+  } else {
+    const map = hammerMap.clone();
+    map.repeat.fromArray(repeat);
+    material.normalMap = map;
+    material.normalScale.setScalar(strength);
+    material.addEventListener('dispose', () => map.dispose());
+  }
   const key = material.customProgramCacheKey();
-  material.customProgramCacheKey = () => key + '-hammered';
+  material.customProgramCacheKey = () => key + (material.userData.forgeHammer ? '-hammer-overlay' : '-hammered');
 }
 
 // Three normally ignores bumpMap when normalMap is present. Apply the
 // numeral engraving to the hammered normal as a second operation.
 export function engraveHammered(shader, material) {
+  const hammer = material.userData.forgeHammer;
+  if (hammer) {
+    shader.uniforms.forgeHammerMap = { value: hammerMap };
+    shader.uniforms.forgeHammerParams = { value: new THREE.Vector3(...hammer.repeat, hammer.strength) };
+    shader.fragmentShader = `uniform sampler2D forgeHammerMap;
+      uniform vec3 forgeHammerParams;
+    ` + shader.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      #ifdef USE_NORMALMAP_TANGENTSPACE
+        vec2 dents = texture2D(forgeHammerMap, vMapUv * forgeHammerParams.xy).rg * 2.0 - 1.0;
+        normal = normalize(normal + tbn * vec3(dents * forgeHammerParams.z, 0.0));
+      #endif`);
+    return;
+  }
   if (!material.normalMap || !material.bumpMap) return;
   shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
     normal = perturbNormalArb(-vViewPosition, normal, dHdxy_fwd(), faceDirection);`);

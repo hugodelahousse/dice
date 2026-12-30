@@ -76,12 +76,15 @@ function sweep(fx, f, start, duration, color) {
 // mask so that the silver numbers stay clean as the bronze tarnishes.
 function oxidize(fx, f, colors) {
   const body = Array.isArray(f.mesh.material) ? f.mesh.material[0] : f.mesh.material;
+  // The live normal atlas carries the ink in alpha. Forge's bump atlas
+  // instead has white metal and dark engravings.
+  const labels = body.userData.forgeHammer && body.normalMap;
   const mat = logDepthShader({
     transparent: true, depthWrite: false,
-    defines: body.bumpMap ? { ENGRAVED: 1 } : {},
+    defines: labels ? { LABEL_ALPHA: 1 } : body.bumpMap ? { ENGRAVED: 1 } : {},
     uniforms: {
       uAge: { value: 0 }, uScale: { value: f.scale / f.r },
-      uBump: { value: body.bumpMap }, uDeep: { value: new THREE.Color(colors[0]) },
+      uMask: { value: labels || body.bumpMap || body.map }, uDeep: { value: new THREE.Color(colors[0]) },
       uMint: { value: new THREE.Color(colors[1]) },
     },
     vertexShader: `varying vec3 p; varying vec3 n; varying vec2 tile; uniform float uScale;
@@ -92,7 +95,7 @@ function oxidize(fx, f, colors) {
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
       }`,
     fragmentShader: `varying vec3 p; varying vec3 n; varying vec2 tile;
-      uniform float uAge; uniform vec3 uDeep, uMint; uniform sampler2D uBump;
+      uniform float uAge; uniform vec3 uDeep, uMint; uniform sampler2D uMask;
       ${FX_NOISE}
       void main(){
         float flecks = fn(p * 51.);
@@ -101,8 +104,14 @@ function oxidize(fx, f, colors) {
         float age = smoothstep(0.,.46,uAge) * (1. - smoothstep(.64,1.,uAge));
         float growth = field + age * .73 - 1.04;
         float cover = smoothstep(-.09,.06,growth);
-        #ifdef ENGRAVED
-          cover *= smoothstep(.45,.94,texture2D(uBump,tile).r);
+        vec4 mask = texture2D(uMask,tile);
+        #ifdef LABEL_ALPHA
+          cover *= 1. - smoothstep(.03,.45,mask.a);
+        #elif defined(ENGRAVED)
+          cover *= smoothstep(.45,.94,mask.r);
+        #else
+          // Basic lighting only supplies the bronze and silver face colours.
+          cover *= 1. - smoothstep(.3,.7,mask.b);
         #endif
         vec3 oxide = mix(uDeep, uMint, smoothstep(.32,.75,crust));
         vec3 copper = mix(vec3(.052,.014,.006), vec3(.37,.10,.036), flecks);
