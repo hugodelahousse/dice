@@ -17,4 +17,5 @@ const TIMEOUT = 180_000;
 test('effect code uses effect space (SetPieces.local), not world positions', () => expectPass(lintEffectSpace()));
 test('effect method names are unique across fx3d.js and fx-*.js', () => expectPass(lintEffectNames()));
 test.concurrent('fixture pack (tools/test-packs/dsn-test-pack.zip) loads and plays', async () => expectPass(await rt.fixture()), TIMEOUT);
+test.concurrent('the renderer embedded in another page (docs/js/embed.js)', async () => { for (const r of await rt.embed()) expectPass(r); }, TIMEOUT * 2);
 for (const { id } of readIndex()) test.concurrent(`${id}: exports, loads back in Dice So Nice, effects play`, async () => expectPass(await rt.theme(id)), TIMEOUT);

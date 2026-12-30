@@ -520,6 +520,7 @@ export async function roundtrip({ jobs = 6, swiftshader = false, outDir = path.j
       const dh = await dualityPass(s.browser, s.base, zip, { crit: duality, outcomes, looks }); // (inside this job's slot: its pages are closed)
       return result(id, { ...r, effects: [...(r.effects || []), ...(dh.length || !(duality || outcomes || looks.length) ? [] : [dhLabel(duality, outcomes, looks)])], errors: [...errors.map((e) => 'export: ' + e), ...r.errors, ...compareParity(preview, r.report), ...dh] });
     }),
+    embed: () => embedChecks(s, limit),
     close: s.close,
   };
 }
@@ -554,14 +555,15 @@ export function lintEffectNames() {
 
 export async function test({ pos, opt, log }) {
   const index = readIndex();
-  const ids = pos.length ? pos : opt.only ? String(opt.only).split(',') : index.map((t) => t.id);
+  const asked = pos.length ? pos : opt.only ? String(opt.only).split(',') : ['embed', ...index.map((t) => t.id)];
+  const embed = asked.includes('embed'), ids = asked.filter((id) => id !== 'embed');
   const unknown = ids.filter((id) => !index.some((t) => t.id === id));
   if (unknown.length) usage(`not registered in docs/themes/index.json: ${unknown.join(', ')}`, 'run `bun forge list` for the ids (test only takes registered themes; `forge check` takes paths)');
   const rt = await roundtrip({ jobs: +(opt.jobs || 6), swiftshader: !!opt.swiftshader, outDir: opt.out && path.resolve(opt.out) });
   let results;
   try {
     const t0 = Date.now();
-    results = await Promise.all([rt.fixture(), ...ids.map((id) => rt.theme(id))]);
+    results = (await Promise.all([rt.fixture(), ...ids.map((id) => rt.theme(id)), ...(embed ? [rt.embed()] : [])])).flat();
     results.push(lintEffectSpace(), lintEffectNames());
     for (const r of results) log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.label.padEnd(30)} theme="${r.theme ?? ''}" effects=[${r.effects.join(', ')}]${r.errors.length ? '\n      errors: ' + r.errors.join(' | ') : ''}`);
     const passed = results.filter((r) => r.ok).length;

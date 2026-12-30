@@ -189,6 +189,8 @@ theme in the same call (e.g. damage-acid): numbers vary between machines.`,
 Exports each theme with the previewer's own Export button, loads the zip back through the Dice So Nice
 compatibility layer, plays its crit and fumble (screenshots of each), and fails on any page error. Also loads the
 hand-written fixture pack (tools/test-packs/dsn-test-pack.zip) and lints effect code for world-space positions.
+The id \`embed\` (included when no ids are given) checks the renderer as another web app embeds it: docs/js/embed.js on a
+bare page, disposed, paused, rolled to chosen results, with the page's own fonts and effects.
 Runs --jobs pages at once, on the GPU on macOS (~30 s for everything). Same cases as \`bun test\`
 (tools/forge/roundtrip.test.mjs, which filters with -t <id>).`,
     options: {
@@ -198,7 +200,7 @@ Runs --jobs pages at once, on the GPU on macOS (~30 s for everything). Same case
       out: o('string', 'folder', 'where zips and screenshots go', 'tools/test-packs/out'),
     },
     prints: 'PASS/FAIL per case with its effects and errors, then "N/M passed". Exit 1 if any fails. --json: { ok, passed, total, outDir, results: [{ label, ok, theme, effects, errors, screenshots }] }',
-    examples: ['bun forge test', 'bun forge test damage-acid legoless-starlit --json'],
+    examples: ['bun forge test', 'bun forge test damage-acid legoless-starlit --json', 'bun forge test embed'],
   },
   export: {
     group: 'ship', args: '<theme>', min: 1, max: 1, run: themes.exportCmd,
