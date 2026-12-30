@@ -334,9 +334,11 @@ export class DiceScene extends DiceLook {
 
     this.clock = new THREE.Clock();
     this.raycaster = new THREE.Raycaster();
-    if (interactive) this._bindPointer();
+    this.pointer = new AbortController();
+    if (interactive) this._bindPointer(this.pointer.signal);
     this._resize();
-    new ResizeObserver(() => this._resize()).observe(container);
+    this.observer = new ResizeObserver(() => this._resize());
+    this.observer.observe(container);
     renderer.setAnimationLoop(() => this._tick());
   }
 
@@ -346,7 +348,12 @@ export class DiceScene extends DiceLook {
   }
 
   // ---------- theme ----------
+  /**
+   * Dress the dice in a theme (docs/themes/SCHEMA.md); its image paths are relative to baseUrl, the theme file's own
+   * absolute URL. Resolves once it is ready to draw. If another setTheme() starts meanwhile, the last one wins.
+   */
   async setTheme(theme, baseUrl, loadedAssets) {
+    const request = (this.themeRequest = {}), stale = () => this.disposed || request !== this.themeRequest;
     const t = normalizeTheme(theme);
     const assets = loadedAssets ?? await loadThemeAssets(t, baseUrl, this.loadFont);
     // a Daggerheart set's own looks for its Hope / Fear dice (theme.duality)
@@ -355,6 +362,8 @@ export class DiceScene extends DiceLook {
       const raw = dualityLook(theme, side);
       if (raw) { const lt = normalizeTheme(raw); looks[side] = { theme: lt, assets: await loadThemeAssets(lt, baseUrl, this.loadFont) }; }
     }
+    await this.compiling?.catch(() => {});
+    if (stale()) return;
     this._clearMotion();
     this.theme = t;
     this.assets = assets;
@@ -533,7 +542,7 @@ export class DiceScene extends DiceLook {
         inst.moment = moment;
         inst.hit = hit;
         if (delay) await new Promise((r) => setTimeout(r, delay));
-        if (moment !== 'result' && generation !== this.motionGeneration) return false;
+        if (this.disposed || (moment !== 'result' && generation !== this.motionGeneration)) return false;
         const r = await inst.play(options);
         played = r !== false;
         if (played && typeof inst.render === 'function') this.sfxQueue.push(inst);
@@ -563,8 +572,12 @@ export class DiceScene extends DiceLook {
    * (duality 'hope' | 'fear': a Daggerheart duality die, which takes the set's Hope / Fear look)
    */
   setDice(types) {
+    if (this.disposed) return;
     this._clearMotion();
-    for (const d of this.dice) { this._despawn(d); this.scene.remove(d.root); this.world.removeBody(d.body); }
+    for (const d of this.dice) {
+      this._despawn(d); this.scene.remove(d.root); this.world.removeBody(d.body);
+      if (!d.dsnBuilt) this._whenCompiled(() => d.sculpt?.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); }));
+    }
     this.dice = [];
     types.forEach((t) => (typeof t === 'string' ? this._addDie(t) : this._addDie(t.type, t.group, t.duality)));
     this.layoutPreview();
@@ -775,8 +788,9 @@ export class DiceScene extends DiceLook {
   }
 
   // ---------- pointer interaction ----------
-  _bindPointer() {
+  _bindPointer(signal) {
     const el = this.renderer.domElement;
+    const on = (type, fn, options) => el.addEventListener(type, fn, { ...options, signal });
     el.style.touchAction = 'none';
     const ndc = new THREE.Vector2();
     const toNdc = (e) => {
@@ -792,7 +806,7 @@ export class DiceScene extends DiceLook {
     const table = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit = new THREE.Vector3(), hit2 = new THREE.Vector3();
     const mid = () => { const [a, b] = [...touches.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, span: Math.hypot(a.x - b.x, a.y - b.y) }; };
     const onTable = (m, out) => { this.raycaster.setFromCamera(toNdc({ clientX: m.x, clientY: m.y }), this.camera); return this.raycaster.ray.intersectPlane(table, out); };
-    el.addEventListener('pointerdown', (e) => {
+    on('pointerdown', (e) => {
       if (e.pointerType !== 'touch') return;
       touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (touches.size === 2) {
@@ -802,7 +816,7 @@ export class DiceScene extends DiceLook {
         e.stopImmediatePropagation(); e.preventDefault();
       }
     }, { capture: true });
-    el.addEventListener('pointermove', (e) => {
+    on('pointermove', (e) => {
       if (!touches.has(e.pointerId)) return;
       touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (!pinch || touches.size < 2) return;
@@ -829,10 +843,10 @@ export class DiceScene extends DiceLook {
       if (!touches.delete(e.pointerId)) return;
       if (pinch && touches.size < 2) { pinch = null; this.controls.enabled = true; this.controls.update(); }
     };
-    el.addEventListener('pointerup', lift, { capture: true });
-    el.addEventListener('pointercancel', lift, { capture: true });
-    el.addEventListener('pointerdown', (e) => {
-      if (!e.isPrimary || pinch) return;
+    on('pointerup', lift, { capture: true });
+    on('pointercancel', lift, { capture: true });
+    on('pointerdown', (e) => {
+      if (!e.isPrimary || pinch || this.replay) return;
       this.raycaster.setFromCamera(toNdc(e), this.camera);
       const hits = this.raycaster.intersectObjects(this.dice.map((d) => d.mesh));
       // the ray may hit a sculpted piece on the die (cord, leaves, stones…): walk up to the die itself
@@ -881,7 +895,7 @@ export class DiceScene extends DiceLook {
     };
     // hover: a grab cursor over a die in roll mode (one raycast per frame at most)
     let hoverQueued = false, hoverEvt = null;
-    el.addEventListener('pointermove', (e) => {
+    on('pointermove', (e) => {
       if (e.pointerType === 'touch' || drag || this.mode !== 'roll') { if (!drag && el.style.cursor) el.style.cursor = ''; return; }
       hoverEvt = e;
       if (hoverQueued) return;
@@ -893,8 +907,8 @@ export class DiceScene extends DiceLook {
         el.style.cursor = this.raycaster.intersectObjects(this.dice.map((d) => d.mesh)).length ? 'grab' : '';
       });
     });
-    el.addEventListener('pointerleave', () => { if (!drag) el.style.cursor = ''; });
-    el.addEventListener('pointermove', (e) => {
+    on('pointerleave', () => { if (!drag) el.style.cursor = ''; });
+    on('pointermove', (e) => {
       if (!drag || drag.id !== e.pointerId || pinch || drag.mode && drag.mode !== this.mode) return;
       if (drag.kind === 'tap') {
         if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6 || !this.dice.includes(drag.die)) return;
@@ -948,8 +962,9 @@ export class DiceScene extends DiceLook {
       this.dragging = false;
     };
     endDrag = end;
-    el.addEventListener('pointerup', end);
-    el.addEventListener('pointercancel', end);
+    this.letGo = () => end({ type: 'pointerdown' }); // whatever die is in the hand
+    on('pointerup', end);
+    on('pointercancel', end);
   }
 
   _moveThrow(drag, ndc) {
@@ -1004,7 +1019,9 @@ export class DiceScene extends DiceLook {
     this._envQueued = true;
     // Dice So Nice lights dice with an HDR environment (Poly Haven, CC0); built after the first frame
     const build = () => {
+      if (this.disposed) return;
       new HDRLoader().load(this.urls.environment || new URL('../env/shanghai_bund_1k.hdr', import.meta.url).href, (tex) => {
+        if (this.disposed) return;
         tex.mapping = THREE.EquirectangularReflectionMapping;
         const pmrem = new THREE.PMREMGenerator(this.renderer);
         this.scene.environment = pmrem.fromEquirectangular(tex).texture;
@@ -1012,6 +1029,7 @@ export class DiceScene extends DiceLook {
         pmrem.dispose();
         this.dirty = true;
       }, undefined, () => {
+        if (this.disposed) return;
         const pmrem = new THREE.PMREMGenerator(this.renderer); // offline fallback
         this.scene.environment = pmrem.fromScene(studioEnvironment(), 0, 0.1, 100, { size: 64 }).texture;
         pmrem.dispose();
@@ -1108,6 +1126,7 @@ export class DiceScene extends DiceLook {
   }
 
   _render() {
+    if (this.disposed) return;
     // Dice So Nice's rule: the glow pass runs whenever anything visible has a non-black emissive colour (not only
     // themes with an "emissive" glow), and it swaps every other mesh's material while it renders
     let hasEmissive = false;

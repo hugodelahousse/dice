@@ -36,6 +36,10 @@ export class PreviewSounds {
       .then(buffer => { this.buffer = buffer; })
       .catch(() => { this.loading = null; });
   }
+  dispose() {
+    this.volume = 0;
+    this.ctx?.close().catch(() => {});
+  }
   play(voice, strength, table) {
     const ctx = this.ctx;
     if (!this.volume || !hasVoice(voice) || !this.buffer || ctx.state !== 'running' || strength < .18) return;
