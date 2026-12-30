@@ -213,8 +213,8 @@ Runs --jobs pages at once, on the GPU on macOS (~30 s for everything). Same case
     summary: 'build every module + the combined packs into dist/foundry/ (--release: GitHub release)',
     about: `Builds each registered theme's module and the packs (puck-offs-dice, forge-damage-dice, tu-quoque-fili-dice; their theme lists live in
 tools/forge/publish.mjs) into dist/foundry/<id>.zip + <id>.json with a date-based version, and rewrites the install page
-docs/foundry/index.html. --release then publishes them as a new GitHub release (gh CLI with push access); installs follow
-releases/latest, so Foundry offers the update. Without --release nothing leaves this machine. CI runs this on push to main.`,
+docs/foundry/index.html. The renderer's package (see pack) goes along as dice-forge.tgz. --release then publishes them as
+a new GitHub release (gh CLI with push access); installs follow releases/latest, so Foundry offers the update. Without --release nothing leaves this machine. CI runs this on push to main.`,
     options: { only: o('list', 'id,id…', 'only these themes (no combined packs)'), release: o('bool', null, 'publish a GitHub release (needs `gh auth login`)') },
     prints: 'a line per module built, then the summary. --json: { version, dir, modules: [{ id, name, bundle, manifest }], release }',
     examples: ['bun forge publish', 'bun forge publish --only damage-acid'],
