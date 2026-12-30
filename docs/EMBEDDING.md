@@ -13,6 +13,17 @@ npm install three https://github.com/hugodelahousse/dice/releases/latest/downloa
 Every release carries the package. `latest` moves, so pin one by its tag for a build you can repeat:
 `…/releases/download/v2026.12.30.956/dice-forge.tgz`. From a checkout, `bun forge pack` makes the same file.
 
+It is also in GitHub's npm registry as `@hugodelahousse/dice-forge`, for npm's version ranges and update tools. GitHub
+asks for a token there even for public packages: a classic one with `read:packages`, in the app's `.npmrc`. Installed
+under the short name, the imports on this page stay the same:
+
+```bash
+# .npmrc
+# @hugodelahousse:registry=https://npm.pkg.github.com
+# //npm.pkg.github.com/:_authToken=${GITHUB_TOKEN}
+npm install three dice-forge@npm:@hugodelahousse/dice-forge
+```
+
 It needs a bundler that reads package.json's `browser` field (Vite, webpack, esbuild, Parcel…). That field swaps the
 three.js files this repo carries (r184) for your app's `three`, so there is one copy, and your scene objects and the
 dice's are the same classes. Without it the package still works, on its own copy. It runs in the browser only: import it

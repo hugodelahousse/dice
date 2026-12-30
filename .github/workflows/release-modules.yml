@@ -1,7 +1,8 @@
 # Builds the Foundry VTT (Dice So Nice!) modules and publishes them as a GitHub release.
 # Installs use https://github.com/hugodelahousse/dice/releases/latest/download/<module-id>.json as their manifest,
 # so every release reaches Foundry as an update. The same release carries the renderer as a package for web apps
-# (dice-forge.tgz, docs/EMBEDDING.md): they install it from its URL, so there is no registry, account or token to set up.
+# (dice-forge.tgz, docs/EMBEDDING.md), which also goes to GitHub Packages. Both use the workflow's own token: there is no
+# account or secret to set up.
 name: Release Foundry modules
 
 on:
@@ -27,6 +28,7 @@ concurrency:
 
 permissions:
   contents: write
+  packages: write
 
 jobs:
   release:
@@ -44,3 +46,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PW_CHANNEL: chrome
         run: bun forge publish --release
+      # The same package in GitHub's npm registry, for apps that want npm's version ranges and update tools. That registry
+      # wants the owner's scope in the name. Last, so that a registry problem can't hold back a release.
+      - name: Publish the renderer to GitHub Packages
+        env:
+          NODE_AUTH_TOKEN: ${{ github.token }}
+        run: |
+          tar -xzf dist/foundry/dice-forge.tgz -C "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP/package"
+          npm pkg delete private
+          npm pkg set "name=@$GITHUB_REPOSITORY_OWNER/dice-forge" "repository.url=git+https://github.com/$GITHUB_REPOSITORY.git"
+          echo '//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}' > .npmrc
+          npm publish --registry=https://npm.pkg.github.com
