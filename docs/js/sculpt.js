@@ -357,7 +357,7 @@ export function puffTexture() {
   return (puffTex = new THREE.CanvasTexture(c));
 }
 
-const BUILDERS = { rope, wire, wingVeins, core, firework, flames, lightning, vortex, rays, waves, body, corona, thunder, eye, storm, radiance, plasma, sonic, quake, crackle, ...MATTER };
+export const BUILDERS = { rope, wire, wingVeins, core, firework, flames, lightning, vortex, rays, waves, body, corona, thunder, eye, storm, radiance, plasma, sonic, quake, crackle, ...MATTER };
 
 /** Add a theme's sculpted pieces to a die mesh (returns the group added, or null). */
 export function decorate(mesh, sculpt) {
