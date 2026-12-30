@@ -12,13 +12,11 @@
 //   "sparks": motes/sparks amount (0 = none), "breath": breathing period (s), "pulse": mean seconds between brighter
 //   waves (0 = none), "intensity": seam brightness, "halo": soft glow around the die (0 = none) }
 import * as THREE from '../vendor/three.module.js';
-import { lightBlend } from './particles.js';
+// inBloom lets the light be bright on the die and still give a measured glow: the bloom pass blurs whatever it gets over
+// a wide area
+import { inBloom, lightBlend } from './particles.js';
 import { clock, glowTexture } from './sculpt.js';
 import { skin, cloud, levelFrame, halo, bloom, rnd } from './matter.js';
-
-/** Is the host rendering its glow (bloom) pass right now? (Dice So Nice's flag; Dice Forge mirrors it.) Lets the light
- * be bright on the die and still give a measured glow: the bloom pass blurs whatever it gets over a wide area. */
-const inBloom = () => ((globalThis.game?.dice3d?.uniforms?.globalBloom || globalThis.diceScene?.globalBloom)?.value ?? 0) > 0.5;
 
 // ---------- the frames: one merged mesh, a profiled bar around every face ----------
 

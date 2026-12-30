@@ -13,7 +13,7 @@ import { ShaderPass } from '../vendor/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from '../vendor/jsm/postprocessing/UnrealBloomPass.js';
 import * as CANNON from '../vendor/cannon-es.js';
 import { getDieGeometry, getRenderGeometry, bevelFor, readTopValue, quaternionShowing } from './geometry.js';
-import { ParticleSystem } from './particles.js';
+import { ParticleSystem, previewBloom } from './particles.js';
 import { SetPieces, loadFistGeometry, loadFerretGeometry } from './fx3d.js';
 import { ForgeStage, warmUp } from './forge-runtime.js';
 import { MATERIAL_PRESETS } from './materials.js';
@@ -219,7 +219,16 @@ export function packPictures(sets) {
 }
 
 export class DiceScene extends DiceLook {
-  constructor(container, { onResults } = {}) {
+  /**
+   * Draws into `container` (any sized element) and depends on nothing else on the page. Options:
+   *   onResults(results)   called when a roll has landed, with results()
+   *   animate              false: sculpted pieces hold still (default true)
+   *   interactive          false: no dragging, tapping or zooming, and the page scrolls through the canvas (default true)
+   *   transparent          a see-through canvas instead of the backdrop (default false)
+   *   premultipliedAlpha   how that canvas blends with the page (default true, as WebGL's)
+   *   textureSize          atlas cell per face, in pixels (default: 256 in a container under 700 px, else 384)
+   */
+  constructor(container, { onResults, animate = true, interactive = true, transparent = false, premultipliedAlpha = true, textureSize } = {}) {
     super();
     this.settings = {};
     this.sounds = new PreviewSounds();
@@ -228,27 +237,23 @@ export class DiceScene extends DiceLook {
     this.dice = [];
     this.mode = 'preview';
     this.spin = true;
-    // animated sculpted pieces (fireworks inside the dice); automation (?spin=0) keeps the scene still
-    this.animateSculpt = new URLSearchParams(location.search).get('spin') !== '0';
+    this.animateSculpt = animate; // animated sculpted pieces (fireworks inside the dice)
     this.theme = normalizeTheme({});
     this.assets = { texture: null, labels: {} };
     this.matCache = new Map();
-    // atlas cell size per face: smaller on phones
-    this.textureSize = Math.min(window.innerWidth, window.innerHeight) < 700 ? 256 : 384;
+    this.textureSize = textureSize || (Math.min(container.clientWidth, container.clientHeight) < 700 ? 256 : 384);
     this.highlight = null;
-    this.globalBloom = { value: 0 }; // like game.dice3d.uniforms.globalBloom: 1 during the glow pass
+    this.globalBloom = previewBloom; // like game.dice3d.uniforms.globalBloom: 1 during the glow pass
     // Dice So Nice compatibility: special-effect classes and dice systems from loaded packs
     this.sfx = {};
     this.dsn = null; // a loaded pack's game.dice3d stand-in (attachDsn)
     this.sfxQueue = [];
     this.rollEffects = [];
 
-    // ?transparent=1 mimics Dice So Nice: a see-through canvas over the Foundry board (for testing effects)
-    const tp = new URLSearchParams(location.search).get('transparent');
-    this.transparent = tp === '1' || tp === '2'; // 2: non-premultiplied canvas alpha
+    this.transparent = transparent;
     // renderer set up like Dice So Nice's (logarithmic depth, ACES tone mapping at exposure 1)
-    const renderer = (this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: this.transparent, premultipliedAlpha: tp !== '2', preserveDrawingBuffer: true, logarithmicDepthBuffer: true }));
-    if (this.transparent) { renderer.setClearColor(0x000000, 0); container.style.background = 'linear-gradient(135deg,#7a2c0e,#e0742a 55%,#3a1a10)'; }
+    const renderer = (this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: transparent, premultipliedAlpha, preserveDrawingBuffer: true, logarithmicDepthBuffer: true }));
+    if (transparent) renderer.setClearColor(0x000000, 0);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -296,7 +301,7 @@ export class DiceScene extends DiceLook {
     this.particles = new ParticleSystem(units);
     this.fx = new SetPieces(units, camera, this.particles, renderer, S);
 
-    const controls = (this.controls = new OrbitControls(camera, renderer.domElement));
+    const controls = (this.controls = new OrbitControls(camera, interactive ? renderer.domElement : null));
     controls.enableDamping = true;
     // fixed viewpoint: no orbiting or panning, zoom only
     controls.enableRotate = false;
@@ -322,7 +327,7 @@ export class DiceScene extends DiceLook {
 
     this.clock = new THREE.Clock();
     this.raycaster = new THREE.Raycaster();
-    this._bindPointer();
+    if (interactive) this._bindPointer();
     this._resize();
     new ResizeObserver(() => this._resize()).observe(container);
     renderer.setAnimationLoop(() => this._tick());

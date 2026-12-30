@@ -16,6 +16,12 @@ export function lightBlend(m) {
   return m;
 }
 
+/** 1 while a DiceScene draws its glow pass. One flag for the page: two scenes never render at the same moment. */
+export const previewBloom = { value: 0 };
+/** The host's glow-pass flag: Dice So Nice's in Foundry, else the DiceScene's. */
+export const bloomFlag = () => globalThis.game?.dice3d?.uniforms?.globalBloom || previewBloom;
+/** Is the host rendering its glow (bloom) pass right now? */
+export const inBloom = () => bloomFlag().value > 0.5;
 
 const VERT = /* glsl */ `
   attribute float size;

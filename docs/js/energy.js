@@ -1,5 +1,6 @@
 import * as THREE from '../vendor/three.module.js';
 import { intensity } from './intensity.js';
+import { bloomFlag } from './particles.js';
 
 // Reuse each set's palette and result rules. A damage die only holds
 // energy for its own role, and a hidden result must never give a clue.
@@ -63,7 +64,7 @@ function skin(mesh, profile) {
     uniforms: {
       tint: { value: new THREE.Color(profile.color) }, origin: { value: new THREE.Vector3(0, 1, 0) },
       age: { value: 0 }, wave: { value: 2 }, charge: { value: 0 }, level: { value: 1 },
-      bloom: globalThis.game?.dice3d?.uniforms?.globalBloom || globalThis.diceScene?.globalBloom || { value: 0 },
+      bloom: bloomFlag(),
     },
     vertexShader: `#include <common>
       #include <logdepthbuf_pars_vertex>

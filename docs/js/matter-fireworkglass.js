@@ -31,12 +31,9 @@
 // functions, never at the top level.
 // =====================================================================================================
 import * as THREE from '../vendor/three.module.js';
-import { lightBlend } from './particles.js';
+import { inBloom, lightBlend } from './particles.js';
 import { clock, shaderMaterial } from './sculpt.js';
 import { shapeUniforms, SHAPE, volume, skin, halo, bloom, rnd } from './matter.js';
-
-/** Is the host rendering its glow (bloom) pass right now? (Dice So Nice's flag; Dice Forge mirrors it.) */
-const inBloom = () => ((globalThis.game?.dice3d?.uniforms?.globalBloom || globalThis.diceScene?.globalBloom)?.value ?? 0) > 0.5;
 
 /** Shell types (the `type` of a shell). */
 export const SHELL = { chrys: 0, peony: 1, willow: 2, ring: 3, crossette: 4, blast: 5, gerb: 6 };

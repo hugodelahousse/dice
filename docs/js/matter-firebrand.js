@@ -21,9 +21,7 @@
 import * as THREE from '../vendor/three.module.js';
 import { clock, glowTexture } from './sculpt.js';
 import { skin, cloud, levelFrame, halo, bloom } from './matter.js';
-
-/** Is the host rendering its glow (bloom) pass right now? (Dice So Nice's flag; Dice Forge mirrors it.) */
-const inBloom = () => ((globalThis.game?.dice3d?.uniforms?.globalBloom || globalThis.diceScene?.globalBloom)?.value ?? 0) > 0.5;
+import { inBloom } from './particles.js';
 
 /** Seeded random, so the same die always checks the same way. */
 function seeded(n) {

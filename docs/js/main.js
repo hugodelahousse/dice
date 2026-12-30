@@ -28,7 +28,17 @@ const state = {
   themes: [],
 };
 
-const scene = new DiceScene($('#canvas-host'), { onResults: showResults });
+// ?spin=0 keeps the scene still (automation). ?transparent=1 mimics Dice So Nice: a see-through canvas over the Foundry
+// board, for testing effects (2: non-premultiplied canvas alpha)
+const transparent = ['1', '2'].includes(params.get('transparent'));
+if (transparent) $('#canvas-host').style.background = 'linear-gradient(135deg,#7a2c0e,#e0742a 55%,#3a1a10)';
+const scene = new DiceScene($('#canvas-host'), {
+  onResults: showResults,
+  animate: params.get('spin') !== '0',
+  transparent,
+  premultipliedAlpha: params.get('transparent') !== '2',
+  textureSize: Math.min(window.innerWidth, window.innerHeight) < 700 ? 256 : 384, // smaller on phones
+});
 installFpsMeter(scene);
 if (new URLSearchParams(location.search).get('glow') === 'dsn') scene.glowMode = 'dsn'; // render the glow exactly like Dice So Nice
 window.diceScene = scene; // for automation / screenshots
