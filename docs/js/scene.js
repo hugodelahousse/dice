@@ -12,7 +12,7 @@ import { RenderPass } from '../vendor/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from '../vendor/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from '../vendor/jsm/postprocessing/UnrealBloomPass.js';
 import * as CANNON from '../vendor/cannon-es.js';
-import { getDieGeometry, getRenderGeometry, bevelFor, readTopValue, quaternionShowing } from './geometry.js';
+import { getDieGeometry, getRenderGeometry, bevelFor, readTopValue, quaternionShowing, symmetryOnto } from './geometry.js';
 import { ParticleSystem, previewBloom } from './particles.js';
 import { SetPieces, loadFistGeometry, loadFerretGeometry } from './fx3d.js';
 import { ForgeStage, warmUp } from './forge-runtime.js';
@@ -23,6 +23,7 @@ import { DSN_D6_EDGE, autoBaseScale } from './dsn/factory.js';
 import { DUALITY, isDualityCrit, dualityOutcome, outcomeEffect, dualityLook } from './naming.js';
 
 const D6_EDGE_UNITS = (2 * 1.25) / Math.sqrt(3); // our d6 edge, in units
+const STEP = 1 / 120; // physics time step, s
 
 
 // Dim studio with a few small softboxes, placed so flat faces looking at the camera
@@ -342,6 +343,74 @@ export class DiceScene extends DiceLook {
     renderer.setAnimationLoop(() => this._tick());
   }
 
+  /** Stop drawing until resume(), e.g. while the dice are off screen. A roll in flight freezes, then carries on. */
+  pause() {
+    if (this.disposed || this.pausedAt) return;
+    this.pausedAt = performance.now();
+    this.renderer.setAnimationLoop(null);
+  }
+
+  resume() {
+    if (this.disposed || !this.pausedAt) return;
+    this.rollStart += performance.now() - Math.max(this.pausedAt, this.rollStart || 0); // the 7 s cut-off waited too
+    this.pausedAt = null;
+    this.clock.getDelta();
+    this.dirty = true;
+    this.renderer.setAnimationLoop(() => this._tick());
+  }
+
+  /**
+   * Stop everything, take the canvas out of the page and free the GPU. The scene can't be used again. Safe to call
+   * twice, and while a theme is loading or compiling (that setTheme() then resolves without drawing anything).
+   */
+  dispose() {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.renderer.setAnimationLoop(null);
+    this.observer.disconnect();
+    if (this.controls.domElement) this.controls.dispose();
+    this.pointer.abort();
+    this.renderer.domElement.remove();
+    this.sounds.dispose();
+    this._clearMotion();
+    for (const inst of this.sfxQueue) inst.destroy?.();
+    for (const st of this.stages || []) st.dispose();
+    for (const d of this.dice) { this._despawn(d); d.body._listeners = undefined; } // (cannon-es keeps the last bodies it stepped)
+    this.dice = this.sfxQueue = this.stages = [];
+    this._whenCompiled(() => {
+      // Losing the context frees everything on the GPU. What the page's scenes share (geometries and textures of ours, and
+      // three.js's own) lists each renderer that used it until disposed; another scene just uploads it again.
+      const r = this.renderer, shared = new Set();
+      this.scene.traverse((o) => {
+        shared.add(o.geometry);
+        for (const m of [o.material].flat()) if (m) for (const u of Object.values(r.properties.get(m).uniforms || {})) if (u?.value?.isTexture) shared.add(u.value);
+      });
+      for (const x of shared) x?.dispose();
+      this._clearMaterials();
+      this.scene.clear();
+      r.dispose();
+      r.forceContextLoss();
+      r.info.programs = null; // the way back to the renderer from anything shared by an earlier theme, not in the scene now
+    });
+  }
+
+  /** Run fn once three.js has stopped polling the programs it is compiling: disposing their materials sooner throws. */
+  _whenCompiled(fn) {
+    if (this.compiling) this.compiling.then(fn, fn); else fn();
+  }
+
+  _clearMaterials() {
+    for (const mats of this.matCache.values()) {
+      const textures = new Set();
+      for (const m of [...mats, ...(mats.back || [])]) {
+        for (const tex of [m.map, m.emissiveMap, m.bumpMap, m.transmissionMap, m.metalnessMap, m.roughnessMap]) if (tex) textures.add(tex);
+        m.dispose();
+      }
+      for (const tex of textures) tex.dispose();
+    }
+    this.matCache.clear();
+  }
+
   setBackground(color) {
     this.scene.background = this.transparent ? null : new THREE.Color(color);
     this.dirty = true;
@@ -379,17 +448,10 @@ export class DiceScene extends DiceLook {
     if (presets.includes('flurry')) loadFistGeometry(this.urls.fist);
     if (presets.includes('fireFerret') || presets.includes('ferretSneeze')) loadFerretGeometry(this.urls.ferret);
     if (this.dsn) this._dsnScale(); // a pack's set is shown at Dice So Nice's size, ours at S
-    for (const mats of this.matCache.values()) {
-      const textures = new Set();
-      for (const m of [...mats, ...(mats.back || [])]) {
-        for (const tex of [m.map, m.emissiveMap, m.bumpMap, m.transmissionMap, m.metalnessMap, m.roughnessMap]) if (tex) textures.add(tex);
-        m.dispose();
-      }
-      for (const tex of textures) tex.dispose();
-    }
-    this.matCache.clear();
+    this._clearMaterials();
     for (const d of this.dice) this._applyLook(d);
     await this.looksReady();
+    if (stale()) return;
     // Submit all new shaders together before the first draw. Lazy compilation
     // interleaves synchronous program checks with expensive glass/bloom passes.
     if (this.dice.length) {
@@ -614,12 +676,17 @@ export class DiceScene extends DiceLook {
       const offset = contact.bi === body ? contact.ri : contact.rj;
       const position = new THREE.Vector3().copy(body.position).add(offset).multiplyScalar(this.S);
       const strength = Math.min(1, Math.abs(contact.getImpactVelocityAlongNormal()) / 14);
-      this.sounds.play(this.theme.foundry?.impactSounds, strength, other.material !== this.diceMat);
-      this._motion(die, 'collision', { strength, position });
+      const hit = { die, strength, position, table: other.material !== this.diceMat };
+      if (this.recording) this.recording.hits.push({ ...hit, step: this.recording.steps + 1 }); else this._impact(hit);
     });
     this._applyLook(die);
     this.dice.push(die);
     return die;
+  }
+
+  _impact({ die, strength, position, table }) {
+    this.sounds.play(this.theme.foundry?.impactSounds, strength, table);
+    this._motion(die, 'collision', { strength, position });
   }
 
   /** Place a die: position in units (physics space), quaternion in world space. */
@@ -635,6 +702,7 @@ export class DiceScene extends DiceLook {
 
   layoutPreview() {
     this._clearMotion();
+    this.replay = null;
     this.rolling = false;
     this.mode = 'preview';
     this.dirty = true;
@@ -721,9 +789,22 @@ export class DiceScene extends DiceLook {
     add([0, 30, 0], [Math.PI / 2, 0, 0]);
   }
 
-  /** The button throws from the bottom edge. A shaken tray lifts dice in place. */
-  roll(stroke) {
+  /**
+   * The button throws from the bottom edge. A shaken tray lifts dice in place.
+   * values: what each die has to land on, in setDice() order and as results() reports it (10 for a d10's 0 and a d100's
+   * 00); null leaves a die to chance. Such a roll is always a throw from the edge (stroke is ignored), and its dice
+   * can't be caught in the air.
+   */
+  roll(stroke, { values } = {}) {
     if (!this.dice.length) return;
+    if (values) {
+      stroke = null;
+      this.dice.forEach((d, i) => {
+        if (values[i] != null && !d.geo.faces.some((f) => f.value === values[i])) throw new RangeError(`a ${d.type} can't land on ${values[i]}`);
+      });
+      this.letGo?.();
+    }
+    this.replay = null;
     if (this.mode !== 'roll') {
       this.mode = 'roll';
       this.spin = this.spin; // keep setting
@@ -757,17 +838,69 @@ export class DiceScene extends DiceLook {
       d.settleTime = 0;
       d.fresh = true;
       this._place(d, body.position, body.quaternion);
-      this._motion(d, 'trail');
     });
     this.rolling = true;
+    if (values) this._rehearse(values);
+    for (const d of this.dice) this._motion(d, 'trail');
     this.rollStart = performance.now();
     this.rollWorldStart = this.world.time;
     if (stroke) this.shakeDice(stroke);
   }
 
+  /**
+   * Run the throw that roll() just set up to its end, unseen, and keep every step. Each die is then turned by the
+   * symmetry of its solid that carries the wanted face onto the one that landed: it is the same shape in the same
+   * places, so the recording is still that throw, now ending on the right face. _tick plays it back.
+   */
+  _rehearse(values) {
+    const rec = (this.recording = { steps: 0, hits: [], paths: this.dice.map(() => []), time: 0 });
+    const keep = () => this.dice.forEach((d, i) => rec.paths[i].push({ p: new THREE.Vector3().copy(d.body.position), q: new THREE.Quaternion().copy(d.body.quaternion), settled: d.settleTime }));
+    keep();
+    for (let done = false; !done; rec.steps++) {
+      this.world.step(STEP);
+      for (const d of this.dice) this._place(d, d.body.position, d.body.quaternion);
+      const late = rec.steps * STEP > 7;
+      done = this._settle(STEP, late) || late;
+      keep();
+    }
+    this.recording = null;
+    this.replay = rec;
+    this.dice.forEach((d, i) => {
+      if (values[i] != null) {
+        const turn = symmetryOnto(d.geo, values[i], d.value);
+        for (const pose of rec.paths[i]) pose.q.multiply(turn);
+      }
+      d.body.velocity.setZero();
+      d.body.angularVelocity.setZero();
+      d.body.sleep();
+      d.value = null;
+    });
+    this._playBack(0);
+  }
+
+  /** Move the dice along a rehearsed roll, with its impacts. */
+  _playBack(dt) {
+    const rec = this.replay;
+    rec.time += dt;
+    const step = Math.min(rec.steps, Math.floor(rec.time / STEP));
+    this.dice.forEach((d, i) => {
+      const { p, q, settled } = rec.paths[i][step];
+      d.body.position.copy(p);
+      d.body.quaternion.copy(q);
+      d.settleTime = settled;
+      this._place(d, p, q);
+    });
+    while (rec.hits.length && rec.hits[0].step <= step) this._impact(rec.hits.shift());
+    if (step < rec.steps) return;
+    this.replay = null;
+    for (const d of this.dice) d.value = readTopValue(d.geo, d.root.quaternion);
+    this._landed();
+  }
+
   /** One bounded kick per reversal. Keep some momentum from collisions,
    * and only lift dice near the floor so repeated strokes can't fly away. */
   shakeDice({ right, up, lift, strength }) {
+    if (this.replay) return;
     const speed = 9 + 16*strength;
     const scatter = () => Math.random() - .5;
     for (const d of this.dice) {
@@ -1365,9 +1498,11 @@ export class DiceScene extends DiceLook {
     const camMoved = this.controls.update();
     if (!animating && !camMoved && !this.dirty && !this.dice.some(d => d.mesh.children.some(o => o.name === 'forge-energy'))) return;
     this.dirty = false;
-    if (this.mode === 'roll' && (this.rolling || this.dragging)) {
+    if (this.replay) {
+      this._playBack(dt);
+    } else if (this.mode === 'roll' && (this.rolling || this.dragging)) {
       this._steerHeld(dt);
-      this.world.step(1 / 120, dt, 8);
+      this.world.step(STEP, dt, 8);
       for (const d of this.dice) {
         if (!d.body.world) continue;
         this._place(d, d.body.position, d.body.quaternion);
@@ -1408,6 +1543,20 @@ export class DiceScene extends DiceLook {
   }
 
   _checkSettled(dt) {
+    const late = performance.now() - this.rollStart > 7000;
+    const all = this._settle(dt, late);
+    // a die still in the hand holds the results back (the 7 s cut-off restarts when it's thrown)
+    if (!this.held && (all || late)) this._landed();
+  }
+
+  _landed() {
+    this.rolling = false;
+    this._resultEffects(true);
+    this.onResults(this.results());
+  }
+
+  /** Slow, nudge and read the dice for one step. Returns whether they have all come to rest; late: read them anyway. */
+  _settle(dt, late) {
     let all = true;
     for (const d of this.dice) {
       const b = d.body;
@@ -1422,7 +1571,7 @@ export class DiceScene extends DiceLook {
       if (still) d.settleTime = (d.settleTime || 0) + dt; else d.settleTime = 0;
       if (d.settleTime > 0.15) {
         // cocked die? nudge it
-        if (d.shape !== 'd4' && this._topAlignment(d) < 0.96) {
+        if (!late && d.shape !== 'd4' && this._topAlignment(d) < 0.96) {
           b.wakeUp();
           b.velocity.set((Math.random() - 0.5) * 3, 6, (Math.random() - 0.5) * 3);
           b.angularVelocity.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
@@ -1432,14 +1581,9 @@ export class DiceScene extends DiceLook {
         }
         d.value = readTopValue(d.geo, d.root.quaternion);
       } else all = false;
-      if (performance.now() - this.rollStart > 7000) { d.value = readTopValue(d.geo, d.root.quaternion); }
+      if (late) d.value = readTopValue(d.geo, d.root.quaternion);
     }
-    // a die still in the hand holds the results back (the 7 s cut-off restarts when it's thrown)
-    if (!this.held && (all || performance.now() - this.rollStart > 7000)) {
-      this.rolling = false;
-      this._resultEffects(true);
-      this.onResults(this.results());
-    }
+    return all;
   }
 
   _topAlignment(d) {
