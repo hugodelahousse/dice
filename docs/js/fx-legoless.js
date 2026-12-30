@@ -9,6 +9,7 @@
 import * as THREE from '../vendor/three.module.js';
 import { fxKit } from './fx3d.js';
 import { fourPointTexture } from './matter-legoless.js';
+import { inBloom } from './particles.js';
 
 /** A white eight-point star flare (Misty Step): four long thin rays, four short ones, a hot heart. */
 let flareTex = null;
@@ -29,8 +30,6 @@ function flareTexture() {
   return (flareTex = new THREE.CanvasTexture(c));
 }
 
-/** Is the host rendering its glow (bloom) pass right now? (Dice So Nice's flag; Dice Forge mirrors it.) */
-const inBloom = () => ((globalThis.game?.dice3d?.uniforms?.globalBloom || globalThis.diceScene?.globalBloom)?.value ?? 0) > 0.5;
 /** Our pieces keep their depth test (userData.fg), so the runtime won't dim them in the glow pass: do it here
  * (uPass = `glow` in that pass, 1 otherwise). */
 function passGate(mesh, glow, die) {

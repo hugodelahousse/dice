@@ -3,7 +3,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ALL_DICE, collectErrors, docs, exportModule, previewUrl, readIndex, ready, reportErrors, root, session, theme, usage } from './lib.mjs';
 import { open } from './views.mjs';
+import { embedChecks } from './embed.mjs';
 import { DUALITY, isDualityCrit } from '../../docs/js/naming.js';
+import { THEME_FORMAT } from '../../docs/js/faces.js';
 
 /** A set made for Daggerheart: it has its own with Hope / with Fear effects. */
 const hasOutcomes = (theme) => !!(theme?.effects?.hope || theme?.effects?.fear);
@@ -114,6 +116,7 @@ function effectPresets() {
 /** Static checks: required fields, files that exist, numeral contrast, known sculpt kinds and effect presets. */
 export function validate(t) {
   const p = [], j = t.json, dir = path.dirname(t.file);
+  if (j.formatVersion !== undefined && !(Number.isInteger(j.formatVersion) && j.formatVersion >= 1 && j.formatVersion <= THEME_FORMAT)) p.push(`formatVersion must be a whole number from 1 to ${THEME_FORMAT}`);
   for (const k of ['id', 'name', 'foreground', 'background']) if (!j[k]) p.push(`missing "${k}"`);
   const srcs = [j.texture?.src, ...Object.values(j.labels || {}).flatMap((m) => Object.values(m).map((l) => l.src))].filter(Boolean);
   for (const s of srcs) if (!/^(data:|https?:)/.test(s) && !fs.existsSync(path.resolve(dir, s))) p.push(`asset not found: ${s}`);
@@ -517,6 +520,7 @@ export async function roundtrip({ jobs = 6, swiftshader = false, outDir = path.j
       const dh = await dualityPass(s.browser, s.base, zip, { crit: duality, outcomes, looks }); // (inside this job's slot: its pages are closed)
       return result(id, { ...r, effects: [...(r.effects || []), ...(dh.length || !(duality || outcomes || looks.length) ? [] : [dhLabel(duality, outcomes, looks)])], errors: [...errors.map((e) => 'export: ' + e), ...r.errors, ...compareParity(preview, r.report), ...dh] });
     }),
+    embed: () => embedChecks(s, limit),
     close: s.close,
   };
 }
@@ -551,14 +555,15 @@ export function lintEffectNames() {
 
 export async function test({ pos, opt, log }) {
   const index = readIndex();
-  const ids = pos.length ? pos : opt.only ? String(opt.only).split(',') : index.map((t) => t.id);
+  const asked = pos.length ? pos : opt.only ? String(opt.only).split(',') : ['embed', ...index.map((t) => t.id)];
+  const embed = asked.includes('embed'), ids = asked.filter((id) => id !== 'embed');
   const unknown = ids.filter((id) => !index.some((t) => t.id === id));
   if (unknown.length) usage(`not registered in docs/themes/index.json: ${unknown.join(', ')}`, 'run `bun forge list` for the ids (test only takes registered themes; `forge check` takes paths)');
   const rt = await roundtrip({ jobs: +(opt.jobs || 6), swiftshader: !!opt.swiftshader, outDir: opt.out && path.resolve(opt.out) });
   let results;
   try {
     const t0 = Date.now();
-    results = await Promise.all([rt.fixture(), ...ids.map((id) => rt.theme(id))]);
+    results = (await Promise.all([rt.fixture(), ...ids.map((id) => rt.theme(id)), ...(embed ? [rt.embed()] : [])])).flat();
     results.push(lintEffectSpace(), lintEffectNames());
     for (const r of results) log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.label.padEnd(30)} theme="${r.theme ?? ''}" effects=[${r.effects.join(', ')}]${r.errors.length ? '\n      errors: ' + r.errors.join(' | ') : ''}`);
     const passed = results.filter((r) => r.ok).length;

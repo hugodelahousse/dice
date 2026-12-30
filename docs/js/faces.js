@@ -23,7 +23,11 @@ export const DEFAULT_THEME = {
 export const MATERIALS = ['plastic', 'metal', 'glass', 'wood', 'chrome', 'stone', 'velvet', 'resin', 'frosted', 'pristine', 'iridescent'];
 export const DIE_TYPES = ['d4', 'd6', 'd8', 'd10', 'd12', 'd20', 'd100'];
 
+/** The theme format this renderer reads (`formatVersion`, see docs/themes/SCHEMA.md). A theme without one is version 1. */
+export const THEME_FORMAT = 1;
+
 export function normalizeTheme(t) {
+  if ((t.formatVersion ?? 1) > THEME_FORMAT) throw new Error(`theme "${t.id || t.name}" is in format ${t.formatVersion}; this renderer reads up to ${THEME_FORMAT}`);
   const theme = { ...DEFAULT_THEME, ...t };
   theme.font = { ...DEFAULT_THEME.font, ...(t.font || {}) };
   theme.fontScale = { ...(t.fontScale || {}) };
@@ -89,8 +93,11 @@ export function loadImage(spec, baseUrl) {
   return p;
 }
 
-/** Load every image a theme references; returns {texture, labels:{type:{value:img}}}. */
-export async function loadThemeAssets(theme, baseUrl) {
+/**
+ * Load every image a theme references, and its font; returns {texture, labels:{type:{value:img}}}.
+ * hostFont(font): the page loads the theme's fonts itself, so theme.font.url is never requested.
+ */
+export async function loadThemeAssets(theme, baseUrl, hostFont) {
   const labels = {};
   const jobs = [];
   for (const [type, map] of Object.entries(theme.labels || {})) {
@@ -101,13 +108,14 @@ export async function loadThemeAssets(theme, baseUrl) {
       }));
     }
   }
-  const [texture] = await Promise.all([loadImage(theme.texture, baseUrl), loadFont(theme), ...jobs]);
+  const [texture] = await Promise.all([loadImage(theme.texture, baseUrl), loadFont(theme, hostFont), ...jobs]);
   return { texture, labels };
 }
 
 const stylesheets = new Map();
-async function loadFont(theme) {
-  if (theme.font?.url && typeof document !== 'undefined') {
+async function loadFont(theme, hostFont) {
+  if (hostFont) await hostFont(theme.font);
+  else if (theme.font?.url && typeof document !== 'undefined') {
     // style[data-font]: embedded in the page by `forge site`
     if (!stylesheets.has(theme.font.url) && !document.querySelector(`link[href="${CSS.escape(theme.font.url)}"], style[data-font="${CSS.escape(theme.font.url)}"]`)) {
       const l = document.createElement('link');

@@ -21,12 +21,9 @@
 // functions, never at the top level (they are not initialised yet when this module is evaluated).
 // =====================================================================================================
 import * as THREE from '../vendor/three.module.js';
-import { lightBlend } from './particles.js';
+import { inBloom, lightBlend } from './particles.js';
 import { clock, shaderMaterial, glowTexture } from './sculpt.js';
 import { shapeUniforms, SHAPE, HASH, volume, skin, cloud, levelFrame, halo, bloom, rnd, floorDepth } from './matter.js';
-
-/** Is the host rendering its glow (bloom) pass right now? (Dice So Nice's flag; Dice Forge mirrors it.) */
-const inBloom = () => ((globalThis.game?.dice3d?.uniforms?.globalBloom || globalThis.diceScene?.globalBloom)?.value ?? 0) > 0.5;
 
 // ---------------------------------------------------------------------------------------------------
 // geometry: watch parts, flat, lying in XZ (normal +Y), built from 2D shapes

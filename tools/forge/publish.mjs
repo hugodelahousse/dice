@@ -3,12 +3,14 @@
 //   <module-id>.zip    the module (Foundry wants its files at the root of the zip)
 //   <module-id>.json   its manifest. Installs point at releases/latest/download/<module-id>.json, so Foundry finds every
 //                      new release by itself.
+//   dice-forge.tgz     the renderer as a package for other web apps (pack.mjs)
 // Also writes the install page, docs/foundry/index.html. Versions are date-based, so Foundry offers the update.
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { SITE, readIndex, ready, root, session, usage } from './lib.mjs';
 import { limiter } from './checks.mjs';
+import { packRenderer, releaseVersion } from './pack.mjs';
 
 const REPO = 'hugodelahousse/dice';
 const LATEST = `https://github.com/${REPO}/releases/latest/download/`;
@@ -55,8 +57,7 @@ async function repack(blob, id, urls) {
 }
 
 export async function publish({ opt, log }) {
-  const now = new Date();
-  const version = `${now.getUTCFullYear()}.${now.getUTCMonth() + 1}.${now.getUTCDate()}.${now.getUTCHours() * 100 + now.getUTCMinutes()}`;
+  const version = releaseVersion();
   const TAG = `v${version}`;
   const outDir = path.join(root, 'dist/foundry');
   const index = readIndex();
@@ -118,15 +119,16 @@ export async function publish({ opt, log }) {
       log(`built bundle ${r.id} ${version}`);
     }
   } finally { await s.close(); }
+  if (!only) log(`built the renderer package ${packRenderer(path.join(outDir, 'dice-forge.tgz'), version).version}`);
 
   let release = null;
   if (opt.release) {
     // a GitHub release holding every module zip and manifest
     const gh = (args) => JSON.parse(execFileSync('gh', ['api', ...args], { maxBuffer: 1 << 26 }).toString() || '{}');
-    const notes = `Dice So Nice! modules built by Dice Forge.\n\nInstall in Foundry: Setup → Add-on Modules → Install Module → paste a manifest URL from ${SITE}foundry/`;
+    const notes = `Dice So Nice! modules built by Dice Forge.\n\nInstall in Foundry: Setup → Add-on Modules → Install Module → paste a manifest URL from ${SITE}foundry/\n\nThe renderer, for web apps: \`npm install https://github.com/${REPO}/releases/download/${TAG}/dice-forge.tgz\` (docs/EMBEDDING.md)`;
     const rel = gh(['-X', 'POST', `repos/${REPO}/releases`, '-f', `tag_name=${TAG}`, '-f', 'target_commitish=main', '-f', `name=Dice modules ${version}`, '-f', `body=${notes}`]);
     for (const f of fs.readdirSync(outDir).sort()) {
-      const type = f.endsWith('.zip') ? 'application/zip' : 'application/json';
+      const type = { '.zip': 'application/zip', '.tgz': 'application/gzip' }[path.extname(f)] || 'application/json';
       gh(['-X', 'POST', `https://uploads.github.com/repos/${REPO}/releases/${rel.id}/assets?name=${encodeURIComponent(f)}`, '-H', `Content-Type: ${type}`, '--input', path.join(outDir, f)]);
       log(`uploaded ${f}`);
     }

@@ -12,8 +12,8 @@ import { RenderPass } from '../vendor/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from '../vendor/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from '../vendor/jsm/postprocessing/UnrealBloomPass.js';
 import * as CANNON from '../vendor/cannon-es.js';
-import { getDieGeometry, getRenderGeometry, bevelFor, readTopValue, quaternionShowing } from './geometry.js';
-import { ParticleSystem } from './particles.js';
+import { getDieGeometry, getRenderGeometry, bevelFor, readTopValue, quaternionShowing, symmetryOnto } from './geometry.js';
+import { ParticleSystem, previewBloom } from './particles.js';
 import { SetPieces, loadFistGeometry, loadFerretGeometry } from './fx3d.js';
 import { ForgeStage, warmUp } from './forge-runtime.js';
 import { MATERIAL_PRESETS } from './materials.js';
@@ -23,6 +23,7 @@ import { DSN_D6_EDGE, autoBaseScale } from './dsn/factory.js';
 import { DUALITY, isDualityCrit, dualityOutcome, outcomeEffect, dualityLook } from './naming.js';
 
 const D6_EDGE_UNITS = (2 * 1.25) / Math.sqrt(3); // our d6 edge, in units
+const STEP = 1 / 120; // physics time step, s
 
 
 // Dim studio with a few small softboxes, placed so flat faces looking at the camera
@@ -219,36 +220,48 @@ export function packPictures(sets) {
 }
 
 export class DiceScene extends DiceLook {
-  constructor(container, { onResults } = {}) {
+  /**
+   * Draws into `container` (any sized element) and depends on nothing else on the page. Options:
+   *   onResults(results)   called when a roll has landed, with results()
+   *   animate              false: sculpted pieces hold still (default true)
+   *   interactive          false: no dragging, tapping or zooming, and the page scrolls through the canvas (default true)
+   *   transparent          a see-through canvas instead of the backdrop (default false)
+   *   premultipliedAlpha   how that canvas blends with the page (default true, as WebGL's)
+   *   textureSize          atlas cell per face, in pixels (default: 256 in a container under 700 px, else 384)
+   *   loadFont(font)       the page supplies the themes' fonts (theme.font: { family, weight, url }) and font.url is
+   *                        never requested. May return a promise; a no-op will do when the page has the @font-face rules
+   *   assets               URLs of the renderer's own files, where they aren't next to this module: { environment (.hdr),
+   *                        fist, ferret (.glb), sounds (.wav), emblems (the folder holding `themes/`, that effects'
+   *                        "emblem" paths start from; default: the page) }
+   */
+  constructor(container, { onResults, animate = true, interactive = true, transparent = false, premultipliedAlpha = true, textureSize, loadFont, assets = {} } = {}) {
     super();
     this.settings = {};
-    this.sounds = new PreviewSounds();
+    this.loadFont = loadFont;
+    this.urls = assets;
+    this.sounds = new PreviewSounds(assets.sounds);
     this.container = container;
     this.onResults = onResults || (() => {});
     this.dice = [];
     this.mode = 'preview';
     this.spin = true;
-    // animated sculpted pieces (fireworks inside the dice); automation (?spin=0) keeps the scene still
-    this.animateSculpt = new URLSearchParams(location.search).get('spin') !== '0';
+    this.animateSculpt = animate; // animated sculpted pieces (fireworks inside the dice)
     this.theme = normalizeTheme({});
     this.assets = { texture: null, labels: {} };
     this.matCache = new Map();
-    // atlas cell size per face: smaller on phones
-    this.textureSize = Math.min(window.innerWidth, window.innerHeight) < 700 ? 256 : 384;
+    this.textureSize = textureSize || (Math.min(container.clientWidth, container.clientHeight) < 700 ? 256 : 384);
     this.highlight = null;
-    this.globalBloom = { value: 0 }; // like game.dice3d.uniforms.globalBloom: 1 during the glow pass
+    this.globalBloom = previewBloom; // like game.dice3d.uniforms.globalBloom: 1 during the glow pass
     // Dice So Nice compatibility: special-effect classes and dice systems from loaded packs
     this.sfx = {};
     this.dsn = null; // a loaded pack's game.dice3d stand-in (attachDsn)
     this.sfxQueue = [];
     this.rollEffects = [];
 
-    // ?transparent=1 mimics Dice So Nice: a see-through canvas over the Foundry board (for testing effects)
-    const tp = new URLSearchParams(location.search).get('transparent');
-    this.transparent = tp === '1' || tp === '2'; // 2: non-premultiplied canvas alpha
+    this.transparent = transparent;
     // renderer set up like Dice So Nice's (logarithmic depth, ACES tone mapping at exposure 1)
-    const renderer = (this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: this.transparent, premultipliedAlpha: tp !== '2', preserveDrawingBuffer: true, logarithmicDepthBuffer: true }));
-    if (this.transparent) { renderer.setClearColor(0x000000, 0); container.style.background = 'linear-gradient(135deg,#7a2c0e,#e0742a 55%,#3a1a10)'; }
+    const renderer = (this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: transparent, premultipliedAlpha, preserveDrawingBuffer: true, logarithmicDepthBuffer: true }));
+    if (transparent) renderer.setClearColor(0x000000, 0);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -296,7 +309,7 @@ export class DiceScene extends DiceLook {
     this.particles = new ParticleSystem(units);
     this.fx = new SetPieces(units, camera, this.particles, renderer, S);
 
-    const controls = (this.controls = new OrbitControls(camera, renderer.domElement));
+    const controls = (this.controls = new OrbitControls(camera, interactive ? renderer.domElement : null));
     controls.enableDamping = true;
     // fixed viewpoint: no orbiting or panning, zoom only
     controls.enableRotate = false;
@@ -322,10 +335,80 @@ export class DiceScene extends DiceLook {
 
     this.clock = new THREE.Clock();
     this.raycaster = new THREE.Raycaster();
-    this._bindPointer();
+    this.pointer = new AbortController();
+    if (interactive) this._bindPointer(this.pointer.signal);
     this._resize();
-    new ResizeObserver(() => this._resize()).observe(container);
+    this.observer = new ResizeObserver(() => this._resize());
+    this.observer.observe(container);
     renderer.setAnimationLoop(() => this._tick());
+  }
+
+  /** Stop drawing until resume(), e.g. while the dice are off screen. A roll in flight freezes, then carries on. */
+  pause() {
+    if (this.disposed || this.pausedAt) return;
+    this.pausedAt = performance.now();
+    this.renderer.setAnimationLoop(null);
+  }
+
+  resume() {
+    if (this.disposed || !this.pausedAt) return;
+    this.rollStart += performance.now() - Math.max(this.pausedAt, this.rollStart || 0); // the 7 s cut-off waited too
+    this.pausedAt = null;
+    this.clock.getDelta();
+    this.dirty = true;
+    this.renderer.setAnimationLoop(() => this._tick());
+  }
+
+  /**
+   * Stop everything, take the canvas out of the page and free the GPU. The scene can't be used again. Safe to call
+   * twice, and while a theme is loading or compiling (that setTheme() then resolves without drawing anything).
+   */
+  dispose() {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.renderer.setAnimationLoop(null);
+    this.observer.disconnect();
+    if (this.controls.domElement) this.controls.dispose();
+    this.pointer.abort();
+    this.renderer.domElement.remove();
+    this.sounds.dispose();
+    this._clearMotion();
+    for (const inst of this.sfxQueue) inst.destroy?.();
+    for (const st of this.stages || []) st.dispose();
+    for (const d of this.dice) { this._despawn(d); d.body._listeners = undefined; } // (cannon-es keeps the last bodies it stepped)
+    this.dice = this.sfxQueue = this.stages = [];
+    this._whenCompiled(() => {
+      // Losing the context frees everything on the GPU. What the page's scenes share (geometries and textures of ours, and
+      // three.js's own) lists each renderer that used it until disposed; another scene just uploads it again.
+      const r = this.renderer, shared = new Set();
+      this.scene.traverse((o) => {
+        shared.add(o.geometry);
+        for (const m of [o.material].flat()) if (m) for (const u of Object.values(r.properties.get(m).uniforms || {})) if (u?.value?.isTexture) shared.add(u.value);
+      });
+      for (const x of shared) x?.dispose();
+      this._clearMaterials();
+      this.scene.clear();
+      r.dispose();
+      r.forceContextLoss();
+      r.info.programs = null; // the way back to the renderer from anything shared by an earlier theme, not in the scene now
+    });
+  }
+
+  /** Run fn once three.js has stopped polling the programs it is compiling: disposing their materials sooner throws. */
+  _whenCompiled(fn) {
+    if (this.compiling) this.compiling.then(fn, fn); else fn();
+  }
+
+  _clearMaterials() {
+    for (const mats of this.matCache.values()) {
+      const textures = new Set();
+      for (const m of [...mats, ...(mats.back || [])]) {
+        for (const tex of [m.map, m.emissiveMap, m.bumpMap, m.transmissionMap, m.metalnessMap, m.roughnessMap]) if (tex) textures.add(tex);
+        m.dispose();
+      }
+      for (const tex of textures) tex.dispose();
+    }
+    this.matCache.clear();
   }
 
   setBackground(color) {
@@ -334,15 +417,22 @@ export class DiceScene extends DiceLook {
   }
 
   // ---------- theme ----------
+  /**
+   * Dress the dice in a theme (docs/themes/SCHEMA.md); its image paths are relative to baseUrl, the theme file's own
+   * absolute URL. Resolves once it is ready to draw. If another setTheme() starts meanwhile, the last one wins.
+   */
   async setTheme(theme, baseUrl, loadedAssets) {
+    const request = (this.themeRequest = {}), stale = () => this.disposed || request !== this.themeRequest;
     const t = normalizeTheme(theme);
-    const assets = loadedAssets ?? await loadThemeAssets(t, baseUrl);
+    const assets = loadedAssets ?? await loadThemeAssets(t, baseUrl, this.loadFont);
     // a Daggerheart set's own looks for its Hope / Fear dice (theme.duality)
     const looks = {};
     for (const side of [DUALITY.hope, DUALITY.fear]) {
       const raw = dualityLook(theme, side);
-      if (raw) { const lt = normalizeTheme(raw); looks[side] = { theme: lt, assets: await loadThemeAssets(lt, baseUrl) }; }
+      if (raw) { const lt = normalizeTheme(raw); looks[side] = { theme: lt, assets: await loadThemeAssets(lt, baseUrl, this.loadFont) }; }
     }
+    await this.compiling?.catch(() => {});
+    if (stale()) return;
     this._clearMotion();
     this.theme = t;
     this.assets = assets;
@@ -353,22 +443,15 @@ export class DiceScene extends DiceLook {
       this.localSystem = new DiceSystem(t.id, t.name);
       bindEnergy(this.localSystem, DiceSystem.DICE_EVENT_TYPE, profile, () => (this.settings.forge_energy ?? 100) / 100);
     }
-    if (hasVoice(t.foundry?.impactSounds)) impactAudio().catch(() => {}); // optional, never block a roll
+    if (hasVoice(t.foundry?.impactSounds)) impactAudio(this.urls.sounds).catch(() => {}); // optional, never block a roll
     const presets = Object.values(t.effects || {}).flatMap(effect => effect?.preset || []);
-    if (presets.includes('flurry')) loadFistGeometry();
-    if (presets.includes('fireFerret') || presets.includes('ferretSneeze')) loadFerretGeometry();
+    if (presets.includes('flurry')) loadFistGeometry(this.urls.fist);
+    if (presets.includes('fireFerret') || presets.includes('ferretSneeze')) loadFerretGeometry(this.urls.ferret);
     if (this.dsn) this._dsnScale(); // a pack's set is shown at Dice So Nice's size, ours at S
-    for (const mats of this.matCache.values()) {
-      const textures = new Set();
-      for (const m of [...mats, ...(mats.back || [])]) {
-        for (const tex of [m.map, m.emissiveMap, m.bumpMap, m.transmissionMap, m.metalnessMap, m.roughnessMap]) if (tex) textures.add(tex);
-        m.dispose();
-      }
-      for (const tex of textures) tex.dispose();
-    }
-    this.matCache.clear();
+    this._clearMaterials();
     for (const d of this.dice) this._applyLook(d);
     await this.looksReady();
+    if (stale()) return;
     // Submit all new shaders together before the first draw. Lazy compilation
     // interleaves synchronous program checks with expensive glass/bloom passes.
     if (this.dice.length) {
@@ -521,7 +604,7 @@ export class DiceScene extends DiceLook {
         inst.moment = moment;
         inst.hit = hit;
         if (delay) await new Promise((r) => setTimeout(r, delay));
-        if (moment !== 'result' && generation !== this.motionGeneration) return false;
+        if (this.disposed || (moment !== 'result' && generation !== this.motionGeneration)) return false;
         const r = await inst.play(options);
         played = r !== false;
         if (played && typeof inst.render === 'function') this.sfxQueue.push(inst);
@@ -551,8 +634,12 @@ export class DiceScene extends DiceLook {
    * (duality 'hope' | 'fear': a Daggerheart duality die, which takes the set's Hope / Fear look)
    */
   setDice(types) {
+    if (this.disposed) return;
     this._clearMotion();
-    for (const d of this.dice) { this._despawn(d); this.scene.remove(d.root); this.world.removeBody(d.body); }
+    for (const d of this.dice) {
+      this._despawn(d); this.scene.remove(d.root); this.world.removeBody(d.body);
+      if (!d.dsnBuilt) this._whenCompiled(() => d.sculpt?.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); }));
+    }
     this.dice = [];
     types.forEach((t) => (typeof t === 'string' ? this._addDie(t) : this._addDie(t.type, t.group, t.duality)));
     this.layoutPreview();
@@ -589,12 +676,17 @@ export class DiceScene extends DiceLook {
       const offset = contact.bi === body ? contact.ri : contact.rj;
       const position = new THREE.Vector3().copy(body.position).add(offset).multiplyScalar(this.S);
       const strength = Math.min(1, Math.abs(contact.getImpactVelocityAlongNormal()) / 14);
-      this.sounds.play(this.theme.foundry?.impactSounds, strength, other.material !== this.diceMat);
-      this._motion(die, 'collision', { strength, position });
+      const hit = { die, strength, position, table: other.material !== this.diceMat };
+      if (this.recording) this.recording.hits.push({ ...hit, step: this.recording.steps + 1 }); else this._impact(hit);
     });
     this._applyLook(die);
     this.dice.push(die);
     return die;
+  }
+
+  _impact({ die, strength, position, table }) {
+    this.sounds.play(this.theme.foundry?.impactSounds, strength, table);
+    this._motion(die, 'collision', { strength, position });
   }
 
   /** Place a die: position in units (physics space), quaternion in world space. */
@@ -610,6 +702,7 @@ export class DiceScene extends DiceLook {
 
   layoutPreview() {
     this._clearMotion();
+    this.replay = null;
     this.rolling = false;
     this.mode = 'preview';
     this.dirty = true;
@@ -696,9 +789,22 @@ export class DiceScene extends DiceLook {
     add([0, 30, 0], [Math.PI / 2, 0, 0]);
   }
 
-  /** The button throws from the bottom edge. A shaken tray lifts dice in place. */
-  roll(stroke) {
+  /**
+   * The button throws from the bottom edge. A shaken tray lifts dice in place.
+   * values: what each die has to land on, in setDice() order and as results() reports it (10 for a d10's 0 and a d100's
+   * 00); null leaves a die to chance. Such a roll is always a throw from the edge (stroke is ignored), and its dice
+   * can't be caught in the air.
+   */
+  roll(stroke, { values } = {}) {
     if (!this.dice.length) return;
+    if (values) {
+      stroke = null;
+      this.dice.forEach((d, i) => {
+        if (values[i] != null && !d.geo.faces.some((f) => f.value === values[i])) throw new RangeError(`a ${d.type} can't land on ${values[i]}`);
+      });
+      this.letGo?.();
+    }
+    this.replay = null;
     if (this.mode !== 'roll') {
       this.mode = 'roll';
       this.spin = this.spin; // keep setting
@@ -732,17 +838,69 @@ export class DiceScene extends DiceLook {
       d.settleTime = 0;
       d.fresh = true;
       this._place(d, body.position, body.quaternion);
-      this._motion(d, 'trail');
     });
     this.rolling = true;
+    if (values) this._rehearse(values);
+    for (const d of this.dice) this._motion(d, 'trail');
     this.rollStart = performance.now();
     this.rollWorldStart = this.world.time;
     if (stroke) this.shakeDice(stroke);
   }
 
+  /**
+   * Run the throw that roll() just set up to its end, unseen, and keep every step. Each die is then turned by the
+   * symmetry of its solid that carries the wanted face onto the one that landed: it is the same shape in the same
+   * places, so the recording is still that throw, now ending on the right face. _tick plays it back.
+   */
+  _rehearse(values) {
+    const rec = (this.recording = { steps: 0, hits: [], paths: this.dice.map(() => []), time: 0 });
+    const keep = () => this.dice.forEach((d, i) => rec.paths[i].push({ p: new THREE.Vector3().copy(d.body.position), q: new THREE.Quaternion().copy(d.body.quaternion), settled: d.settleTime }));
+    keep();
+    for (let done = false; !done; rec.steps++) {
+      this.world.step(STEP);
+      for (const d of this.dice) this._place(d, d.body.position, d.body.quaternion);
+      const late = rec.steps * STEP > 7;
+      done = this._settle(STEP, late) || late;
+      keep();
+    }
+    this.recording = null;
+    this.replay = rec;
+    this.dice.forEach((d, i) => {
+      if (values[i] != null) {
+        const turn = symmetryOnto(d.geo, values[i], d.value);
+        for (const pose of rec.paths[i]) pose.q.multiply(turn);
+      }
+      d.body.velocity.setZero();
+      d.body.angularVelocity.setZero();
+      d.body.sleep();
+      d.value = null;
+    });
+    this._playBack(0);
+  }
+
+  /** Move the dice along a rehearsed roll, with its impacts. */
+  _playBack(dt) {
+    const rec = this.replay;
+    rec.time += dt;
+    const step = Math.min(rec.steps, Math.floor(rec.time / STEP));
+    this.dice.forEach((d, i) => {
+      const { p, q, settled } = rec.paths[i][step];
+      d.body.position.copy(p);
+      d.body.quaternion.copy(q);
+      d.settleTime = settled;
+      this._place(d, p, q);
+    });
+    while (rec.hits.length && rec.hits[0].step <= step) this._impact(rec.hits.shift());
+    if (step < rec.steps) return;
+    this.replay = null;
+    for (const d of this.dice) d.value = readTopValue(d.geo, d.root.quaternion);
+    this._landed();
+  }
+
   /** One bounded kick per reversal. Keep some momentum from collisions,
    * and only lift dice near the floor so repeated strokes can't fly away. */
   shakeDice({ right, up, lift, strength }) {
+    if (this.replay) return;
     const speed = 9 + 16*strength;
     const scatter = () => Math.random() - .5;
     for (const d of this.dice) {
@@ -763,8 +921,9 @@ export class DiceScene extends DiceLook {
   }
 
   // ---------- pointer interaction ----------
-  _bindPointer() {
+  _bindPointer(signal) {
     const el = this.renderer.domElement;
+    const on = (type, fn, options) => el.addEventListener(type, fn, { ...options, signal });
     el.style.touchAction = 'none';
     const ndc = new THREE.Vector2();
     const toNdc = (e) => {
@@ -780,7 +939,7 @@ export class DiceScene extends DiceLook {
     const table = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit = new THREE.Vector3(), hit2 = new THREE.Vector3();
     const mid = () => { const [a, b] = [...touches.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, span: Math.hypot(a.x - b.x, a.y - b.y) }; };
     const onTable = (m, out) => { this.raycaster.setFromCamera(toNdc({ clientX: m.x, clientY: m.y }), this.camera); return this.raycaster.ray.intersectPlane(table, out); };
-    el.addEventListener('pointerdown', (e) => {
+    on('pointerdown', (e) => {
       if (e.pointerType !== 'touch') return;
       touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (touches.size === 2) {
@@ -790,7 +949,7 @@ export class DiceScene extends DiceLook {
         e.stopImmediatePropagation(); e.preventDefault();
       }
     }, { capture: true });
-    el.addEventListener('pointermove', (e) => {
+    on('pointermove', (e) => {
       if (!touches.has(e.pointerId)) return;
       touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (!pinch || touches.size < 2) return;
@@ -817,10 +976,10 @@ export class DiceScene extends DiceLook {
       if (!touches.delete(e.pointerId)) return;
       if (pinch && touches.size < 2) { pinch = null; this.controls.enabled = true; this.controls.update(); }
     };
-    el.addEventListener('pointerup', lift, { capture: true });
-    el.addEventListener('pointercancel', lift, { capture: true });
-    el.addEventListener('pointerdown', (e) => {
-      if (!e.isPrimary || pinch) return;
+    on('pointerup', lift, { capture: true });
+    on('pointercancel', lift, { capture: true });
+    on('pointerdown', (e) => {
+      if (!e.isPrimary || pinch || this.replay) return;
       this.raycaster.setFromCamera(toNdc(e), this.camera);
       const hits = this.raycaster.intersectObjects(this.dice.map((d) => d.mesh));
       // the ray may hit a sculpted piece on the die (cord, leaves, stones…): walk up to the die itself
@@ -869,7 +1028,7 @@ export class DiceScene extends DiceLook {
     };
     // hover: a grab cursor over a die in roll mode (one raycast per frame at most)
     let hoverQueued = false, hoverEvt = null;
-    el.addEventListener('pointermove', (e) => {
+    on('pointermove', (e) => {
       if (e.pointerType === 'touch' || drag || this.mode !== 'roll') { if (!drag && el.style.cursor) el.style.cursor = ''; return; }
       hoverEvt = e;
       if (hoverQueued) return;
@@ -881,8 +1040,8 @@ export class DiceScene extends DiceLook {
         el.style.cursor = this.raycaster.intersectObjects(this.dice.map((d) => d.mesh)).length ? 'grab' : '';
       });
     });
-    el.addEventListener('pointerleave', () => { if (!drag) el.style.cursor = ''; });
-    el.addEventListener('pointermove', (e) => {
+    on('pointerleave', () => { if (!drag) el.style.cursor = ''; });
+    on('pointermove', (e) => {
       if (!drag || drag.id !== e.pointerId || pinch || drag.mode && drag.mode !== this.mode) return;
       if (drag.kind === 'tap') {
         if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6 || !this.dice.includes(drag.die)) return;
@@ -936,8 +1095,9 @@ export class DiceScene extends DiceLook {
       this.dragging = false;
     };
     endDrag = end;
-    el.addEventListener('pointerup', end);
-    el.addEventListener('pointercancel', end);
+    this.letGo = () => end({ type: 'pointerdown' }); // whatever die is in the hand
+    on('pointerup', end);
+    on('pointercancel', end);
   }
 
   _moveThrow(drag, ndc) {
@@ -992,7 +1152,9 @@ export class DiceScene extends DiceLook {
     this._envQueued = true;
     // Dice So Nice lights dice with an HDR environment (Poly Haven, CC0); built after the first frame
     const build = () => {
-      new HDRLoader().load(new URL('../env/shanghai_bund_1k.hdr', import.meta.url).href, (tex) => {
+      if (this.disposed) return;
+      new HDRLoader().load(this.urls.environment || new URL('../env/shanghai_bund_1k.hdr', import.meta.url).href, (tex) => {
+        if (this.disposed) return;
         tex.mapping = THREE.EquirectangularReflectionMapping;
         const pmrem = new THREE.PMREMGenerator(this.renderer);
         this.scene.environment = pmrem.fromEquirectangular(tex).texture;
@@ -1000,6 +1162,7 @@ export class DiceScene extends DiceLook {
         pmrem.dispose();
         this.dirty = true;
       }, undefined, () => {
+        if (this.disposed) return;
         const pmrem = new THREE.PMREMGenerator(this.renderer); // offline fallback
         this.scene.environment = pmrem.fromScene(studioEnvironment(), 0, 0.1, 100, { size: 64 }).texture;
         pmrem.dispose();
@@ -1096,6 +1259,7 @@ export class DiceScene extends DiceLook {
   }
 
   _render() {
+    if (this.disposed) return;
     // Dice So Nice's rule: the glow pass runs whenever anything visible has a non-black emissive colour (not only
     // themes with an "emissive" glow), and it swaps every other mesh's material while it renders
     let hasEmissive = false;
@@ -1169,7 +1333,9 @@ export class DiceScene extends DiceLook {
     const layers = Array.isArray(cfg) ? cfg : [cfg];
     const sfx = layers.filter((l) => l.preset === 'dsn-sfx');
     for (const l of sfx) this.playSFX(l.id, die, l.options);
-    const ours = layers.filter((l) => l.preset !== 'dsn-sfx');
+    const base = this.urls.emblems;
+    const ours = layers.filter((l) => l.preset !== 'dsn-sfx')
+      .map((l) => (base && l.emblem ? { ...l, emblem: new URL(l.emblem, new URL(base, document.baseURI)).href } : l));
     // same runner as the exported Foundry module, so the preview matches what players see
     const level = (this.settings.forge_result ?? 100) / 100;
     if (ours.length && die && level) {
@@ -1332,9 +1498,11 @@ export class DiceScene extends DiceLook {
     const camMoved = this.controls.update();
     if (!animating && !camMoved && !this.dirty && !this.dice.some(d => d.mesh.children.some(o => o.name === 'forge-energy'))) return;
     this.dirty = false;
-    if (this.mode === 'roll' && (this.rolling || this.dragging)) {
+    if (this.replay) {
+      this._playBack(dt);
+    } else if (this.mode === 'roll' && (this.rolling || this.dragging)) {
       this._steerHeld(dt);
-      this.world.step(1 / 120, dt, 8);
+      this.world.step(STEP, dt, 8);
       for (const d of this.dice) {
         if (!d.body.world) continue;
         this._place(d, d.body.position, d.body.quaternion);
@@ -1375,6 +1543,20 @@ export class DiceScene extends DiceLook {
   }
 
   _checkSettled(dt) {
+    const late = performance.now() - this.rollStart > 7000;
+    const all = this._settle(dt, late);
+    // a die still in the hand holds the results back (the 7 s cut-off restarts when it's thrown)
+    if (!this.held && (all || late)) this._landed();
+  }
+
+  _landed() {
+    this.rolling = false;
+    this._resultEffects(true);
+    this.onResults(this.results());
+  }
+
+  /** Slow, nudge and read the dice for one step. Returns whether they have all come to rest; late: read them anyway. */
+  _settle(dt, late) {
     let all = true;
     for (const d of this.dice) {
       const b = d.body;
@@ -1389,7 +1571,7 @@ export class DiceScene extends DiceLook {
       if (still) d.settleTime = (d.settleTime || 0) + dt; else d.settleTime = 0;
       if (d.settleTime > 0.15) {
         // cocked die? nudge it
-        if (d.shape !== 'd4' && this._topAlignment(d) < 0.96) {
+        if (!late && d.shape !== 'd4' && this._topAlignment(d) < 0.96) {
           b.wakeUp();
           b.velocity.set((Math.random() - 0.5) * 3, 6, (Math.random() - 0.5) * 3);
           b.angularVelocity.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
@@ -1399,14 +1581,9 @@ export class DiceScene extends DiceLook {
         }
         d.value = readTopValue(d.geo, d.root.quaternion);
       } else all = false;
-      if (performance.now() - this.rollStart > 7000) { d.value = readTopValue(d.geo, d.root.quaternion); }
+      if (late) d.value = readTopValue(d.geo, d.root.quaternion);
     }
-    // a die still in the hand holds the results back (the 7 s cut-off restarts when it's thrown)
-    if (!this.held && (all || performance.now() - this.rollStart > 7000)) {
-      this.rolling = false;
-      this._resultEffects(true);
-      this.onResults(this.results());
-    }
+    return all;
   }
 
   _topAlignment(d) {

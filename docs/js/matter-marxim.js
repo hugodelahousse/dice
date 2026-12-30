@@ -14,8 +14,8 @@
 import * as THREE from '../vendor/three.module.js';
 import { skin, cloud, levelFrame, bloom, halo, floorDepth, wispTexture } from './matter.js';
 import { clock, glowTexture } from './sculpt.js';
+import { inBloom } from './particles.js';
 
-const inBloom = () => ((globalThis.game?.dice3d?.uniforms?.globalBloom || globalThis.diceScene?.globalBloom)?.value ?? 0) > 0.5;
 const ND = 8, NSEG = 64;
 
 /** Seeded random, so the same die is always battered the same way. */

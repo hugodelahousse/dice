@@ -154,6 +154,9 @@ async function bundle({ artifact = false, stub = [] } = {}) {
       name: 'forge-site',
       setup(b) {
         b.onResolve({ filter: /^(three(\/.*)?|cannon-es)$/ }, (a) => (artifact ? { path: a.path, external: true } : map[a.path] ? { path: path.join(docs, map[a.path]) } : undefined));
+        // our own files, exactly as named: package.json's "browser" map (for apps embedding the renderer) would swap
+        // docs/vendor for an installed three.js
+        b.onResolve({ filter: /^\.\.?\// }, (a) => ({ path: path.resolve(path.dirname(a.importer), a.path) }));
         b.onLoad({ filter: /\.js$/ }, (a) => {
           if (artifact && a.path.startsWith(docs) && !a.path.startsWith(vendor)) {
             // vendor imports become the bare names the page's import map sends to the CDN (Bun keeps an external's

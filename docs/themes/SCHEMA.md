@@ -5,6 +5,7 @@ Dice So Nice! colorset + dice presets when exported.
 
 ```jsonc
 {
+  "formatVersion": 1,                    // optional: the version of this format (see "Format version"); default 1
   "id": "fenwick-firebrand",            // slug, also the exported module id prefix
   "name": "Fenwick — Firebrand",         // "Character — Set": the picker files it under "<group> · Character"
   "description": "One sentence.",
@@ -104,6 +105,23 @@ Dice So Nice! colorset + dice presets when exported.
   "stageBackground": "#1d1a24"           // optional: preview backdrop only (not exported)
 }
 ```
+
+## Format version
+
+`formatVersion` is a whole number, and a theme without one is version 1: every theme written before the field existed
+stays valid as it is. The version a renderer reads is `THEME_FORMAT` in `docs/js/faces.js`. It refuses a theme from a
+newer version with an error, instead of drawing it wrong; it keeps reading all older ones.
+
+The version goes up only for a **breaking change**, one after which a theme and a renderer from either side of it no
+longer agree:
+
+- a field is renamed or removed, or its type, unit or meaning changes;
+- the default of a field changes, so a theme that leaves it out looks different;
+- a sculpt kind, effect preset, material or style is renamed or removed, or an option of one changes meaning;
+- paths resolve against something else.
+
+Adding is not breaking: a new optional field, kind, preset, option or material leaves the version alone, and an older
+renderer skips what it doesn't know. Neither is retuning how a kind or an effect looks.
 
 ## Image guidelines
 

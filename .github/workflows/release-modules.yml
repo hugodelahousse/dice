@@ -1,6 +1,7 @@
 # Builds the Foundry VTT (Dice So Nice!) modules and publishes them as a GitHub release.
 # Installs use https://github.com/hugodelahousse/dice/releases/latest/download/<module-id>.json as their manifest,
-# so every release reaches Foundry as an update.
+# so every release reaches Foundry as an update. The same release carries the renderer as a package for web apps
+# (dice-forge.tgz, docs/EMBEDDING.md): they install it from its URL, so there is no registry, account or token to set up.
 name: Release Foundry modules
 
 on:
@@ -11,7 +12,12 @@ on:
       - 'docs/themes/**'
       - 'docs/js/**'
       - 'docs/models/**'
-      - 'docs/vendor/export-three/**'
+      - 'docs/audio/**'
+      - 'docs/env/**'
+      - 'docs/vendor/**'
+      - 'docs/EMBEDDING.md'
+      - 'package.json'
+      - 'tools/forge/pack.mjs'
       - 'tools/forge/publish.mjs'
       - '.github/workflows/release-modules.yml'
 

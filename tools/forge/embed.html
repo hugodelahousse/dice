@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>A page that embeds the renderer (forge test, tools/forge/embed.mjs)</title>
+<!-- none of the previewer's elements or globals: whatever the renderer needs, it has to bring -->
+<style>#dice { width: 420px; height: 300px; }</style>
+<div id="dice"></div>
+<script type="importmap">{ "imports": { "three": "/vendor/three.module.js" } }</script>
+<script type="module">
+  import * as forge from '/js/embed.js';
+  window.forge = forge;
+  window.box = document.querySelector('#dice');
+  window.themeUrl = (file) => new URL('/themes/' + file, location.href).href;
+  window.themeAt = async (file) => (await fetch(themeUrl(file))).json();
+  window.wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  document.body.dataset.ready = '1';
+</script>

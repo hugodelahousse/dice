@@ -433,6 +433,25 @@ export function readTopValue(dieGeo, quaternion) {
   return val;
 }
 
+/**
+ * A rotation that maps the solid onto itself and puts `value` where `landed` is (die-local). Turned by it, a die lies in
+ * exactly the same place and shows `value` instead.
+ */
+export function symmetryOnto(dieGeo, value, landed) {
+  const { vertices } = dieGeo;
+  const axisOf = (v) => (dieGeo.shape === 'd4' ? vertices[dieGeo.vertexValues.indexOf(v)] : dieGeo.faces.find((f) => f.value === v).normal).clone().normalize();
+  const to = axisOf(landed);
+  const q = new THREE.Quaternion().setFromUnitVectors(axisOf(value), to);
+  // the axes coincide: now spin round them until the corners do too. One corner off the axis has to land on some corner
+  const flat = (v) => v.clone().addScaledVector(to, -v.dot(to));
+  const from = vertices.map((v) => flat(v.clone().applyQuaternion(q))).find((v) => v.length() > 0.1);
+  for (const corner of vertices.map(flat)) {
+    const spin = new THREE.Quaternion().setFromAxisAngle(to, Math.atan2(from.clone().cross(corner).dot(to), from.dot(corner))).multiply(q);
+    if (vertices.every((v) => { const p = v.clone().applyQuaternion(spin); return vertices.some((w) => w.distanceTo(p) < 1e-3); })) return spin;
+  }
+  throw new Error(`no symmetry of the ${dieGeo.shape} takes ${value} to ${landed}`);
+}
+
 /** Quaternion that puts the face with `value` facing the given direction (default +Z, toward camera). */
 export function quaternionShowing(dieGeo, value, dir = new THREE.Vector3(0, 0, 1), screenUp = null) {
   if (dieGeo.shape === 'd4') {
