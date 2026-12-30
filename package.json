@@ -4,10 +4,35 @@
   "type": "module",
   "description": "Design custom 3D dice and their animations, preview them online, export them to Foundry VTT (Dice So Nice!).",
   "bin": { "forge": "tools/forge.mjs" },
+  "exports": {
+    ".": "./docs/js/embed.js",
+    "./themes/*": "./docs/themes/*",
+    "./env/*": "./docs/env/*",
+    "./models/*": "./docs/models/*",
+    "./audio/*": "./docs/audio/*",
+    "./package.json": "./package.json"
+  },
+  "browser": {
+    "./docs/vendor/three.module.js": "three",
+    "./docs/vendor/OrbitControls.js": "three/addons/controls/OrbitControls.js",
+    "./docs/vendor/GLTFLoader.js": "three/addons/loaders/GLTFLoader.js",
+    "./docs/vendor/utils/BufferGeometryUtils.js": "three/addons/utils/BufferGeometryUtils.js",
+    "./docs/vendor/jsm/loaders/HDRLoader.js": "three/addons/loaders/HDRLoader.js",
+    "./docs/vendor/jsm/postprocessing/EffectComposer.js": "three/addons/postprocessing/EffectComposer.js",
+    "./docs/vendor/jsm/postprocessing/RenderPass.js": "three/addons/postprocessing/RenderPass.js",
+    "./docs/vendor/jsm/postprocessing/ShaderPass.js": "three/addons/postprocessing/ShaderPass.js",
+    "./docs/vendor/jsm/postprocessing/UnrealBloomPass.js": "three/addons/postprocessing/UnrealBloomPass.js"
+  },
   "scripts": {
     "forge": "bun tools/forge.mjs",
     "serve": "bun tools/forge.mjs serve",
     "test": "bun tools/forge.mjs test"
+  },
+  "peerDependencies": {
+    "three": ">=0.184.0"
+  },
+  "peerDependenciesMeta": {
+    "three": { "optional": true }
   },
   "devDependencies": {
     "playwright": "^1.65.2"

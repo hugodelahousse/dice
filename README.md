@@ -88,6 +88,8 @@ bun forge test                                    # every theme exported and loa
   only the code the sets use, three.js from a CDN, no Foundry export.
 - **Theme format**: [`docs/themes/SCHEMA.md`](docs/themes/SCHEMA.md): colours, materials, fonts, textures, custom
   face art, glow, sculpted pieces (frames, inner light, fireworks), crit and fumble effects.
+- **In another web app**: [`docs/EMBEDDING.md`](docs/EMBEDDING.md): the renderer as a package, attached to every
+  release, to roll these sets on your own page.
 - **Claude skill**: `.claude/skills/dice-designer` is the design workflow for agents, built on the CLI: from research
   on the character to a shipped set, plus the rules users gave on earlier sets. Ask Claude Code for "dice for Fenwick" (any character).
 

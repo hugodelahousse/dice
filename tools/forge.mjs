@@ -8,6 +8,7 @@ import * as checks from './forge/checks.mjs';
 import * as themes from './forge/themes.mjs';
 import { serve } from './forge/serve.mjs';
 import { publish } from './forge/publish.mjs';
+import { pack } from './forge/pack.mjs';
 import { site } from './forge/site.mjs';
 
 // ---------- options shared by the image commands ----------
@@ -217,6 +218,15 @@ releases/latest, so Foundry offers the update. Without --release nothing leaves 
     options: { only: o('list', 'id,id…', 'only these themes (no combined packs)'), release: o('bool', null, 'publish a GitHub release (needs `gh auth login`)') },
     prints: 'a line per module built, then the summary. --json: { version, dir, modules: [{ id, name, bundle, manifest }], release }',
     examples: ['bun forge publish', 'bun forge publish --only damage-acid'],
+  },
+  pack: {
+    group: 'ship', args: '', min: 0, max: 0, run: pack,
+    summary: 'the renderer alone as an installable package (dice-forge.tgz) for other web apps',
+    about: `docs/js/embed.js with the modules it imports, the files they load and the themes; no previewer, Foundry export or CLI. An app
+installs it from the path (npm install ./dice-forge.tgz); see docs/EMBEDDING.md. publish --release adds it to the GitHub release.`,
+    options: { out: o('string', 'file', 'output file', 'dist/dice-forge.tgz') },
+    prints: 'the .tgz path, then its version and size. --json: { file, version, modules, bytes }',
+    examples: ['bun forge pack', 'bun forge pack --out ../my-app/dice-forge.tgz'],
   },
   og: {
     group: 'ship', args: '', min: 0, max: 0, run: views.og,
