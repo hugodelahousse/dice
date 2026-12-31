@@ -1,0 +1,31 @@
+{
+  "id": "dm-hades-erebus",
+  "name": "DM — Erebus",
+  "category": "Puck offs · DM",
+  "description": "Black marble with ash-grey veins and gilded inscriptions. On a twenty, Hades splits the ground and spectral chains sink into the marble, dragging the die into Tartarus. On a one, the die splits and a shade escapes before the stone knits back together.",
+  "background": "#1a191b",
+  "foreground": "#ffca56",
+  "outline": "none",
+  "edge": "none",
+  "material": "stone",
+  "surface": { "roughness": 0.26, "metalness": 0.06, "clearcoat": 0 },
+  "gild": { "roughness": 0.22 },
+  "engrave": { "depth": 4, "bevel": 0.5 },
+  "font": {
+    "family": "Cinzel",
+    "weight": 700,
+    "url": "https://fonts.googleapis.com/css2?family=Cinzel:wght@700&display=swap"
+  },
+  "underline69": true,
+  "sculpt": [{ "kind": "hades", "vein": "#98918a", "gold": "#d8a452" }],
+  "foundry": {
+    "mesh": "chamfered",
+    "impactSounds": "slate",
+    "animatedInk": { "style": "gold", "color": "#ffea96", "speed": 0.76 }
+  },
+  "effects": {
+    "crit": { "preset": "hadesJudgment", "colors": ["#e3b362", "#d8bb89"] },
+    "fumble": { "preset": "hadesEscape", "colors": ["#efb85c", "#fff0d1", "#655e59"] }
+  },
+  "stageBackground": "#211e1e"
+}

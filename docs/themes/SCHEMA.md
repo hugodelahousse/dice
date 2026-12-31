@@ -100,6 +100,8 @@ Dice So Nice! colorset + dice presets when exported.
     // (Elandar), "codex" (Yashid), "oath" (Marxim), "nightveil" (Legoless), "dunamancy" and
     // "fireworkglass" (Fenwick; its crit preset "grandFinale", fumble presets "earlyBreak", "hangfire", "misfire"),
     // "firebrand" (Fenwick; crit "fireFerret", fumbles "backfire", "ferretSneeze", "blowOnCoals").
+    // "hades" (temple marble with "vein" and "gold" colours, crit "hadesJudgment", fumble "hadesEscape").
+    // "veinWidth" defaults to 1. Lower values give finer, fainter veins while preserving stone grain.
     // New kinds: `bun forge kind <name>` scaffolds and registers one.
   ],                                     // pair glowing insides with a see-through body: "surface": { "transmission": 1, … }
   "stageBackground": "#1d1a24"           // optional: preview backdrop only (not exported)
@@ -165,7 +167,7 @@ authored look. At 0% the corresponding effect is off. These settings apply to Fo
 effects only. The preview's **Effects & sound** preferences stay on that device.
 
 Use `foundry.animatedInk` to sweep color and polish over the text. Choose `ember`, `pearl`, `astral`,
-`rune`, `gale`, `sun` or `chrono` and a six-digit hex color. Speed defaults to 1 and ranges from 0 to 4.
+`rune`, `gale`, `sun`, `gold` or `chrono` and a six-digit hex color. Speed defaults to 1 and ranges from 0 to 4.
 The browser and Foundry share these patterns. To use a built-in or previously registered ink instead,
 omit `animatedInk` and set `foundry.labelInk` to the ink ID.
 

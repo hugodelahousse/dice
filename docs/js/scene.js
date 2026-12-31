@@ -1511,6 +1511,7 @@ export class DiceScene extends DiceLook {
     } else if (this.mode === 'preview' && this.spin) {
       const now = performance.now();
       for (const d of this.dice) {
+        if (!d.mesh.visible) continue; // keep the roll aligned while an effect shows fragments in its place
         if (d.userInteracted && now - d.userInteracted < 2500) continue; // held: don't fight the user's hand
         d.root.rotateOnWorldAxis(new THREE.Vector3(0, 1, 0), dt * 0.5);
       }

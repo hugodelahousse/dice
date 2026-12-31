@@ -28,6 +28,7 @@ import { fxFireworkglass } from './fx-fireworkglass.js';
 import { fxFirebrand } from './fx-firebrand.js';
 import { fxDeathward } from './fx-deathward.js';
 import { fxGravitywell } from './fx-gravitywell.js';
+import { fxHades } from './fx-hades.js';
 
 // ---------- emblem-style art (single colour, recoloured per theme) ----------
 const ART = {
@@ -760,4 +761,4 @@ export const fxKit = { THREE, rand, ease, clamp01, logDepthShader, glowMat, poly
 for (const C of [FxClassic, FxAodhan, FxGryphon, FxFire, FxArc, FxStormcloud, FxForce, FxPanels, FxAcid, FxFrost, FxNecrotic, FxPsyche]) {
   for (const k of Object.getOwnPropertyNames(C.prototype)) if (k !== 'constructor') SetPieces.prototype[k] = C.prototype[k];
 }
-Object.assign(SetPieces.prototype, fxElandar, fxYashid, fxMarxim, fxLegoless, fxDunamancy, fxFireworkglass, fxFirebrand, fxDeathward, fxGravitywell);
+Object.assign(SetPieces.prototype, fxElandar, fxYashid, fxMarxim, fxLegoless, fxDunamancy, fxFireworkglass, fxFirebrand, fxDeathward, fxGravitywell, fxHades);

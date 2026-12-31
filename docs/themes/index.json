@@ -66,6 +66,12 @@
     "group": "Puck offs"
   },
   {
+    "id": "dm-hades-erebus",
+    "name": "DM — Erebus",
+    "file": "dm/erebus.json",
+    "group": "Puck offs"
+  },
+  {
     "id": "damage-acid",
     "name": "Acid",
     "file": "damage/acid.json",

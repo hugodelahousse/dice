@@ -96,6 +96,8 @@ export async function render({ pos, opt, log }) {
       const clock = stepper(page, 33);
       await clock.freeze(); await clock.advance(100);
       if (!(await page.evaluate((k) => window.diceScene.previewEffect(k), opt.effect))) usage(`${result.theme} has no ${opt.effect} effect`);
+      // A packed result starts after Dice So Nice's wall-clock delay. Measure --at from playback.
+      if (opt.pack) await page.evaluate(() => window.diceScene.lastSFX);
       await clock.advance(+(opt.at ?? 900));
     }
     result.file = outFile(opt, result.theme + (opt.effect ? `-${opt.effect}-${opt.at ?? 900}` : ''), '.png');

@@ -10,6 +10,7 @@ const patterns = {
   gale: 'sin(16.0*axis - 2.5*t + 1.2*sin(9.0*p.y + 2.0*t))',
   sun: 'cos(19.0*length(p.xy) - 2.1*t + 4.0*p.z)',
   chrono: 'cos(3.0*atan(p.y,p.x + 0.0001) - 2.0*t + p.z)',
+  gold: 'cos(11.0*axis + 1.6*dot(info.view,info.normal) - 1.8*t)',
 };
 
 function inkShader(cfg) {
@@ -26,6 +27,7 @@ function inkShader(cfg) {
     float shine = smoothstep(0.22, 0.98, wave) * clamp(forgeInkPercent * 0.01, 0.0, 1.0);
     ink.color = mix(ink.color, vec3(${rgb.join(',')}), 0.51 * shine);
     ink.roughness = mix(ink.roughness, 0.16, 0.73 * shine);
+    ${cfg.style === 'gold' ? 'ink.metalness *= 1.0 - 0.30 * shine;' : ''}
   }`;
 }
 

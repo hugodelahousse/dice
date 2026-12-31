@@ -27,6 +27,7 @@ import { fireworkglass } from './matter-fireworkglass.js';
 import { firebrand } from './matter-firebrand.js';
 import { deathward } from './matter-deathward.js';
 import { gravitywell } from './matter-gravitywell.js';
+import { hades } from './matter-hades.js';
 
 // ---------- shared ----------
 
@@ -351,6 +352,6 @@ function shell(poly, o, vert, frag, extra = {}, { round = 0.06, scale = 1, addit
 }
 
 
-export const MATTER = { acid, frost, necrotic, fire, arc, stormcloud, force, psyche, panels, gale, codex, oath, nightveil, dunamancy, fireworkglass, firebrand, deathward, gravitywell };
+export const MATTER = { acid, frost, necrotic, fire, arc, stormcloud, force, psyche, panels, gale, codex, oath, nightveil, dunamancy, fireworkglass, firebrand, deathward, gravitywell, hades };
 // the building blocks, for builders that live in their own modules
 export { MAXP, shapeUniforms, SHAPE, HASH, track, restMeter, levelFrame, inside, floorDepth, volume, skin, cloud, wispTexture, flakeTexture, blobGeometry, shell, softTubeMaterial, bloom, halo, rnd };
